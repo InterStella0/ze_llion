@@ -1,7 +1,7 @@
 # Writing good packs
 
 The packs are the game. This is how a good prompt, a good answer list and good tiers look, and
-how the built-in packs are made. The format itself is under "Pack format" in `docs/GAME.md`.
+how the built-in packs are made. The format itself is under "Pack format" below.
 
 ## A good prompt
 
@@ -137,3 +137,43 @@ The `curate-pack` skill (`.claude/skills/curate-pack/SKILL.md`) walks Claude Cod
 The packs also grow without a curator: Claude writes the daily dive's prompts by this guide and
 the curate-pack skill (`src/server/writer.ts`), and a monthly update adds what the sources of
 growing prompts have gained (`src/server/updates.ts`).
+
+## Pack format
+
+A pack is one JSON file; `validatePack` in `src/server/packs.ts` checks it and lists every
+problem at once, in words meant for the pack's author. Every upload goes through it: a player's
+own pack, and a built-in pack an admin uploads.
+
+```json
+{
+  "id": "geography",
+  "name": "Geography",
+  "prompts": [
+    {
+      "id": "germany-borders",
+      "text": "Name a country that borders Germany",
+      "answers": [
+        { "text": "France", "tier": "common" },
+        { "text": "Netherlands", "aliases": ["Holland"], "tier": "familiar" },
+        { "text": "Luxembourg", "tier": "gem" }
+      ]
+    }
+  ]
+}
+```
+
+- No other fields are allowed, so a misspelt field name is caught.
+- Ids are lower-case letters and digits joined by hyphens, at most 40 characters. A prompt's
+  id is unique within its pack. A built-in pack's id is unique across every language, and in a
+  working copy it is the file's name: the packs of a language are in `packs/<language>/`
+  (`packs/en/`, `packs/zh-CN/`, `packs/zh-TW/`).
+- The name is at most 24 characters and a prompt's text at most 80.
+- A prompt has at least two answers. An answer's tier is "common" (what nearly everyone says
+  first), "familiar", "uncommon", "rare" or "gem", and every prompt has at least one gem.
+- Every spelling (the text and each alias) is at most 40 characters, has at least one letter
+  or digit, and matches no other spelling of the prompt (spellings that differ only in simplified
+  and traditional characters match).
+- An uploaded file is at most 5 MB.
+
+`skills/write-hadal-pack/SKILL.md` restates these rules for players' own AI tools; change it with
+them.

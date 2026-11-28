@@ -3,7 +3,7 @@ import type { Frame } from "./frame";
 import { t } from "../language";
 import type { Scene } from "./scene";
 
-// The parts every panel is built from and the one way of controlling them: see docs/UI.md.
+// The parts every panel is built from and the one way of controlling them.
 
 export type Press = {
   kind: "press";
