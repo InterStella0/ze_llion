@@ -91,7 +91,8 @@ the English name among its aliases.
   Taiwan's Traditional Chinese (`zhCN`, `zhTW`). Where it has none, use the usual Chinese name.
 - The Taiwan pack uses Taiwan's names and takes the mainland's as aliases.
 - Where a prompt is about something English speakers seldom know and Chinese players do (or the
-  reverse), the packs may ask different prompts, as `docs/GAME.md` says of the classic novels.
+  reverse), the packs may ask different prompts: where the Chinese packs ask about the classic
+  novels, the English pack asks another prompt instead.
 - Tier for Chinese players, not by copying: run `bun tools/signals.ts` on each Chinese pack (it
   reads zh.wikipedia.org), and remember that an answer with no Chinese article is likely rare.
 - Check both files with `bun tools/check.ts --write`.
