@@ -4,7 +4,7 @@ import { RoomSwarm } from "./roomswarm";
 
 const prompt = { id: "food/dessert", text: "Name a dessert", pack: "Food" };
 const view = (changes: Partial<SwarmView>): SwarmView => ({
-  prompt, round: 0, rounds: 10, order: [0, 1], phase: "typing", left: 30, showing: null, mine: [], again: null,
+  prompt, round: 0, rounds: 10, order: [0, 1], phase: "typing", left: 30, showing: null, lead: 0.75, mine: [], again: null,
   divers: [{ id: 0, depth: 0, lamps: [], points: 0, count: 0, scored: null }, { id: 1, depth: 550, lamps: [{ depth: 550, lit: true }], points: 50, count: 0, scored: null }],
   ...changes,
 });
@@ -33,4 +33,24 @@ test("each answer of the player's is heard once: a right one counted, a wrong on
   // The next prompt starts with no answers, and its first is news again.
   swarm.update(view({ round: 1, mine: [{ text: "pie", answer: "Pie" }] }), 0, 4, 0);
   expect(swarm.fresh).toEqual({ right: 1, wrong: 0 });
+});
+
+test("the air running out is heard once a prompt, on this screen's own clock", () => {
+  const swarm = new RoomSwarm();
+  swarm.update(view({ left: 2 }), 0, 1, 0);
+  expect(swarm.ranOut).toBe(false);
+  swarm.update(view({ left: 2 }), 0, 2, 0);
+  expect(swarm.ranOut).toBe(true);
+  swarm.update(view({ left: 2 }), 0, 2.5, 0);
+  expect(swarm.ranOut).toBe(false);
+  swarm.update(view({ round: 1, left: 1 }), 3, 4, 0);
+  expect(swarm.ranOut).toBe(true);
+});
+
+test("a playback with no lead shows its first answer at once", () => {
+  const swarm = new RoomSwarm();
+  const scored = [{ answer: "Cake", rarity: 10, shared: 1, points: 10 }, { answer: "Flan", rarity: 30, shared: 1, points: 30 }];
+  const divers = view({}).divers.map((diver) => (diver.id === 1 ? { ...diver, scored } : diver));
+  swarm.update(view({ phase: "playback", showing: 1, lead: 0, left: 1.9, divers }), 0, 0, 1);
+  expect(swarm.played).toEqual({ scored, out: 1, started: true });
 });

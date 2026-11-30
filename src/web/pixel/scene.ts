@@ -1411,6 +1411,11 @@ export class Scene {
         const last = sayWrapped(medium, t().dive.noLight, below, 18);
         below = last.y + 20;
       }
+    } else if (swarm && game.air <= 0) {
+      // The last answers sent are waited on before the playback; the player's answers stay where they stood.
+      const words = t().dive.timesUp;
+      sayWrapped(fit([large, medium, tiny], words, room), words, typingY, 18);
+      below = this.drawAnswers(frame, swarm.mine, game.round, x, typingY + large.height + 20, room, time);
     } else if (!result) {
       const typed = plain(game.input);
       const font = fit([large, medium, tiny], `${typed}_`, room);

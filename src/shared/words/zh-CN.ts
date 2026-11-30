@@ -63,6 +63,7 @@ export const zhCN: Words = {
     taken: (answers: string) => `已答 ~ ${answers}`,
     yourTurn: "轮到你了",
     answerAll: "能答几个就答几个",
+    timesUp: "时间到",
     saidAlready: "已经答过",
     answersOf: (name: string) => `${name} 的答案`,
     sharedBy: (divers: number) => `${divers} 人平分`,

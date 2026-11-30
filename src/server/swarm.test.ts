@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GRACE_SECONDS, SWARM_MOST, playbackSeconds as playback, type Finish } from "../shared/room";
+import { GRACE_SECONDS, SWARM_LEAD, SWARM_MOST, SWARM_PAUSE, playbackSeconds as playback, type Finish } from "../shared/room";
 import { METERS_PER_POINT, type Pack } from "../shared/types";
 import type { Clock } from "./dive";
 import { buildIndex } from "./game";
@@ -120,16 +120,20 @@ test("once the air is out each diver's answers are played back in turn, and only
   clock.pass(AIR);
   // An answer sent as the air ran out still counts.
   running.answer(1, "pudding");
-  clock.pass(GRACE_SECONDS);
+  // One sent after the grace is too late, though the playback has yet to start.
+  clock.pass(GRACE_SECONDS + 0.1);
   running.answer(1, "pavlova");
-  expect(view(1)).toMatchObject({ phase: "playback", showing: 2, left: playback(3) });
+  expect(view(1).phase).toBe("typing");
+  clock.pass(SWARM_PAUSE - GRACE_SECONDS - 0.1);
+  // The first diver's answers start at once: every camera went to them while the last answers were waited on.
+  expect(view(1)).toMatchObject({ phase: "playback", showing: 2, left: playback(3, 0), lead: 0 });
   // The first diver's answers are shown, the least first; the others' are not yet.
   const [two, one] = view(1).divers;
   expect(two!.scored!.map((s) => [s.answer, s.points])).toEqual([["Cake", 5], ["Pudding", 15], ["Pavlova", 100]]);
   expect(one!.scored).toBeNull();
   expect(two!.depth).toBe(0);
-  clock.pass(playback(3));
-  expect(view(1).showing).toBe(1);
+  clock.pass(playback(3, 0));
+  expect(view(1)).toMatchObject({ showing: 1, lead: SWARM_LEAD });
   expect(view(1).divers[0]).toMatchObject({ points: 120, depth: 120 * METERS_PER_POINT, lamps: [{ depth: 120 * METERS_PER_POINT, lit: true }] });
   expect(view(1).divers[1]!.scored!.map((s) => [s.answer, s.points])).toEqual([["Cake", 5], ["Pudding", 15], ["Baklava", 85]]);
   clock.pass(playback(3));
@@ -142,10 +146,10 @@ test("a diver who answered nothing right is held a moment and gets a dead lamp",
   const { swarm: running, clock, view } = swarm([1, 2]);
   running.answer(1, "flan");
   running.answer(2, "cake");
-  clock.pass(AIR + GRACE_SECONDS);
-  expect(view(1)).toMatchObject({ showing: 1, left: playback(0) });
+  clock.pass(AIR + SWARM_PAUSE);
+  expect(view(1)).toMatchObject({ showing: 1, left: playback(0, 0) });
   expect(view(1).divers[0]!.scored).toEqual([]);
-  clock.pass(playback(0));
+  clock.pass(playback(0, 0));
   expect(view(1).divers[0]).toMatchObject({ depth: 0, lamps: [{ depth: 0, lit: false }] });
 });
 
@@ -153,11 +157,11 @@ test("the swarm ends after the last prompt, and the deepest diver wins", () => {
   const { swarm: running, clock, ended } = swarm([1, 2]);
   running.answer(1, "pavlova");
   running.answer(2, "cake");
-  clock.pass(AIR + GRACE_SECONDS + playback(1) * 2);
+  clock.pass(AIR + SWARM_PAUSE + playback(1, 0) + playback(1));
   running.answer(1, "apple");
   running.answer(2, "durian");
   running.answer(2, "apple");
-  clock.pass(AIR + GRACE_SECONDS + playback(1) + playback(2));
+  clock.pass(AIR + SWARM_PAUSE + playback(1, 0) + playback(2));
   const [finish] = ended;
   expect(finish!.map(({ id, points, won, place, outAt }) => ({ id, points, won, place, outAt }))).toEqual([
     { id: 1, points: 105, won: true, place: 1, outAt: null },
@@ -173,8 +177,8 @@ test("a diver who leaves while their answers are played back makes way for the n
   const { swarm: running, clock, view, ended } = swarm([1, 2, 3]);
   running.answer(2, "cake");
   running.answer(3, "cake");
-  clock.pass(AIR + GRACE_SECONDS);
-  clock.pass(playback(0));
+  clock.pass(AIR + SWARM_PAUSE);
+  clock.pass(playback(0, 0));
   expect(view(3).showing).toBe(2);
   running.drop(2);
   // The shares stand as they were scored.

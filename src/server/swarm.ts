@@ -1,5 +1,5 @@
 import {
-  GRACE_SECONDS, SWARM_LEAST_ANSWERS, SWARM_MOST, playbackSeconds,
+  GRACE_SECONDS, SWARM_LEAD, SWARM_LEAST_ANSWERS, SWARM_MOST, SWARM_PAUSE, playbackSeconds,
   type DiverView, type Finish, type Said, type Scored, type SwarmView,
 } from "../shared/room";
 import { MAX_ANSWER_LENGTH, METERS_PER_POINT, type GamePrompt, type Verdict } from "../shared/types";
@@ -62,6 +62,7 @@ export class Swarm {
   private scored = new Map<number, Scored[]>();
   /** In the playback, where the diver whose answers are being played stands in `present`. */
   private showing = 0;
+  private lead = SWARM_LEAD;
   /** When the air runs out, or the playback of the diver showing ends. */
   private deadline = 0;
   private said = new Map<number, Said[]>();
@@ -105,6 +106,7 @@ export class Swarm {
       phase: this.phase,
       left: Math.max(0, (this.deadline - this.setup.clock.now()) / 1000),
       showing: playing ? (this.present[this.showing] ?? null) : null,
+      lead: this.lead,
       mine: (this.given.get(you) ?? []).map(({ text, verdict }) => ({ text, answer: verdict.answer })),
       again: this.again.get(you) ?? null,
       divers: this.divers.map((diver) => ({
@@ -120,7 +122,7 @@ export class Swarm {
    * they gave already, by any spelling, is turned away; so is any beyond the most a prompt takes.
    */
   answer(id: number, text: string) {
-    if (this.over || this.phase !== "typing" || !this.present.includes(id)) return;
+    if (this.over || this.phase !== "typing" || this.setup.clock.now() > this.deadline + GRACE_SECONDS * 1000 || !this.present.includes(id)) return;
     const typed = String(text ?? "").trim().slice(0, MAX_ANSWER_LENGTH);
     const given = this.given.get(id) ?? [];
     if (!typed || given.length >= SWARM_MOST) return;
@@ -157,7 +159,7 @@ export class Swarm {
     this.again.clear();
     this.scored.clear();
     this.deadline = this.setup.clock.now() + this.setup.air * 1000;
-    this.cancel = this.setup.clock.after((this.setup.air + GRACE_SECONDS) * 1000, () => this.playback());
+    this.cancel = this.setup.clock.after((this.setup.air + SWARM_PAUSE) * 1000, () => this.playback());
     this.setup.changed();
   }
 
@@ -165,15 +167,17 @@ export class Swarm {
     this.phase = "playback";
     this.scored = score(new Map(this.present.map((id) => [id, (this.given.get(id) ?? []).map((one) => one.verdict)])));
     this.showing = 0;
-    this.show();
+    // Every screen's camera set off for the first diver as the air ran out, and is there by now.
+    this.show(0);
   }
 
   /** The answers of the diver `showing` are played, one every step after the camera has come to them, and held after the last; then the next diver's. */
-  private show() {
+  private show(lead = SWARM_LEAD) {
     const id = this.present[this.showing];
     if (id === undefined) return this.next();
     const scored = this.scored.get(id) ?? [];
-    const seconds = playbackSeconds(scored.length);
+    this.lead = lead;
+    const seconds = playbackSeconds(scored.length, lead);
     this.deadline = this.setup.clock.now() + seconds * 1000;
     this.cancel = this.setup.clock.after(seconds * 1000, () => {
       this.settle(id, scored);

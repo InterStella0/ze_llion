@@ -64,14 +64,20 @@ export const SWARM_LEAST_ANSWERS = 20;
 /** The most answers a diver may give to one prompt in "swarm". */
 export const SWARM_MOST = 100;
 /**
- * When a diver's answers are played back in "swarm": seconds before the first, for the camera to come to them; seconds
- * each right answer is shown; and seconds held after the last.
+ * Seconds from the air running out in "swarm" to the playback, while "Time's up" stands and the camera goes to the first
+ * diver. Only the answers sent in the first `GRACE_SECONDS` of it count.
+ */
+export const SWARM_PAUSE = 2;
+/**
+ * When a diver's answers are played back in "swarm": seconds before the first, for the camera to come to them (none for
+ * the first diver, whom it goes to while the last answers are waited on); seconds each right answer is shown; and
+ * seconds held after the last.
  */
 export const SWARM_LEAD = 0.75;
 export const SWARM_STEP = 0.2;
 export const SWARM_HOLD = 1.5;
 /** Seconds the playback of a diver with this many right answers takes. */
-export const playbackSeconds = (right: number) => SWARM_LEAD + right * SWARM_STEP + SWARM_HOLD;
+export const playbackSeconds = (right: number, lead = SWARM_LEAD) => lead + right * SWARM_STEP + SWARM_HOLD;
 
 /** `muted`: the host has stopped them talking to the room. `ghost`: they take no place among the divers, and only watch the dives. */
 export type RoomPlayer = { id: number; nickname: string; suit: number; ready: boolean; host: boolean; muted: boolean; ghost: boolean };
@@ -126,6 +132,8 @@ export type SwarmView = {
   /** Seconds left of the air, or of the playback of the diver `showing`; runs down from the moment of sending. */
   left: number;
   showing: number | null;
+  /** Seconds of the playback of the diver `showing` before their first answer. */
+  lead: number;
   /** The answers this browser's player has given to the prompt, in the order given; none for a ghost. */
   mine: SwarmAnswer[];
   /** The latest answer they gave again, which was turned away, numbered so that another time is still news. */

@@ -73,6 +73,8 @@ export const en = {
     yourTurn: "Your turn",
     /** In a swarm, where "Your turn" is in a dive: everyone answers at once. */
     answerAll: "Answer all you can",
+    /** In a swarm, once the air is out, while the last answers are waited on. */
+    timesUp: "Time's up",
     /** In a swarm, after an answer the diver has given already. */
     saidAlready: "said already",
     /** In a swarm, while a diver's answers are played back. */

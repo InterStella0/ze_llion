@@ -1,4 +1,4 @@
-import { SWARM_LEAD, SWARM_STEP, playbackSeconds, type Scored, type SwarmView } from "../shared/room";
+import { SWARM_STEP, playbackSeconds, type Scored, type SwarmView } from "../shared/room";
 import { createGame, type Game } from "./state";
 
 /**
@@ -25,12 +25,16 @@ export class RoomSwarm {
   played: { scored: Scored[]; out: number; started: boolean } | null = null;
   rung: Scored[] = [];
   private playing = "";
+  /** Whether the air of the prompt has just run out on this screen; and the round it last ran out in. */
+  ranOut = false;
+  private outRound = -1;
 
   reset() {
     this.game = createGame();
     this.shown = "";
     this.agains = 0;
     this.heard = 0;
+    this.outRound = -1;
   }
 
   /** `sent` is when the server sent `swarm`, in seconds like `now`; `focus` is the diver the camera is on. */
@@ -49,6 +53,8 @@ export class RoomSwarm {
     game.prompts = Array.from({ length: swarm.rounds }, () => swarm.prompt);
     game.round = swarm.round;
     game.air = typing ? Math.max(0, swarm.left - (now - sent)) : 0;
+    this.ranOut = typing && game.air <= 0 && this.outRound !== swarm.round;
+    if (this.ranOut) this.outRound = swarm.round;
     game.judging = null;
     game.result = null;
     // A wrong answer is said briefly, as in a dive; so is one given again, which counts for nothing.
@@ -82,12 +88,12 @@ export class RoomSwarm {
       this.rung = [];
       return;
     }
-    const elapsed = playbackSeconds(scored.length) - Math.max(0, swarm.left - (now - sent));
-    const out = elapsed < SWARM_LEAD ? 0 : Math.min(scored.length, Math.floor((elapsed - SWARM_LEAD) / SWARM_STEP) + 1);
+    const elapsed = playbackSeconds(scored.length, swarm.lead) - Math.max(0, swarm.left - (now - sent));
+    const out = elapsed < swarm.lead ? 0 : Math.min(scored.length, Math.floor((elapsed - swarm.lead) / SWARM_STEP) + 1);
     // A new diver's playback starts from none out.
     const before = part === this.playing ? was : 0;
     this.playing = part;
     this.rung = scored.slice(before, out);
-    this.played = { scored, out, started: elapsed >= SWARM_LEAD };
+    this.played = { scored, out, started: elapsed >= swarm.lead };
   }
 }

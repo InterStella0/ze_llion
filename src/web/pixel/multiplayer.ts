@@ -267,13 +267,14 @@ export class MultiplayerPanel {
   }
 
   /**
-   * The diver the camera is on in a swarm: while the air lasts the player's own (or, for one who only watches, the first
-   * diver), then the one whose answers are being played back.
+   * The diver the camera is on in a swarm: while the air lasts on this screen the player's own (or, for one who only
+   * watches, the first diver), then the one whose answers are being played back, or will be first.
    */
   private swarmFocus(view: RoomView): number {
     const swarm = view.swarm!;
     if (swarm.showing !== null) return swarm.showing;
-    return swarm.order.includes(view.you) ? view.you : (swarm.order[0] ?? view.you);
+    const out = swarm.left <= performance.now() / 1000 - this.sent;
+    return swarm.order.includes(view.you) && !out ? view.you : (swarm.order[0] ?? view.you);
   }
 
   /** Each diver's place along the boat: one going keeps theirs until they are gone, and those after them then slide over. */
@@ -359,6 +360,7 @@ export class MultiplayerPanel {
     if (swarm) {
       const game = this.swarm.update(swarm, this.sent, now, this.swarmFocus(view));
       if (this.swarm.fresh.right) this.sound.noted();
+      if (this.swarm.ranOut) this.sound.timeUp();
       // Each answer played back rings; a screen that comes back to a playback under way does not ring all it missed.
       for (const one of this.swarm.rung.slice(-2)) this.sound.chime(one.rarity);
       // As the air runs out on the player's own clock, what is still in the box goes as one more answer: the server waits a moment for it.

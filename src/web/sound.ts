@@ -173,6 +173,13 @@ export class Sound {
     this.note("effects", "sine", pitch(CHIME[4]!) * 2, pitch(CHIME[4]!) * 2, 0.05, 0.3);
   }
 
+  /** The air of a swarm's prompt is out: a bell struck twice, falling, which says time and not a loss. */
+  timeUp() {
+    if (!this.playing) return;
+    this.bell(pitch(12), 0.2, 1.8);
+    this.bell(pitch(7), 0.16, 1.6, 0.2);
+  }
+
   /** A right answer played back in a swarm: a short bell, higher the rarer the answer, so a diver's run of them climbs. */
   chime(rarity: number) {
     if (!this.playing) return;
