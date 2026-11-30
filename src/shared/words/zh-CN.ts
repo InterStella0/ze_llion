@@ -38,6 +38,7 @@ export const zhCN: Words = {
   leaving: {
     title: "离开这次下潜？",
     stay: "继续下潜",
+    end: "为所有人结束下潜",
     leave: "离开下潜",
   },
   settings: {

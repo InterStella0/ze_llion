@@ -38,6 +38,7 @@ export const zhTW: Words = {
   leaving: {
     title: "離開這次下潛？",
     stay: "繼續下潛",
+    end: "為所有人結束下潛",
     leave: "離開下潛",
   },
   settings: {

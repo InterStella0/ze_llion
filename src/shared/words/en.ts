@@ -45,6 +45,7 @@ export const en = {
   leaving: {
     title: "Leave the dive?",
     stay: "Keep diving",
+    end: "End the dive for everyone",
     leave: "Leave the dive",
   },
   settings: {

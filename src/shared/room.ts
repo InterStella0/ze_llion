@@ -185,6 +185,8 @@ export type ClientMessage =
   | { type: "ghost"; ghost: boolean; id?: number }
   | { type: "settings"; settings: Partial<RoomSettings> }
   | { type: "start" }
+  /** The host ends the dive under way for everyone, and the room waits for the next. */
+  | { type: "end" }
   | { type: "typing"; text: string }
   | { type: "answer"; text: string }
   | { type: "out"; text: string }

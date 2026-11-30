@@ -241,6 +241,16 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
   room.dive.start();
 }
 
+/** A dive the host ends has no ending and nobody wins it: everyone is back in the room, not ready. */
+function end(member: Member, room: Room) {
+  if (!isHost(member, room) || !room.dive) return;
+  room.dive.close();
+  room.dive = null;
+  for (const player of room.players) player.ready = false;
+  log(room, room.players.find((player) => player.member === member)!, "ended the dive");
+  tell(room);
+}
+
 /** The prompts of a dive: first those the room has not been asked yet, then, once they run out, those it has. */
 function unasked(room: Room, index: PromptIndex, count: number): GamePrompt[] {
   const asked = (yes: boolean) => new Map([...index].filter(([id]) => room.asked.has(id) === yes));
@@ -420,6 +430,7 @@ export async function receive(member: Member, text: string) {
   else if (message?.type === "back" && !room) refuse(await back(member, message));
   else if (message?.type === "settings" && room) refuse(await change(member, room, message.settings ?? {}));
   else if (message?.type === "start" && room) refuse(await start(member, room));
+  else if (message?.type === "end" && room) end(member, room);
   else if (message?.type === "host" && room) crown(member, room, message.id);
   else if (message?.type === "remove" && room) remove(member, room, message.id, message.ban === true);
   else if (message?.type === "mute" && room) mute(member, room, message.id, message.muted === true);

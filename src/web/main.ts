@@ -156,12 +156,23 @@ const leaveDive = () => {
   ui.close();
   input.value = "";
 };
+/** Ending the dive for everyone asks "Sure?": the second press in a row does it. */
+let endAsked = false;
+const endDive = () => {
+  endAsked = !endAsked;
+  if (endAsked) return;
+  multiplayer.endDive();
+  ui.close();
+};
 const leaving = (): Step => ({
   title: t().leaving.title,
   escape: leaveDive,
   rows: [
     { kind: "press", id: "stay", label: t().leaving.stay, press: () => ui.back() },
     { kind: "press", id: "settings", label: t().settings.title, press: () => ui.go(settings) },
+    ...(multiplayer.ends
+      ? [{ kind: "press" as const, id: "end", label: endAsked ? t().packs.sure : t().leaving.end, danger: endAsked, press: endDive, left: () => (endAsked = false) }]
+      : []),
     { kind: "press", id: "leave", label: t().leaving.leave, press: leaveDive },
   ],
 });

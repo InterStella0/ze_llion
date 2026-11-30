@@ -78,7 +78,7 @@ export class Swarm {
     this.ask();
   }
 
-  /** Stop for good, without an ending: the room is gone. */
+  /** Stop for good, without an ending: the room is gone, or the host ended the dive. */
   close() {
     this.over = true;
     this.cancel();

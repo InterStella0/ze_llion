@@ -517,6 +517,28 @@ test("during a dive the host may crown, and one removed leaves the dive", async 
   leave(ben!);
 });
 
+test("the host ends a dive or a swarm for everyone, who are back in the room with no ending, and nobody else may", async () => {
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "desserts", name: "Desserts", prompts: [dessert] }]));
+  const { host, others: [ben] } = await room(null, "ben");
+  for (const mode of ["deepest", "swarm"] as const) {
+    await say(host, { type: "settings", settings: { mode } });
+    await say(ben!, { type: "ready", ready: true });
+    await say(host, { type: "start" });
+    await say(ben!, { type: "end" });
+    expect(seen(ben!).dive ?? seen(ben!).swarm).not.toBeNull();
+    await say(host, { type: "end" });
+    expect(seen(ben!)).toMatchObject({ dive: null, swarm: null, last: null });
+    expect(seen(ben!).players.map((player) => player.ready)).toEqual([false, false]);
+  }
+  // The room dives again.
+  await say(ben!, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  expect(seen(ben!).swarm).not.toBeNull();
+  leave(host);
+  leave(ben!);
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
+});
+
 test("nonsense is ignored", async () => {
   const { host } = await room();
   const before = host.sent.length;

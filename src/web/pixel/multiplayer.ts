@@ -463,6 +463,16 @@ export class MultiplayerPanel {
     return true;
   }
 
+  /** Whether the player is the host of the dive under way, who may end it for everyone. */
+  get ends(): boolean {
+    const view = this.client.view;
+    return this.diving && !!view?.players.find((player) => player.id === view.you)?.host;
+  }
+
+  endDive() {
+    this.client.send({ type: "end" });
+  }
+
   leaveDive() {
     this.diving = false;
     this.lost = null;
@@ -531,6 +541,8 @@ export class MultiplayerPanel {
           // A dive that ended with no divers in it (only watchers stayed) has nobody to haul up.
           this.ending = this.endingOf(message.room);
         } else {
+          // A dive the host ended may find a player with its Escape step open.
+          this.ui.close();
           this.ui.go(this.first);
           this.ui.go(this.room, "act");
         }
