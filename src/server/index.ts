@@ -354,7 +354,7 @@ const server = Bun.serve({
         if (!DEV_MODE) return new Response("Not found", { status: 404 });
         const query = new URL(req.url).searchParams;
         const promptId = query.get("promptId") ?? "";
-        const answer = nearestAnswer(await indexOf(req, promptId), promptId, Number(query.get("rarity")));
+        const answer = nearestAnswer(await indexOf(req, promptId), promptId, Number(query.get("rarity")), query.getAll("given"));
         return answer ? Response.json({ answer }) : new Response("Unknown prompt", { status: 404 });
       },
     },

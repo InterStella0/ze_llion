@@ -66,6 +66,13 @@ test("the nearest answer to some points is a correct answer of the tier nearest 
   expect(judge(index, ASIA, nearestAnswer(index, ASIA, 30)!)?.rarity).toBe(30);
 });
 
+test("the nearest answer is never one already given", () => {
+  const first = nearestAnswer(index, ASIA, 10)!;
+  const second = nearestAnswer(index, ASIA, 10, [first]);
+  expect(second).not.toBe(first);
+  expect(judge(index, ASIA, second!)?.answer).toBe(second);
+});
+
 test("pickPrompts returns distinct prompts", () => {
   const prompts = pickPrompts(index, 10);
   expect(prompts).toHaveLength(10);

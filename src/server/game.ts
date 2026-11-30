@@ -98,8 +98,8 @@ export function pickPrompts(index: PromptIndex, count: number): GamePrompt[] {
   return shuffle(picked);
 }
 
-export function nearestAnswer(index: PromptIndex, promptId: string, rarity: number): string | null {
-  const answers = [...(index.get(promptId)?.answers.values() ?? [])];
+export function nearestAnswer(index: PromptIndex, promptId: string, rarity: number, given: string[] = []): string | null {
+  const answers = [...(index.get(promptId)?.answers.values() ?? [])].filter((answer) => !given.includes(answer.text));
   const off = (answer: Answer) => Math.abs(TIERS[answer.tier] - rarity);
   const nearest = answers.reduce<Answer | null>((best, answer) => (best && off(best) <= off(answer) ? best : answer), null);
   return nearest?.text ?? null;

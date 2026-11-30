@@ -13,16 +13,21 @@ function asking(game: Game): boolean {
   return game.phase === "ask" && !game.judging;
 }
 
-/** A correct answer to a prompt worth about these points, which only the server can name. */
-async function correct(promptId: string, rarity: number): Promise<string | null> {
-  const res = await fetch(`/api/dev/answer?promptId=${encodeURIComponent(promptId)}&rarity=${rarity}`);
+/** A correct answer to a prompt worth about these points, other than those `given`, which only the server can name. */
+async function correct(promptId: string, rarity: number, given: string[] = []): Promise<string | null> {
+  const query = new URLSearchParams({ promptId, rarity: String(rarity) });
+  for (const one of given) query.append("given", one);
+  const res = await fetch(`/api/dev/answer?${query}`);
   return res.ok ? ((await res.json()) as { answer: string }).answer : null;
 }
 
 async function answer({ game, multiplayer }: DevTools, rarity: number) {
   if (multiplayer.diving) {
-    const prompt = multiplayer.client.view?.dive?.prompt;
-    const text = multiplayer.yours && prompt && (await correct(prompt.id, rarity));
+    const view = multiplayer.client.view;
+    const prompt = view?.dive?.prompt ?? view?.swarm?.prompt;
+    // A swarm takes many answers to one prompt, and turns away one given again.
+    const given = view?.swarm?.mine.flatMap((one) => (one.answer === null ? [] : [one.answer])) ?? [];
+    const text = multiplayer.yours && prompt && (await correct(prompt.id, rarity, given));
     if (text) multiplayer.answer(text);
     return;
   }
