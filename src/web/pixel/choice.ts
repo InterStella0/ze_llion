@@ -1,6 +1,7 @@
+import { SWARM_LEAST_ANSWERS } from "../../shared/room";
 import type { PackSummary } from "../../shared/types";
 import { t } from "../language";
-import type { Chosen } from "../state";
+import type { Chosen, Kind } from "../state";
 import type { AccountPanel } from "./account";
 import type { Part, Step, Ui } from "./ui";
 
@@ -65,15 +66,18 @@ export class CustomPanel {
   private builtInIds: string[] | null = null;
   private ownIds: string[] = [];
   private refused = false;
+  /** A swarm was asked of packs with no prompt that has answers enough for one. */
+  private short = false;
 
   constructor(
     private ui: Ui,
     private account: AccountPanel,
-    private dive: (packs: Chosen, chaos: boolean) => void,
+    private dive: (packs: Chosen, kind: Kind) => Promise<boolean>,
   ) {}
 
   show() {
     this.refused = false;
+    this.short = false;
     // Asked each time: the language, and with it the built-in packs, may have changed, and packs may have been added.
     void fetch("/api/builtin").then(async (res) => res.ok && (this.builtIn = (await res.json()) as PackSummary[]));
     if (this.account.account) void fetch("/api/packs").then(async (res) => res.ok && (this.own = (await res.json()) as PackSummary[]));
@@ -91,16 +95,17 @@ export class CustomPanel {
       signedIn: !!this.account.account,
       choose: ({ builtIn, own }) => {
         this.refused = false;
+        this.short = false;
         if (builtIn) this.builtInIds = builtIn;
         if (own) this.ownIds = own;
       },
     };
   }
 
-  private start(chaos: boolean) {
+  private start(kind: Kind) {
     const { chosen } = this.choice();
     if (!chosen.builtIn.length && !chosen.own.length) return void (this.refused = true);
-    this.dive(chosen, chaos);
+    void this.dive(chosen, kind).then((started) => (this.short = !started && kind === "swarm"));
   }
 
   private step = (): Step => {
@@ -111,10 +116,12 @@ export class CustomPanel {
       foot: [
         { kind: "gap" },
         [
-          { kind: "press", id: "custom:descend", label: words.descend, press: () => this.start(false) },
-          { kind: "press", id: "custom:chaos", label: words.chaos, press: () => this.start(true) },
+          { kind: "press", id: "custom:descend", label: words.descend, press: () => this.start("descend") },
+          { kind: "press", id: "custom:swarm", label: words.swarm, press: () => this.start("swarm") },
+          { kind: "press", id: "custom:chaos", label: words.chaos, press: () => this.start("chaos") },
         ],
         ...(this.refused ? [{ kind: "note", text: words.noPacks, bad: true } as Part] : []),
+        ...(this.short ? [{ kind: "note", text: words.noSwarm(SWARM_LEAST_ANSWERS), bad: true } as Part] : []),
       ],
     };
   };

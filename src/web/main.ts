@@ -3,7 +3,7 @@ import { MAX_ANSWER_LENGTH, type Config, type DailyStanding } from "../shared/ty
 import { showDevMenu } from "./devmenu";
 import { t } from "./language";
 import { Sound } from "./sound";
-import { AIR_SECONDS, CHAOS_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Phase } from "./state";
+import { AIR_SECONDS, CHAOS_AIR_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
 import { AccountPanel } from "./pixel/account";
 import { AdminPanel } from "./pixel/admin";
 import { CustomPanel } from "./pixel/choice";
@@ -50,7 +50,7 @@ const glitch = new Glitch();
 const ui = new Ui(form, () => takeKeys());
 const settings = () => settingsStep(sound, display);
 const account: AccountPanel = new AccountPanel(ui, () => void packs.load());
-const packs = new PacksPanel(ui, account, sound, (pack) => dive(false, { builtIn: [], own: [pack] }));
+const packs = new PacksPanel(ui, account, sound, (pack) => void dive("descend", { builtIn: [], own: [pack] }));
 const multiplayer = new MultiplayerPanel(ui, account, sound);
 const admin = new AdminPanel(ui);
 multiplayer.announce = (words) => {
@@ -71,12 +71,15 @@ const takeKeys = () => {
   if (!scene.touch || (!ending && (multiplayer.diving || game.phase !== "title"))) input.focus();
 };
 takeKeys();
-// The panel stays until the prompts have come, so the title does not show in between.
-const dive = (chaos: boolean, packs?: Chosen) => {
+// The panel stays until the prompts have come, so the title does not show in between. Says whether the dive began.
+const dive = (kind: Kind, packs?: Chosen) => {
   input.focus();
-  void ui.wait(start(game, packs, chaos)).then((started) => started && ui.close());
+  return ui.wait(start(game, packs, kind)).then((started) => {
+    if (started) ui.close();
+    return started;
+  });
 };
-const custom = new CustomPanel(ui, account, (packs, chaos) => dive(chaos, packs));
+const custom = new CustomPanel(ui, account, (packs, kind) => dive(kind, packs));
 /**
  * Whether this instance offers the daily dive, and how the player stands with today's. Asked for before the panel opens
  * (at the start and after every dive), so its note does not change length on the screen; and again as it opens, for a new day.
@@ -110,9 +113,11 @@ const single = (): Step => ({
           { kind: "note", text: dailyNote() } satisfies Part,
         ]
       : []),
-    { kind: "press", id: "mode:descend", label: t().single.descend, press: () => dive(false) },
+    { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
     { kind: "note", text: t().single.descendHow(AIR_SECONDS) },
-    { kind: "press", id: "mode:chaos", label: t().single.chaos, press: () => dive(true) },
+    { kind: "press", id: "mode:swarm", label: t().single.swarm, press: () => void dive("swarm") },
+    { kind: "note", text: t().single.swarmHow(SWARM_AIR_SECONDS) },
+    { kind: "press", id: "mode:chaos", label: t().single.chaos, press: () => void dive("chaos") },
     { kind: "note", text: t().single.chaosHow(CHAOS_AIR_SECONDS) },
     { kind: "note", text: t().horror, bad: true },
     { kind: "press", id: "mode:custom", label: t().single.custom, press: () => custom.show() },

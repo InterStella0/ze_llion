@@ -95,7 +95,7 @@ export class Ending {
     } else {
       this.lines = [log.prompts.slice(0, log.results.length).map((prompt, i) => {
         const result = log.results[i]!;
-        return { prompt: prompt.text, pack: prompt.pack, answer: result.correct ? result.answer : null, rarity: result.correct ? result.rarity : 0 };
+        return { prompt: prompt.text, pack: prompt.pack, answer: result.correct ? result.answer : null, rarity: result.correct ? result.rarity : 0, answers: result.answers };
       })];
     }
     // The focus starts on the rarest lamp of the player's own line: the answer to remember.

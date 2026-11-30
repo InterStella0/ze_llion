@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
+import { SWARM_HOLD, SWARM_PAUSE, SWARM_STEP } from "../shared/room";
+import { CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
 
 // Every test file runs in one process: the server's tests need the real `fetch` back.
 const realFetch = globalThis.fetch;
@@ -86,7 +87,7 @@ test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the 
     Response.json(url === "/api/game" ? { prompts } : { answer: "Peru", rarity: 40 })) as unknown as typeof fetch;
 
   const game = createGame();
-  await start(game, undefined, true);
+  await start(game, undefined, "chaos");
   // No air is used while the submarine lets the diver go.
   expect(game.phase).toBe("drop");
   tick(game, DROP_SECONDS - 0.1);
@@ -161,4 +162,72 @@ test("a scored daily dive that is left keeps the depth it had reached", async ()
   await Bun.sleep(1);
   leave(game);
   expect(recorded).toEqual([{ depth: 330 }]);
+});
+
+test("a swarm asks for prompts with answers enough, takes many answers, and plays the right ones back before the next prompt", async () => {
+  const prompts = [{ id: "p/a", text: "A", pack: "P" }, { id: "p/b", text: "B", pack: "P" }];
+  const judged: Record<string, { answer: string | null; rarity: number }> = { peru: { answer: "Peru", rarity: 85 }, chile: { answer: "Chile", rarity: 30 }, lima: { answer: null, rarity: 0 } };
+  const asked: { url: string; body?: unknown }[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    asked.push({ url, body });
+    if (url.startsWith("/api/game")) return Response.json({ prompts });
+    return Response.json(judged[body.answer.toLowerCase()] ?? { answer: "Peru", rarity: 85 });
+  }) as unknown as typeof fetch;
+
+  const game = createGame();
+  await start(game, undefined, "swarm");
+  expect(asked[0]!.url).toBe("/api/game?swarm=1");
+  expect(game.air).toBe(SWARM_AIR_SECONDS);
+  for (const typed of ["peru", "lima", "chile", "Perú"]) {
+    game.input = typed;
+    pressEnter(game);
+    await Bun.sleep(1);
+  }
+  // Answers are judged by the pack alone and not counted; the one given again is turned away.
+  expect(asked.slice(1).every(({ body }) => (body as { swarm: boolean }).swarm === true)).toBe(true);
+  expect(game.swarm!.mine).toEqual([
+    { text: "peru", answer: "Peru", rarity: 85 },
+    { text: "lima", answer: null, rarity: 0 },
+    { text: "chile", answer: "Chile", rarity: 30 },
+  ]);
+  expect(game.rejected?.text).toBe("Perú");
+  expect(game.swarm!.repeated).toBe(true);
+  expect(game.depth).toBe(0);
+
+  // Nothing is played back until "Time's up" has stood, and nothing more is taken meanwhile.
+  tick(game, SWARM_AIR_SECONDS);
+  game.input = "quito";
+  pressEnter(game);
+  tick(game, SWARM_PAUSE - 0.1);
+  expect(game.phase).toBe("ask");
+  tick(game, 0.1);
+  expect(game.phase).toBe("verdict");
+  expect(game.swarm!.played).toEqual({ scored: [{ answer: "Chile", rarity: 30, shared: 1, points: 30 }, { answer: "Peru", rarity: 85, shared: 1, points: 85 }], out: 1, started: true });
+  expect(game.depth).toBe(330);
+  tick(game, SWARM_STEP);
+  expect(game.depth).toBe(1265);
+  // The playback moves on by itself, Enter or not, after the last answer has been held.
+  pressEnter(game);
+  tick(game, SWARM_STEP + SWARM_HOLD - 0.1);
+  expect(game.phase).toBe("verdict");
+  tick(game, 0.1);
+  expect(game.phase).toBe("ask");
+  expect(game.round).toBe(1);
+  expect(game.swarm).toEqual({ mine: [], repeated: false, spentAt: null, played: null });
+  expect(game.lamps).toEqual([{ depth: 1265, lit: true }]);
+  expect(game.results).toEqual([{ answer: "Peru", rarity: 115, correct: true, answers: ["Peru", "Chile"] }]);
+
+  // What is still typed as the air runs out is one more answer; a prompt with none right hangs a dead lamp.
+  tick(game, SWARM_AIR_SECONDS - 1);
+  game.input = "lima";
+  tick(game, 1);
+  await Bun.sleep(1);
+  expect(game.swarm!.mine).toEqual([{ text: "lima", answer: null, rarity: 0 }]);
+  tick(game, SWARM_PAUSE);
+  expect(game.swarm!.played).toEqual({ scored: [], out: 0, started: true });
+  tick(game, SWARM_HOLD);
+  expect(game.phase).toBe("ascent");
+  expect(game.lamps.at(-1)).toEqual({ depth: 1265, lit: false });
+  expect(game.results.at(-1)).toEqual({ answer: "", rarity: 0, correct: false, answers: [] });
 });

@@ -32,7 +32,8 @@ async function answer({ game, multiplayer }: DevTools, rarity: number) {
     return;
   }
   if (!asking(game)) return;
-  const text = await correct(game.prompts[game.round]!.id, rarity);
+  const given = game.swarm?.mine.flatMap((one) => (one.answer === null ? [] : [one.answer]));
+  const text = await correct(game.prompts[game.round]!.id, rarity, given);
   if (!text || game.phase !== "ask" || game.judging) return;
   game.input = text;
   pressEnter(game);

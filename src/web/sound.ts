@@ -1,6 +1,7 @@
 import { SCARE, type CreatureKind } from "./pixel/creatures";
 import { DARK_AT, OFF_AT, type Glitch } from "./pixel/glitch";
 import type { Scene } from "./pixel/scene";
+import { TIERS } from "../shared/types";
 import type { Game, Phase } from "./state";
 
 /** Each level runs from 0 to 1. */
@@ -95,6 +96,10 @@ export class Sound {
   private rejected: Game["rejected"] = null;
   private results = 0;
   private lit = 0;
+  /** In a single player's swarm: right answers to the prompt so far, whether its air is out, and how many have been played back. */
+  private right = 0;
+  private spent = false;
+  private played = 0;
   private depth = 0;
   private beat = 0;
   private bubble = 0;
@@ -245,19 +250,31 @@ export class Sound {
       if (game.chaos) this.bell(311, 0.22, 3);
     }
     this.phase = game.phase;
-    // In a room the prompt changes by itself: two rising pings say so.
-    if (scene.turn && game.round > this.round) {
+    // In a room or a swarm the prompt changes by itself: two rising pings say so.
+    if ((scene.turn || game.swarm) && game.round > this.round) {
       this.note("effects", "sine", 740, 720, 0.16, 0.5);
       this.note("effects", "sine", 988, 960, 0.16, 0.7, 0.005, 0.12);
     }
-    this.round = scene.turn ? game.round : 0;
+    this.round = scene.turn || game.swarm ? game.round : 0;
     if (glitch) this.tape(game, scene, glitch);
 
     if (game.rejected && game.rejected !== this.rejected) this.note("effects", "triangle", 320, 110, 0.35, 0.25);
     this.rejected = game.rejected;
 
-    // A result that is not correct means the air ran out.
-    if (game.results.length > this.results && !game.results.at(-1)!.correct) {
+    // A single player's swarm is heard as a room's is (see `MultiplayerPanel.game`).
+    const swarm = game.swarm;
+    const right = swarm?.mine.filter((one) => one.answer !== null).length ?? 0;
+    if (right > this.right) this.noted();
+    this.right = right;
+    const spent = !!swarm && game.phase === "ask" && game.air <= 0;
+    if (spent && !this.spent) this.timeUp();
+    this.spent = spent;
+    const played = swarm?.played?.out ?? 0;
+    for (const one of swarm?.played?.scored.slice(Math.max(this.played, played - 2), played) ?? []) this.chime(one.rarity);
+    this.played = played;
+
+    // A result that is not correct means the air ran out: in a swarm it always does, and has been heard already.
+    if (game.results.length > this.results && !game.results.at(-1)!.correct && !game.swarm) {
       this.burst("highpass", 3000, 0.25, 0.25);
       this.bell(2600, 0.07, 0.6);
       this.note("effects", "triangle", 330, 70, 0.25, 1.4);
@@ -265,7 +282,8 @@ export class Sound {
     this.results = game.results.length;
 
     if (scene.lit > this.lit) {
-      const rarity = game.results.findLast((result) => result.correct)?.rarity ?? 0;
+      // A swarm's lamp holds all its answers' points, which can pass the rarest tier's.
+      const rarity = Math.min(TIERS.gem, game.results.findLast((result) => result.correct)?.rarity ?? 0);
       this.bell(pitch(CHIME[Math.round(rarity / 20)]!), 0.22, 1.5 + rarity / 50);
     }
     this.lit = scene.lit;

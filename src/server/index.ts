@@ -17,6 +17,7 @@ import { formatPack } from "./packs";
 import { review, reviewList, saveReviewed } from "./review";
 import { lost, receive, usePrompts, type Member } from "./rooms";
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack, seedSystemPacks } from "./system";
+import { plentiful } from "./swarm";
 import { lastUpdate, saveSources, seedSources } from "./updates";
 import { startWriting } from "./writer";
 
@@ -181,6 +182,8 @@ const server = Bun.serve({
           const built = [...prompts].filter(([id]) => builtInIds.includes(id.slice(0, id.indexOf("/"))));
           index = new Map([...built, ...(await ownIndex(req, ids("own")))]);
         }
+        // A swarm (`swarm` given) asks only prompts with answers enough for one.
+        if (query.has("swarm")) index = plentiful(index);
         if (!index.size) return new Response("Unknown pack", { status: 404 });
         return Response.json({ prompts: pickPrompts(index, PROMPTS_PER_GAME) });
       },
@@ -213,11 +216,13 @@ const server = Bun.serve({
       POST: async (req, server) => {
         // Two judges may be asked one after the other, and Bun closes a request that is silent for ten seconds.
         server.timeout(req, 20);
-        const { promptId, answer } = (await req.json()) as { promptId: string; answer: string };
+        const { promptId, answer, swarm } = (await req.json()) as { promptId: string; answer: string; swarm?: boolean };
         const index = await indexOf(req, String(promptId));
         const typed = String(answer ?? "");
         let verdict = judge(index, promptId, typed);
         if (!verdict) return new Response("Unknown prompt", { status: 404 });
+        // A swarm is judged by the packs alone and not counted, as a room's is (see `start` in rooms.ts).
+        if (swarm === true) return Response.json(verdict);
         if (verdict.answer === null) verdict = await judgeLive(index.get(promptId)!, typed, await accountIdOf(req.cookies.get(SESSION)));
         heard(promptId, typed, verdict);
         return Response.json(verdict);

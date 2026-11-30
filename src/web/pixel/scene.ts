@@ -511,8 +511,9 @@ export class Scene {
       } else if (game.phase === "done") {
         this.depth = 0;
       } else {
-        // Ease towards the real depth, but never slower than 25 m/s, so the dive actually arrives.
-        this.depth = approach(this.depth, game.depth, 1 - Math.exp(-dt * 1.6), 25 * dt);
+        // Ease towards the real depth, but never slower than 25 m/s, so the dive actually arrives; faster as a swarm's
+        // answers are played back, to keep up with them as they come out.
+        this.depth = approach(this.depth, game.depth, 1 - Math.exp(-dt * (game.swarm?.played ? 7 : 1.6)), 25 * dt);
       }
       diving = Math.abs(gap) > 4;
     }
@@ -1380,12 +1381,13 @@ export class Scene {
     }
 
     if (covered) return;
+    // A single player's swarm is told as a room's, with nobody else's answers to play back.
+    const swarm = turn ? turn.swarm : game.swarm && { ...game.swarm, showing: null };
     // In a room the answers taken can reach down to the typing: it then moves down out of their way.
-    const typingY = turn ? Math.max(answerY, this.hudBottom + 13) : answerY;
+    const typingY = turn || swarm ? Math.max(answerY, this.hudBottom + 13) : answerY;
     const result = game.result;
     /** Where what the player types ahead of their turn goes: under the diver's own words and what is said of them. */
     let below: number;
-    const swarm = turn?.swarm;
     if (swarm && !asking) {
       // In a swarm, once the air is out, whose answers are being played back, and the one out now, the least first.
       below = swarm.showing ? sayWrapped(tiny, t().dive.answersOf(plain(swarm.showing)), typingY - 9, 6).y + 9 : typingY;
@@ -1422,7 +1424,7 @@ export class Scene {
       // In a room everyone sees what the diver whose turn it is types; only the diver has the caret, unless it reaches nobody.
       const yours = !turn || (turn.yours && !turn.offline);
       if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - 9, 18);
-      else if (turn?.yours) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
+      else if (turn ? turn.yours : swarm) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
       // One who joined during the dive only watches it, and is told so where a diver is told their turn has come.
       else if (turn?.watcher) say(tiny, t().dive.watcher, x, typingY - 9, 6);
       const selected = yours && !this.draft ? this.selection : null;
