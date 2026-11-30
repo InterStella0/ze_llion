@@ -121,7 +121,8 @@ body {
   font: 12px/22px monospace;
 }
 
-.dev button {
+.dev button,
+.dev select {
   margin-left: 4px;
   border: 1px solid #2e4a6e;
   background: #0f1526;
@@ -135,6 +136,7 @@ body {
   float: right;
 }
 
-.dev button:hover {
+.dev button:hover,
+.dev select:hover {
   background: #1f3352;
 }

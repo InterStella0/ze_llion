@@ -187,7 +187,7 @@ void config().then((config) => {
   version = config.version;
   offersDaily = config.daily;
   loadDaily();
-  if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer });
+  if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, takeKeys });
 });
 const checkVersion = () => {
   if (version && !newer && document.visibilityState === "visible") void config().then((config) => (newer = config.version !== version), () => {});

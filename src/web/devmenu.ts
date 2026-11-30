@@ -5,7 +5,7 @@ import type { MultiplayerPanel } from "./pixel/multiplayer";
 import type { Scene } from "./pixel/scene";
 import { pressEnter, type Game } from "./state";
 
-export type DevTools = { game: Game; scene: Scene; frame: Frame; multiplayer: MultiplayerPanel };
+export type DevTools = { game: Game; scene: Scene; frame: Frame; multiplayer: MultiplayerPanel; takeKeys: () => void };
 
 /** From a verdict, this first moves on to the next prompt. */
 function asking(game: Game): boolean {
@@ -68,14 +68,29 @@ function button(label: string, press: () => void): HTMLButtonElement {
   return made;
 }
 
-function line(label: string, buttons: HTMLButtonElement[]): HTMLDivElement {
+function line(label: string, controls: HTMLElement[]): HTMLDivElement {
   const made = document.createElement("div");
-  made.append(label, ...buttons);
+  made.append(label, ...controls);
+  return made;
+}
+
+function creatures({ scene, frame, takeKeys }: DevTools): HTMLSelectElement {
+  const made = document.createElement("select");
+  made.ariaLabel = "Spawn a creature";
+  made.append(new Option("Spawn", ""), ...CREATURES.map(([kind, name]) => new Option(name, kind)));
+  // The game keeps the keys by cancelling every mousedown, which would keep the list from opening.
+  made.addEventListener("mousedown", (event) => event.stopPropagation());
+  made.addEventListener("change", () => {
+    scene.ambient.spawn(made.value as CreatureKind, frame.width, frame.height, scene.depth);
+    // Back to "Spawn", so the same creature can be picked again.
+    made.value = "";
+    takeKeys();
+  });
   return made;
 }
 
 export function showDevMenu(parent: HTMLElement, tools: DevTools) {
-  const { game, scene, frame } = tools;
+  const { game } = tools;
   const menu = document.createElement("aside");
   menu.className = "dev";
   parent.append(menu);
@@ -92,7 +107,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
       line("Answer in tier", Object.entries(TIERS).map(([tier, points]) => button(tier, () => void answer(tools, points)))),
       line("Air", [button("Run out", () => asking(game) && (game.air = 0))]),
       line("Dive", [button("End", () => endDive(game))]),
-      line("Creature", CREATURES.map(([kind, name]) => button(name, () => scene.ambient.spawn(kind, frame.width, frame.height, scene.depth)))),
+      line("Creature", [creatures(tools)]),
     );
   };
   show(stored());
