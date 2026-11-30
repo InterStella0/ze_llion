@@ -1,5 +1,5 @@
 import type { Finish, Mode } from "../../shared/room";
-import { METERS_PER_POINT } from "../../shared/types";
+import { METERS_PER_POINT, TIERS } from "../../shared/types";
 import { formatMeters, lightOf, zoneAt } from "../depth";
 import { t } from "../language";
 import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
@@ -12,8 +12,8 @@ export type RoomLog = { mode: Mode; divers: (Finish & { name: string; suit: numb
 export type Log = Game | RoomLog;
 export const isRoom = (log: Log): log is RoomLog => "divers" in log;
 
-/** `answer` is null when the air ran out first. */
-export type Hung = { prompt: string; pack: string | null; answer: string | null; rarity: number };
+/** `answer` is null when the air ran out first. `answers` are all of a swarm's right answers to the prompt, the rarest first. */
+export type Hung = { prompt: string; pack: string | null; answer: string | null; rarity: number; answers?: string[] };
 type Diver = RoomLog["divers"][number];
 /** A string of lamps on screen: `count` lamps of one line from its `from`th, hung on a rope at `y`. */
 type Row = { line: number; from: number; count: number; y: number; sag: number };
@@ -58,6 +58,8 @@ function dailyWords({ number, scored, depth }: Daily): string {
 const amber = (tall: number) => (row: number) => (row < tall * 0.3 ? 16 : row < tall * 0.8 ? 15 : 14);
 const mint = (tall: number) => (row: number) => (row < tall * 0.22 ? 11 : row < tall * 0.8 ? 10 : 9);
 const ease = (t: number) => 1 - (1 - t) ** 3;
+/** How rare a lamp burns: a swarm's lamp holds the points of all a diver's answers to a prompt, which can pass the rarest answer's. */
+const glow = (hung: Hung) => Math.min(TIERS.gem, hung.rarity);
 
 /**
  * The screen that ends a dive: the sea fades to black, and the lamps that were hung rise out of it into a row on a
@@ -89,7 +91,7 @@ export class Ending {
   ) {
     if (isRoom(log)) {
       this.divers = log.divers.toSorted((a, b) => a.place - b.place);
-      this.lines = this.divers.map((diver) => diver.said.map((said) => ({ prompt: said.prompt, pack: null, answer: said.answer, rarity: said.rarity })));
+      this.lines = this.divers.map((diver) => diver.said.map((said) => ({ prompt: said.prompt, pack: null, answer: said.answer, rarity: said.rarity, answers: said.answers })));
     } else {
       this.lines = [log.prompts.slice(0, log.results.length).map((prompt, i) => {
         const result = log.results[i]!;
@@ -285,6 +287,7 @@ export class Ending {
       xs.forEach((lx, k) => {
         const lamp = row.from + k;
         const hung = this.lines[row.line]![lamp]!;
+        const rarity = glow(hung);
         const on = this.focus !== "back" && this.focus.line === row.line && this.focus.lamp === lamp;
         const top = ropeAt(lx + 2);
         const t = Math.max(0, Math.min(1, (since - RISE_FROM - stagger * order++) / RISE_SECONDS));
@@ -293,15 +296,15 @@ export class Ending {
         if (t >= 1) for (let j = 1; j <= chain; j++) frame.put(lx + 2, top + j, hung.answer ? (j % 2 ? 13 : 12) : 3);
         frame.block = 166;
         if (small) {
-          frame.emit = hung.answer ? 60 + hung.rarity * 1.9 : 0;
+          frame.emit = hung.answer ? 60 + rarity * 1.9 : 0;
           frame.sprite(hung.answer ? PIP_LIT : PIP_DEAD, lx + 1, y, hung.answer ? "ac" : undefined);
           frame.emit = 0;
-          if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + hung.rarity * 0.12, rgb: [255, 140, 60], strength: 0.06 + (hung.rarity / 100) * 0.25 });
+          if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + rarity * 0.12, rgb: [255, 140, 60], strength: 0.06 + (rarity / 100) * 0.25 });
         } else if (hung.answer && chaos && hash(lamp * 13 + 5, Math.floor(time * 9)) < 0.06) {
           // In chaos a lamp sputters now and then, as the diver's lantern did when the air ran low.
           frame.sprite(LAMP_SPUTTER, lx, y);
         } else if (hung.answer) {
-          frame.emit = 100 + hung.rarity * 1.5;
+          frame.emit = 100 + rarity * 1.5;
           frame.sprite(LAMP_LIT, lx, y, "ac");
           if (!room) {
             frame.emit = 150;
@@ -309,7 +312,7 @@ export class Ending {
           }
           frame.emit = 0;
           // Rows of a room hang close together, and their light would run into one glare.
-          lights.push({ x: lx + 2.5, y: y + 3, radius: (12 + hung.rarity * 0.26) * (room ? 0.8 : 1.3), rgb: chaos ? [255, 90, 60] : [255, 140, 60], strength: (0.1 + (hung.rarity / 100) * 0.5) * (room ? 0.6 : 1) });
+          lights.push({ x: lx + 2.5, y: y + 3, radius: (12 + rarity * 0.26) * (room ? 0.8 : 1.3), rgb: chaos ? [255, 90, 60] : [255, 140, 60], strength: (0.1 + (rarity / 100) * 0.5) * (room ? 0.6 : 1) });
         } else frame.sprite(LAMP_DEAD, lx, y);
         frame.block = -1;
         if (on) this.point = { x: lx + 2, y: y + 3 };
@@ -453,17 +456,32 @@ export class Ending {
       y = this.centred(frame, tiny, `${plain(hung.pack ?? "")} ~ ${t().count(at.lamp + 1, this.lines[0]!.length)}`, y, 6);
     }
     y = this.centred(frame, medium, plain(hung.prompt), y + 2, 7, 0, 11) + 3;
-    const answer = hung.answer ? plain(hung.answer) : t().dive.outOfAir;
-    const font = fit([large, medium, tiny], answer, W - 16);
-    this.say(frame, font, answer, W >> 1, y, hung.answer ? mint(font.height) : 18, true, hung.answer ? 255 : 0);
+    const lines = hung.answers?.length ? this.listed(hung.answers, W - 16) : [hung.answer ? plain(hung.answer) : t().dive.outOfAir];
+    const font = lines.length > 1 ? tiny : fit([large, medium, tiny], lines[0]!, W - 16);
+    lines.forEach((line, i) => {
+      if (i) y += pitch(tiny, line, tiny.height + 4);
+      this.say(frame, font, line, W >> 1, y, hung.answer ? mint(font.height) : 18, true, hung.answer ? 255 : 0);
+    });
     const gain = `+${formatMeters(hung.rarity * METERS_PER_POINT)}`;
-    const note = `${gain} ~ ${lightOf(hung.rarity)}`;
+    const light = lightOf(glow(hung));
+    const note = `${gain} ~ ${light}`;
     y += font.height + 5 + rise(tiny, hung.answer ? note : t().dive.noLight);
     if (!hung.answer) {
       this.centred(frame, tiny, t().dive.noLight, y, 18);
       return;
     }
     if (measure(tiny, note) <= W - 16) this.centred(frame, tiny, note, y, 10);
-    else this.centred(frame, tiny, lightOf(hung.rarity), this.centred(frame, tiny, gain, y, 10) + rise(tiny, lightOf(hung.rarity)), 9);
+    else this.centred(frame, tiny, light, this.centred(frame, tiny, gain, y, 10) + rise(tiny, light), 9);
+  }
+
+  /** A swarm's answers to a prompt on one line, or as many as two lines of the smallest letters hold, then how many more. */
+  private listed(answers: string[], width: number): string[] {
+    for (let shown = answers.length; ; shown--) {
+      const rest = answers.length - shown;
+      const text = t().list([...answers.slice(0, shown).map(plain), ...(rest ? [t().ending.moreAnswers(rest)] : [])]);
+      const lines = wrap(tiny, text, width);
+      if (lines.length === 1) return [text];
+      if (lines.length === 2 || shown === 1) return lines;
+    }
   }
 }

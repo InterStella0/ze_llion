@@ -191,7 +191,8 @@ export class Swarm {
     diver.depth += points * METERS_PER_POINT;
     diver.lamps.push({ depth: diver.depth, lit: points > 0 });
     const said = this.said.get(id) ?? [];
-    said.push(...scored.map((one) => ({ prompt: this.prompt.text, answer: one.answer, rarity: one.points })));
+    const answers = scored.toReversed().map((one) => one.answer);
+    said.push({ prompt: this.prompt.text, answer: answers[0] ?? null, rarity: points, answers });
     this.said.set(id, said);
   }
 

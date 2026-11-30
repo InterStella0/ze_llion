@@ -164,9 +164,8 @@ test("the swarm ends after the last prompt, and the deepest diver wins", () => {
     { id: 2, points: 100, won: false, place: 2, outAt: null },
   ]);
   expect(finish![1]!.said).toEqual([
-    { prompt: "Name a dessert", answer: "Cake", rarity: 10 },
-    { prompt: "Name a fruit", answer: "Apple", rarity: 5 },
-    { prompt: "Name a fruit", answer: "Durian", rarity: 85 },
+    { prompt: "Name a dessert", answer: "Cake", rarity: 10, answers: ["Cake"] },
+    { prompt: "Name a fruit", answer: "Durian", rarity: 90, answers: ["Durian", "Apple"] },
   ]);
 });
 

@@ -106,6 +106,7 @@ export const zhTW: Words = {
     daily: (number: number) => `每日下潛 #${number}`,
     notScored: "不計分",
     scoredDive: (depth: string) => `計分的那次：${depth}`,
+    moreAnswers: (n: number) => `其他 ${n} 個`,
   },
 
   account: {
