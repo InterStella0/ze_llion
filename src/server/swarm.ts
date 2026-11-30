@@ -47,13 +47,13 @@ export function score(given: Map<number, Verdict[]>): Map<number, Scored[]> {
 
 /**
  * One prompt for everyone at once: while the air lasts each diver gives as many answers as they can, and is told only
- * whether each is right. Then the answers are scored, and each diver's are played back in turn, in the order drawn,
- * the diver going deeper by what they scored. Answers are judged by the pack alone, and nobody's are counted.
+ * whether each is right. Then the answers are scored, and each diver's are played back in turn, the shallowest first
+ * so that the leader comes last, the diver going deeper by what they scored. Answers are judged by the pack alone, and nobody's are counted.
  */
 export class Swarm {
   private round = 0;
   private phase: SwarmView["phase"] = "typing";
-  /** The divers still in the swarm, in the order drawn. */
+  /** The divers still in the swarm, in the order their answers to the prompt are played back. */
   private present: number[];
   private divers: Diver[];
   private given = new Map<number, Given[]>();
@@ -155,6 +155,9 @@ export class Swarm {
   /** The prompt is asked: everyone answers until the air runs out. */
   private ask() {
     this.phase = "typing";
+    // Set as the prompt is asked, so that every screen knows who comes first as the air runs out. Ties keep the order drawn.
+    const depth = (id: number) => this.divers.find((diver) => diver.id === id)!.depth;
+    this.present = this.present.toSorted((a, b) => depth(a) - depth(b));
     this.given.clear();
     this.again.clear();
     this.scored.clear();

@@ -127,6 +127,7 @@ export type SwarmView = {
   /** Counts from 0. */
   round: number;
   rounds: number;
+  /** The divers in the order their answers are played back: the shallowest first, ties in the order drawn. */
   order: number[];
   phase: "typing" | "playback";
   /** Seconds left of the air, or of the playback of the diver `showing`; runs down from the moment of sending. */

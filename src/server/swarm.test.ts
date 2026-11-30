@@ -137,8 +137,8 @@ test("once the air is out each diver's answers are played back in turn, and only
   expect(view(1).divers[0]).toMatchObject({ points: 120, depth: 120 * METERS_PER_POINT, lamps: [{ depth: 120 * METERS_PER_POINT, lit: true }] });
   expect(view(1).divers[1]!.scored!.map((s) => [s.answer, s.points])).toEqual([["Cake", 5], ["Pudding", 15], ["Baklava", 85]]);
   clock.pass(playback(3));
-  // The next prompt is asked, and nobody has answered it yet.
-  expect(view(1)).toMatchObject({ phase: "typing", round: 1, mine: [], again: null, showing: null });
+  // The next prompt is asked, and nobody has answered it yet. The leader's answers will be played back last.
+  expect(view(1)).toMatchObject({ phase: "typing", round: 1, order: [1, 2], mine: [], again: null, showing: null });
   expect(view(1).divers.map((diver) => [diver.points, diver.count, diver.scored])).toEqual([[120, 0, null], [105, 0, null]]);
 });
 
@@ -161,7 +161,7 @@ test("the swarm ends after the last prompt, and the deepest diver wins", () => {
   running.answer(1, "apple");
   running.answer(2, "durian");
   running.answer(2, "apple");
-  clock.pass(AIR + SWARM_PAUSE + playback(1, 0) + playback(2));
+  clock.pass(AIR + SWARM_PAUSE + playback(2, 0) + playback(1));
   const [finish] = ended;
   expect(finish!.map(({ id, points, won, place, outAt }) => ({ id, points, won, place, outAt }))).toEqual([
     { id: 1, points: 105, won: true, place: 1, outAt: null },
