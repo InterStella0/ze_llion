@@ -167,6 +167,18 @@ export class Sound {
     }
   }
 
+  /** A right answer in a swarm, heard at once: a small glint, keeping the bell for when it is played back. */
+  noted() {
+    if (!this.playing) return;
+    this.note("effects", "sine", pitch(CHIME[4]!) * 2, pitch(CHIME[4]!) * 2, 0.05, 0.3);
+  }
+
+  /** A right answer played back in a swarm: a short bell, higher the rarer the answer, so a diver's run of them climbs. */
+  chime(rarity: number) {
+    if (!this.playing) return;
+    this.bell(pitch(CHIME[Math.round(rarity / 20)]!), 0.18, 0.9 + rarity / 100);
+  }
+
   heart() {
     if (!this.playing) return;
     this.note("effects", "sine", pitch(CHIME[5]!) * 2, pitch(CHIME[5]!) * 2, 0.1, 1.2, 0.005, 0.35);

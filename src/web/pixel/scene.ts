@@ -1,4 +1,4 @@
-import { DEATH_SECONDS, MAX_HEARTS, MAX_PLAYERS, PAUSE_SECONDS, START_HEARTS, type Gone } from "../../shared/room";
+import { DEATH_SECONDS, MAX_HEARTS, MAX_PLAYERS, PAUSE_SECONDS, START_HEARTS, type Gone, type Scored, type SwarmAnswer } from "../../shared/room";
 import { METERS_PER_POINT } from "../../shared/types";
 import { ZONES, formatMeters, lightOf } from "../depth";
 import { t } from "../language";
@@ -158,6 +158,8 @@ export type Crew = {
   out?: boolean;
   /** Their turn ended `dying` seconds ago and put them out of the dive: they are seen dying, then hauled up (see `dying`). */
   dying?: number;
+  /** Their answers are being played back in a swarm: they sink faster, to keep up with the answers as they come out. */
+  quick?: boolean;
   /** Being hauled up at the end of a dive: shown exactly at `depth`, which is given afresh every frame. */
   hauled?: boolean;
   host?: boolean;
@@ -173,7 +175,10 @@ export type Crew = {
   lastDepth?: number;
   /** In a room before a dive: the host called them to get ready `called` seconds ago, and they are still not. */
   called?: number;
-  /** In a room before a dive: how many times they have spoken there; each time, a few bubbles rise from their helmet. */
+  /**
+   * In a room before a dive: how many times they have spoken there; in a swarm, how many answers they have given to the
+   * prompt. Each time, a few bubbles rise from their helmet.
+   */
   spoken?: number;
   /** The player's own diver: seconds since they made or joined the room, while how to talk is shown over them. */
   joined?: number;
@@ -293,8 +298,16 @@ export type Turn = {
   ahead: string;
   /** The player may be cut off from the room: what they type does not reach it. */
   offline: boolean;
+  /**
+   * In a swarm: the player's answers to the prompt, whether the answer said briefly was one given again, the name of the
+   * diver whose answers are being played back, and how far that has come (see `RoomSwarm.played`).
+   */
+  swarm?: { mine: SwarmAnswer[]; repeated: boolean; showing: string | null; played: { scored: Scored[]; out: number; started: boolean } | null };
 };
 const LINE_GAP = 64;
+/** How many of the player's latest answers to a swarm's prompt stand under what they type, and the seconds one takes to leave the row. */
+const SHOWN_ANSWERS = 5;
+const LEAVE_SECONDS = 0.35;
 /**
  * The mark over the player's own diver in a room; how much longer the lines are there, so the mark has room under
  * the hull; and how far a narrow screen hangs every other diver further down.
@@ -455,6 +468,13 @@ export class Scene {
   private gap = LINE_GAP;
   private shaded: { left: number; top: number; bottom: number } | null = null;
   turn: Turn | null = null;
+  /** Seconds since the frame before, for what moves while the words are drawn. */
+  private dt = 0;
+  /**
+   * The player's latest answers to a swarm's prompt as they stand on their row, by "round:index": where each is, eased
+   * towards its place, when it came, and when it began to leave the row, pushed out by newer ones.
+   */
+  private row = new Map<string, { x: number; word: string; right: boolean; came: number; left?: number }>();
   /** The middle of the diver in focus, on the frame, as last drawn. */
   focus = { x: 0, y: 0 };
   /** How starved of air the diver is, from 0 (fine) to 1 (out). */
@@ -468,6 +488,7 @@ export class Scene {
 
   /** Draw one frame and return the soft lights to lay over it. While a panel is open (`covered`), the words it takes the place of are left out. */
   draw(frame: Frame, game: Game, menu: Menu, dt: number, time: number, covered: boolean): Light[] {
+    this.dt = dt;
     const { width: W, height: H } = frame;
     const crew = this.crew;
     const places = lobbyPlaces(W);
@@ -1136,7 +1157,8 @@ export class Scene {
       const was = this.shown.get(diver.name);
       // A diver first seen is shown where they are, their lamps long reached: no lamp flares or rings for them.
       if (was === undefined) this.marks.set(diver.name, new Map(diver.lamps?.map((_, i) => [i, -Infinity])));
-      this.shown.set(diver.name, was === undefined || diver.hauled ? diver.depth : approach(was, diver.depth, 1 - Math.exp(-dt * 1.6), 25 * dt));
+      const rate = diver.quick ? 7 : 1.6;
+      this.shown.set(diver.name, was === undefined || diver.hauled ? diver.depth : approach(was, diver.depth, 1 - Math.exp(-dt * rate), 25 * dt));
     }
     const focus = crew.find((diver) => diver.focus) ?? crew[0];
     // A room of ghosts alone has nobody to look at: the camera stays where it is.
@@ -1193,6 +1215,52 @@ export class Scene {
       this.wordsFrom[y] = Math.min(this.wordsFrom[y]!, from - 4);
       this.wordsTo[y] = Math.max(this.wordsTo[y]!, to + 3);
     }
+  }
+
+  /**
+   * The player's latest answers to a swarm's prompt on one row, the newest first: a right one by the pack's name for it
+   * and lit, a wrong one as typed, dim and struck through. A new one glows as it comes and pushes the others to the
+   * right; the one pushed past the last place slides on, fades and is gone. Returns the row under it.
+   */
+  private drawAnswers(frame: Frame, mine: SwarmAnswer[], round: number, left: number, top: number, room: number, time: number): number {
+    const { tiny } = FONTS;
+    const ease = 1 - Math.exp(-this.dt * 16);
+    const latest = mine.slice(-SHOWN_ANSWERS).toReversed();
+    const keys = new Set(latest.map((_, rank) => `${round}:${mine.length - 1 - rank}`));
+    for (const [key, one] of this.row) {
+      if (!key.startsWith(`${round}:`) || (one.left !== undefined && time - one.left > LEAVE_SECONDS)) this.row.delete(key);
+      else if (!keys.has(key)) one.left ??= time;
+    }
+    let place = left;
+    // The newest is not drawn until the one after it has moved out of its way.
+    let opened = Infinity;
+    let newest: string | null = null;
+    latest.forEach(({ text, answer }, rank) => {
+      const key = `${round}:${mine.length - 1 - rank}`;
+      const word = plain(answer ?? text);
+      const one = this.row.get(key) ?? { x: left, word, right: answer !== null, came: time };
+      this.row.set(key, one);
+      one.x += (place - one.x) * ease;
+      if (rank === 0) newest = key;
+      if (rank === 1) opened = one.x - left;
+      place += measure(tiny, word) + 6;
+    });
+    // The ones leaving slide on past the last place.
+    for (const one of this.row.values()) if (one.left !== undefined) one.x += (place + 12 - one.x) * ease;
+    for (const [key, { x, word, right, came, left: leaving }] of this.row) {
+      const at = Math.round(x);
+      const end = at + measure(tiny, word);
+      if (end > left + room || (key === newest && end + 3 > left + opened)) continue;
+      // Leaving, it dims in two steps; coming, a right one glows a moment.
+      const gone = leaving === undefined ? 0 : (time - leaving) / LEAVE_SECONDS;
+      const color = gone > 0.5 ? (right ? 4 : 3) : gone > 0 ? (right ? 6 : 4) : right ? 9 : 5;
+      frame.emit = right && !gone ? (time - came < 0.3 ? 220 : 90) : 0;
+      drawText(frame, tiny, word, at, top, time - came < 0.3 && right ? 10 : color);
+      frame.emit = 0;
+      if (!right) for (let i = at - 1; i <= end; i++) frame.put(i, top + 2, color);
+      this.cover(at, end, top, top + tiny.height + 1);
+    }
+    return top + 9;
   }
 
   private drawWords(frame: Frame, game: Game, menu: Menu, time: number, base: number, diving: boolean, covered: boolean) {
@@ -1317,13 +1385,39 @@ export class Scene {
     const result = game.result;
     /** Where what the player types ahead of their turn goes: under the diver's own words and what is said of them. */
     let below: number;
-    if (!result) {
+    const swarm = turn?.swarm;
+    if (swarm && !asking) {
+      // In a swarm, once the air is out, whose answers are being played back, and the one out now, the least first.
+      below = swarm.showing ? sayWrapped(tiny, t().dive.answersOf(plain(swarm.showing)), typingY - 9, 6).y + 9 : typingY;
+      const played = swarm.played;
+      const one = played?.out ? played.scored[played.out - 1]! : null;
+      if (one) {
+        const text = plain(one.answer);
+        const font = fit([large, medium, tiny], text, room);
+        const tall = font.height;
+        frame.emit = 255;
+        const last = sayWrapped(font, text, below, (row) => (row < tall * 0.22 ? 11 : row < tall * 0.8 ? 10 : 9));
+        let y = last.y + tall + 7;
+        const gain = `+${formatMeters(one.points * METERS_PER_POINT)}`;
+        const end = say(tiny, gain, x, y, 10);
+        frame.emit = 0;
+        if (one.shared > 1) say(tiny, `~ ${t().dive.sharedBy(one.shared)}`, end + 3, y, 9);
+        const sum = played!.scored.slice(0, played!.out).reduce((total, each) => total + each.points, 0);
+        y += 9 + rise(tiny, t().dive.inAll("0"));
+        say(tiny, t().dive.inAll(`+${formatMeters(sum * METERS_PER_POINT)}`), x, y, 6);
+        below = y + 12;
+      } else if (played?.started) {
+        // Nothing they gave was right: no lamp is lit.
+        const last = sayWrapped(medium, t().dive.noLight, below, 18);
+        below = last.y + 20;
+      }
+    } else if (!result) {
       const typed = plain(game.input);
       const font = fit([large, medium, tiny], `${typed}_`, room);
       // In a room everyone sees what the diver whose turn it is types; only the diver has the caret, unless it reaches nobody.
       const yours = !turn || (turn.yours && !turn.offline);
       if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - 9, 18);
-      else if (turn?.yours) say(tiny, t().dive.yourTurn, x, typingY - 9, 15);
+      else if (turn?.yours) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
       // One who joined during the dive only watches it, and is told so where a diver is told their turn has come.
       else if (turn?.watcher) say(tiny, t().dive.watcher, x, typingY - 9, 6);
       const selected = yours && !this.draft ? this.selection : null;
@@ -1339,9 +1433,11 @@ export class Scene {
       if (game.judging) {
         sayWrapped(tiny, `${plain(game.judging).slice(0, 18)} ~ ${".".repeat(1 + (Math.floor(time * 3) % 3))}`, y + font.height + 7, 6);
       } else if (rejected && game.phaseTime - rejected.at < 1.6) {
-        sayWrapped(tiny, `${plain(rejected.text).slice(0, 18)} ~ ${turn?.refusedTaken ? t().dive.takenAnswer : t().dive.noLight}`, y + font.height + 7, 18);
+        const why = swarm?.repeated ? t().dive.saidAlready : turn?.refusedTaken ? t().dive.takenAnswer : t().dive.noLight;
+        sayWrapped(tiny, `${plain(rejected.text).slice(0, 18)} ~ ${why}`, y + font.height + 7, 18);
       }
       below = y + font.height + 16;
+      if (swarm) below = this.drawAnswers(frame, swarm.mine, game.round, x, below + 4, room, time);
     } else {
       const text = result.correct ? plain(result.answer) : t().dive.outOfAir;
       const font = fit([large, medium, tiny], text, room);

@@ -212,7 +212,7 @@ export class Ending {
   private whyWords(): string {
     if (!isRoom(this.log)) return "";
     const deepest = Math.max(0, ...this.divers.filter((diver) => diver.won).map((diver) => diver.depth));
-    return `${t().ending.why(this.log.mode === "deepest")} ~ ${formatMeters(deepest)} ~ ${zoneAt(deepest)}`;
+    return `${t().ending.why(this.log.mode === "deepest" || this.log.mode === "swarm")} ~ ${formatMeters(deepest)} ~ ${zoneAt(deepest)}`;
   }
 
   /**
@@ -447,7 +447,7 @@ export class Ending {
     let y = this.detailsTop(frame);
     if (this.divers.length) {
       const diver = this.divers[at.line]!;
-      const out = isRoom(this.log) && this.log.mode !== "deepest" ? (diver.outAt === null ? t().ending.stillIn : t().ending.outAt(diver.outAt)) : "";
+      const out = isRoom(this.log) && (this.log.mode === "longest" || this.log.mode === "chaos") ? (diver.outAt === null ? t().ending.stillIn : t().ending.outAt(diver.outAt)) : "";
       y = this.centred(frame, tiny, [plain(diver.name), formatMeters(diver.depth), t().ending.points(diver.points), out].filter(Boolean).join(" ~ "), y, 6);
     } else {
       y = this.centred(frame, tiny, `${plain(hung.pack ?? "")} ~ ${t().count(at.lamp + 1, this.lines[0]!.length)}`, y, 6);

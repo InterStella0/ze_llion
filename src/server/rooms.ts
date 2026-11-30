@@ -1,6 +1,6 @@
 import {
-  AIR_MAX, AIR_MIN, BAR_FULL, CHAT_EVERY, CHAT_MAX, DEFAULT_AIR, HEARTS, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, SUITS,
-  type ClientMessage, type Gone, type Hearts, type Mode, type Refusal, type RoomPlayer, type RoomSettings, type RoomView, type ServerMessage,
+  BAR_FULL, CHAT_EVERY, CHAT_MAX, DEFAULT_AIR, HEARTS, airRange, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, SUITS,
+  type ClientMessage, type Finish, type Gone, type Hearts, type Mode, type Refusal, type RoomPlayer, type RoomSettings, type RoomView, type ServerMessage,
 } from "../shared/room";
 import type { Language } from "../shared/language";
 import { NICKNAME, type GamePrompt, type Pack } from "../shared/types";
@@ -10,6 +10,7 @@ import { Dive, enoughFor, realClock, type Clock } from "./dive";
 import { OWN, buildIndex, pickPrompts, shuffle, type PromptIndex } from "./game";
 import { loadKey } from "./keys";
 import { judgeLive } from "./live";
+import { Swarm, plentiful } from "./swarm";
 
 /**
  * One connection. `accountId` is who was signed in when it was opened, not now; `browser` is the id the browser keeps in a
@@ -28,7 +29,8 @@ type Room = {
   players: Player[];
   settings: RoomSettings;
   nextId: number;
-  dive: Dive | null;
+  /** The dive under way, or the swarm in that mode. */
+  dive: Dive | Swarm | null;
   last: RoomView["last"];
   banned: Set<string>;
   asked: Set<string>;
@@ -80,14 +82,18 @@ function newCode(): string {
 
 function tell(room: Room) {
   const players = room.players.map(({ member, ...player }) => player);
-  const dive = room.dive?.view() ?? null;
-  if (dive && dive.prompt.id !== room.asking) {
-    room.asking = dive.prompt.id;
+  const dive = room.dive instanceof Dive ? room.dive.view() : null;
+  const swarm = room.dive instanceof Swarm ? room.dive : null;
+  const prompt = room.dive?.prompt;
+  if (prompt && prompt.id !== room.asking) {
+    room.asking = prompt.id;
     // A prompt comes back only once every one has been asked: then they all start over.
     if (room.asked.has(room.asking)) room.asked.clear();
     room.asked.add(room.asking);
   }
-  for (const { member, id } of room.players) member.send({ type: "room", room: { code: room.code, you: id, players, settings: room.settings, dive, last: room.last } });
+  for (const { member, id } of room.players) {
+    member.send({ type: "room", room: { code: room.code, you: id, players, settings: room.settings, dive, swarm: swarm?.view(id) ?? null, last: room.last } });
+  }
 }
 
 /**
@@ -99,7 +105,8 @@ async function remembered(member: Member, saved: unknown): Promise<RoomSettings>
   if (!saved || typeof saved !== "object") return settings;
   const { mode, air, hearts, builtIn, ownPacks, judging } = saved as Record<string, unknown>;
   if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: DEFAULT_AIR[mode as Mode] });
-  if (Number.isInteger(air) && (air as number) >= AIR_MIN && (air as number) <= AIR_MAX) settings.air = air as number;
+  const [least, most] = airRange(settings.mode);
+  if (Number.isInteger(air) && (air as number) >= least && (air as number) <= most) settings.air = air as number;
   if (HEARTS.includes(hearts as Hearts)) settings.hearts = hearts as Hearts;
   const known = Array.isArray(builtIn) ? [...new Set(builtIn)].filter((id) => builtInPacks.includes(id)) : [];
   if (Array.isArray(builtIn) && (known.length || !builtIn.length)) settings.builtIn = known;
@@ -169,7 +176,7 @@ async function change(member: Member, room: Room, changes: Partial<RoomSettings>
     judging: changes.judging ?? old.judging,
   };
   const sound =
-    MODES.includes(settings.mode) && Number.isInteger(settings.air) && settings.air >= AIR_MIN && settings.air <= AIR_MAX &&
+    MODES.includes(settings.mode) && Number.isInteger(settings.air) && settings.air >= airRange(settings.mode)[0] && settings.air <= airRange(settings.mode)[1] &&
     HEARTS.includes(settings.hearts) && typeof settings.judging === "boolean" &&
     Array.isArray(settings.builtIn) && new Set(settings.builtIn).size === settings.builtIn.length && settings.builtIn.every((id) => builtInPacks.includes(id)) &&
     Array.isArray(settings.ownPacks) && new Set(settings.ownPacks).size === settings.ownPacks.length;
@@ -199,17 +206,29 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
   const judgeAs = accountId && room.settings.judging && (await keyed(accountId)) ? accountId : null;
   if (places.get(member) !== room || room.dive) return;
   room.settings = { ...room.settings, ownPacks: own.map((pack) => pack.id), judging: judgeAs !== null };
-  const chosen = [...builtIn].filter(([id]) => room.settings.builtIn.includes(packOf(id)));
-  const index = enoughFor(new Map([...chosen, ...buildIndex(own, OWN)]), diversOf(room).length);
+  const chosen = new Map([...[...builtIn].filter(([id]) => room.settings.builtIn.includes(packOf(id))), ...buildIndex(own, OWN)]);
+  const { mode } = room.settings;
+  const index = mode === "swarm" ? plentiful(chosen) : enoughFor(chosen, diversOf(room).length);
   if (!index.size) return "no-prompts";
   room.last = null;
-  const { mode } = room.settings;
+  const order = shuffle(diversOf(room).map((player) => player.id));
+  const ended = (divers: Finish[]) => {
+    room.dive = null;
+    room.last = { mode, divers };
+    for (const player of room.players) player.ready = false;
+    tell(room);
+  };
+  // A swarm is judged by the packs alone, and its answers are not counted: those of a player listing all they can think of say little of how rare an answer is.
+  if (mode === "swarm") {
+    room.dive = new Swarm({ index, prompts: unasked(room, index, DIVE_PROMPTS), order, air: room.settings.air, clock, changed: () => tell(room), ended });
+    return room.dive.start();
+  }
   room.dive = new Dive({
     mode,
     index,
     // "Longest" and "chaos" go on until the prompts run out.
     prompts: unasked(room, index, mode === "deepest" ? DIVE_PROMPTS : index.size),
-    order: shuffle(diversOf(room).map((player) => player.id)),
+    order,
     air: room.settings.air,
     barFull: BAR_FULL[room.settings.hearts],
     // A host who leaves takes their key with them.
@@ -217,12 +236,7 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
     heard,
     clock,
     changed: () => tell(room),
-    ended: (divers) => {
-      room.dive = null;
-      room.last = { mode, divers };
-      for (const player of room.players) player.ready = false;
-      tell(room);
-    },
+    ended,
   });
   room.dive.start();
 }
@@ -286,7 +300,10 @@ function farewell(room: Room, id: number, how: Gone) {
   for (const { member } of room.players) member.send({ type: "gone", id, how });
 }
 
-/** In a dive, what names an answer nobody has taken yet is refused, so that nobody is told one. The words are not logged. */
+/**
+ * In a dive, what names an answer nobody has taken yet is refused, so that nobody is told one; in a swarm, what names any
+ * answer to the prompt. The words are not logged.
+ */
 function chat(member: Member, room: Room, text: unknown): Refusal | void {
   const player = room.players.find((one) => one.member === member)!;
   const said = String(text ?? "").normalize("NFC").replace(/\s+/g, " ").trim().slice(0, CHAT_MAX).trim();
@@ -410,7 +427,10 @@ export async function receive(member: Member, text: string) {
   else if (message?.type === "ghost" && room) refuse(haunt(member, room, message.ghost === true, message.id));
   else if ((message?.type === "typing" || message?.type === "answer" || message?.type === "out") && room?.dive) {
     const id = room.players.find((player) => player.member === member)!.id;
-    if (message.type === "typing") room.dive.type(id, message.text);
+    // In a swarm nobody sees what the others type, and the air runs out for everyone at once.
+    if (room.dive instanceof Swarm) {
+      if (message.type === "answer") room.dive.answer(id, message.text);
+    } else if (message.type === "typing") room.dive.type(id, message.text);
     else if (message.type === "out") room.dive.out(id, message.text);
     else await room.dive.answer(id, message.text);
   } else if (message?.type === "ready" && room) {

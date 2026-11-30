@@ -91,6 +91,10 @@ export class Dive {
     this.cancel();
   }
 
+  get prompt(): GamePrompt {
+    return this.setup.prompts[this.round]!;
+  }
+
   get turn(): number {
     return this.queue[0]!;
   }

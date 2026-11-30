@@ -7,12 +7,18 @@ export const ROOM_CODE_LENGTH = 5;
 /** A suit is a colour index below this. */
 export const SUITS = 10;
 
-export type Mode = "deepest" | "longest" | "chaos";
-export const MODES: Mode[] = ["deepest", "longest", "chaos"];
+/** In "swarm" every diver answers each prompt at once, as many times as they can; the others are played in turns. */
+export type Mode = "deepest" | "longest" | "chaos" | "swarm";
+export const MODES: Mode[] = ["deepest", "longest", "chaos", "swarm"];
 /** Seconds of air for each turn. */
 export const AIR_MIN = 5;
 export const AIR_MAX = 60;
-export const DEFAULT_AIR: Record<Mode, number> = { deepest: 30, longest: 15, chaos: 8 };
+/** Seconds of air for each prompt in "swarm", which everyone answers at once. */
+export const SWARM_AIR_MIN = 10;
+export const SWARM_AIR_MAX = 120;
+export const DEFAULT_AIR: Record<Mode, number> = { deepest: 30, longest: 15, chaos: 8, swarm: 30 };
+/** The least and the most seconds of air a mode may be given. */
+export const airRange = (mode: Mode): [number, number] => (mode === "swarm" ? [SWARM_AIR_MIN, SWARM_AIR_MAX] : [AIR_MIN, AIR_MAX]);
 
 /** How easily a diver wins a new heart in "longest". */
 export type Hearts = "easy" | "medium" | "hard";
@@ -30,7 +36,7 @@ export const DEFAULT_SETTINGS: Omit<RoomSettings, "builtIn"> = { mode: "deepest"
 export const CHAT_MAX = 50;
 export const CHAT_EVERY = 1;
 
-/** How many prompts a dive in "deepest" mode asks. */
+/** How many prompts a dive in "deepest" or "swarm" mode asks. */
 export const DIVE_PROMPTS = 10;
 /** Seconds everyone sees a verdict before the next turn. */
 export const PAUSE_SECONDS = 2.5;
@@ -49,6 +55,23 @@ export const START_HEARTS = 2;
 export const MAX_HEARTS = 5;
 /** The points that fill the bar, by how easily hearts are won. At every level one rare answer alone is not a heart. */
 export const BAR_FULL: Record<Hearts, number> = { easy: 175, medium: 275, hard: 400 };
+
+/**
+ * "Swarm" asks only prompts with at least this many answers: a short list would call many right answers wrong, and leave
+ * too few for the divers to keep apart.
+ */
+export const SWARM_LEAST_ANSWERS = 20;
+/** The most answers a diver may give to one prompt in "swarm". */
+export const SWARM_MOST = 100;
+/**
+ * When a diver's answers are played back in "swarm": seconds before the first, for the camera to come to them; seconds
+ * each right answer is shown; and seconds held after the last.
+ */
+export const SWARM_LEAD = 0.75;
+export const SWARM_STEP = 0.2;
+export const SWARM_HOLD = 1.5;
+/** Seconds the playback of a diver with this many right answers takes. */
+export const playbackSeconds = (right: number) => SWARM_LEAD + right * SWARM_STEP + SWARM_HOLD;
 
 /** `muted`: the host has stopped them talking to the room. `ghost`: they take no place among the divers, and only watch the dives. */
 export type RoomPlayer = { id: number; nickname: string; suit: number; ready: boolean; host: boolean; muted: boolean; ghost: boolean };
@@ -79,7 +102,37 @@ export type DiveView = {
   /** Seconds of a chaos dive's drop-off left when this was sent, before the first turn's air starts to run. */
   dropLeft: number;
 };
-/** `answer` is the pack's answer, null when the air ran out. */
+/** One answer a diver gave in "swarm", as they see it while the air lasts: what they typed, and the pack's answer it is (null when wrong). */
+export type SwarmAnswer = { text: string; answer: string | null };
+/** A right answer of "swarm", once the air is out: its tier's points, how many divers gave it, and the share of them each gets. */
+export type Scored = { answer: string; rarity: number; shared: number; points: number };
+/**
+ * A diver of a swarm under way. `depth`, `lamps` and `points` (the sum of what they scored) stand as they were before the
+ * prompt until their answers have been played back. `count` is how many answers they have given to the prompt, right or
+ * wrong. `scored` is what each of their right answers scored, the least first, from when their answers start being played back.
+ */
+export type SwarmDiver = { id: number; depth: number; lamps: DiverView["lamps"]; points: number; count: number; scored: Scored[] | null };
+/**
+ * A swarm under way, as one browser is sent it: everyone answers the prompt at once while the air lasts ("typing"),
+ * then each diver's answers are played back in turn ("playback"), in `order`.
+ */
+export type SwarmView = {
+  prompt: GamePrompt;
+  /** Counts from 0. */
+  round: number;
+  rounds: number;
+  order: number[];
+  phase: "typing" | "playback";
+  /** Seconds left of the air, or of the playback of the diver `showing`; runs down from the moment of sending. */
+  left: number;
+  showing: number | null;
+  /** The answers this browser's player has given to the prompt, in the order given; none for a ghost. */
+  mine: SwarmAnswer[];
+  /** The latest answer they gave again, which was turned away, numbered so that another time is still news. */
+  again: { text: string; count: number } | null;
+  divers: SwarmDiver[];
+};
+/** `answer` is the pack's answer, null when the air ran out. In "swarm" each right answer is one, and `rarity` is the points it scored. */
 export type Said = { prompt: string; answer: string | null; rarity: number };
 export type Finish = {
   id: number;
@@ -104,6 +157,7 @@ export type RoomView = {
   players: RoomPlayer[];
   settings: RoomSettings;
   dive: DiveView | null;
+  swarm: SwarmView | null;
   last: { mode: Mode; divers: Finish[] } | null;
 };
 

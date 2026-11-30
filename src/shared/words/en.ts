@@ -71,6 +71,16 @@ export const en = {
     watching: (n: number) => `${n} watching`,
     taken: (answers: string) => `Taken ~ ${answers}`,
     yourTurn: "Your turn",
+    /** In a swarm, where "Your turn" is in a dive: everyone answers at once. */
+    answerAll: "Answer all you can",
+    /** In a swarm, after an answer the diver has given already. */
+    saidAlready: "said already",
+    /** In a swarm, while a diver's answers are played back. */
+    answersOf: (name: string) => `${name}'s answers`,
+    /** In a swarm, after the gain of an answer that more than one diver gave. */
+    sharedBy: (divers: number) => `shared by ${divers}`,
+    /** In a swarm, what a diver's answers to the prompt have gained so far as they are played back. */
+    inAll: (gain: string) => `${gain} in all`,
     watcher: "Watching",
     takenAnswer: "taken",
     noLight: "No light",
@@ -330,6 +340,7 @@ export const en = {
       deepest: ["Deepest", "10 prompts answered in turns, and the diver who goes deepest wins"],
       longest: ["Longest", "two hearts each: an empty tank costs one, rare answers win more, and the last diver in wins"],
       chaos: ["Chaos", "little air: one empty tank puts a diver out, and the last diver in wins"],
+      swarm: ["Swarm", "10 prompts answered by everyone at once, as often as you can: shared answers split their points"],
     } as Record<Mode, [string, string]>,
     refusals: {
       "no-room": "no room has that code",

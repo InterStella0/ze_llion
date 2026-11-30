@@ -1,10 +1,11 @@
-import { AIR_MAX, AIR_MIN, BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, SUITS, type Refusal, type RoomPlayer, type RoomSettings, type RoomView } from "../../shared/room";
+import { BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, SUITS, airRange, type Refusal, type RoomPlayer, type RoomSettings, type RoomView } from "../../shared/room";
 import type { Language } from "../../shared/language";
-import { NICKNAME_MAX, type PackSummary } from "../../shared/types";
+import { METERS_PER_POINT, NICKNAME_MAX, type PackSummary } from "../../shared/types";
 import { currentLanguage, t } from "../language";
 import type { RoomLog } from "./ending";
 import { RoomClient, type Heard } from "../room";
 import { RoomDive } from "../roomdive";
+import { RoomSwarm } from "../roomswarm";
 import type { Sound } from "../sound";
 import { LOST_SECONDS, ascentSeconds, createGame, type Game } from "../state";
 import type { AccountPanel } from "./account";
@@ -54,8 +55,8 @@ const DESCEND_DIM = DESCEND.map((row) => row.replace(/[oa]/g, "5"));
 const HOT_SECONDS = 3;
 const RESET_SECONDS = 1;
 
-/** The air is set in steps of this many seconds. */
-const AIR_STEP = 5;
+/** The air is set in steps of this many seconds: a swarm's, which goes higher, in bigger ones, so its slider has as many pips. */
+const airStep = (mode: RoomSettings["mode"]) => (mode === "swarm" ? 10 : 5);
 
 /** How long "Copy the link" says the link was copied, in milliseconds. */
 const COPIED_FOR = 2000;
@@ -93,9 +94,10 @@ export class MultiplayerPanel {
   /** When the server last said how the dive stands, in seconds. */
   private sent = 0;
   private dive = new RoomDive();
+  private swarm = new RoomSwarm();
   /** What the player last sent as typed, on their turn. */
   private typed = "";
-  /** The turn ("round:diver") whose air ran out on the player's own clock. */
+  /** The turn ("round:diver"), or the prompt of a swarm ("swarm:round"), whose air ran out on the player's own clock. */
   private spent = "";
   /** The air the host has just set, until the room comes back with it. */
   private air: number | null = null;
@@ -221,6 +223,22 @@ export class MultiplayerPanel {
         return { slot, suit: diver.suit, name: diver.name, lit: !out, focus: diver.id === follow, depth: diver.depth * left, lamps: diver.lamps, depthLabel: diver.id !== you, out, hauled: true, host };
       });
     }
+    const swarm = this.diving && view?.swarm;
+    if (swarm) {
+      const focus = this.swarmFocus(view);
+      const divers = swarm.divers.flatMap((diver, slot): Crew[] => {
+        const player = view.players.find((one) => one.id === diver.id);
+        // While the air lasts every diver answers, lantern burning; then only the one whose answers are played back.
+        const lit = swarm.phase === "typing" || diver.id === swarm.showing;
+        const { lamps } = diver;
+        // The one whose answers are being played back goes down by each as it comes out.
+        const played = diver.id === swarm.showing ? this.swarm.played : null;
+        const depth = diver.depth + (played?.scored.slice(0, played.out).reduce((sum, one) => sum + one.points, 0) ?? 0) * METERS_PER_POINT;
+        const crowned = this.crownedOf(diver.id);
+        return player ? [{ slot, suit: player.suit, name: player.nickname, lit, focus: diver.id === focus, depth, lamps, depthLabel: diver.id !== view.you, host: player.host, muted: player.muted, crowned, spoken: diver.count, quick: !!played }] : [];
+      });
+      return this.place(divers);
+    }
     const dive = this.diving && view?.dive;
     if (dive) {
       const longest = view.settings.mode === "longest";
@@ -246,6 +264,16 @@ export class MultiplayerPanel {
         .filter((player) => !player.ghost)
         .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? performance.now() / 1000 - this.joinedAt : undefined })),
     );
+  }
+
+  /**
+   * The diver the camera is on in a swarm: while the air lasts the player's own (or, for one who only watches, the first
+   * diver), then the one whose answers are being played back.
+   */
+  private swarmFocus(view: RoomView): number {
+    const swarm = view.swarm!;
+    if (swarm.showing !== null) return swarm.showing;
+    return swarm.order.includes(view.you) ? view.you : (swarm.order[0] ?? view.you);
   }
 
   /** Each diver's place along the boat: one going keeps theirs until they are gone, and those after them then slide over. */
@@ -327,6 +355,19 @@ export class MultiplayerPanel {
     const view = this.client.view;
     const dive = this.diving && view?.dive;
     if (!this.yours) this.typed = "";
+    const swarm = this.diving && view?.swarm;
+    if (swarm) {
+      const game = this.swarm.update(swarm, this.sent, now, this.swarmFocus(view));
+      if (this.swarm.fresh.right) this.sound.noted();
+      // Each answer played back rings; a screen that comes back to a playback under way does not ring all it missed.
+      for (const one of this.swarm.rung.slice(-2)) this.sound.chime(one.rarity);
+      // As the air runs out on the player's own clock, what is still in the box goes as one more answer: the server waits a moment for it.
+      if (this.yours && game.air <= 0) {
+        if (this.typed.trim()) this.client.send({ type: "answer", text: this.typed });
+        this.spent = `swarm:${swarm.round}`;
+      }
+      return game;
+    }
     if (!dive) return null;
     const chaos = view.settings.mode === "chaos";
     const game = this.dive.update(dive, this.sent, now, chaos);
@@ -348,6 +389,26 @@ export class MultiplayerPanel {
   /** What the words of the dive need beyond those of single player. `typed` is what the player has typed. */
   turn(typed: string): Turn | null {
     const view = this.client.view;
+    const swarm = this.diving && view?.swarm;
+    if (view && swarm) {
+      const mine = swarm.divers.find((diver) => diver.id === view.you);
+      const showing = view.players.find((player) => player.id === swarm.showing)?.nickname ?? null;
+      return {
+        air: view.settings.air,
+        yours: this.yours,
+        taken: [],
+        refusedTaken: false,
+        ownDepth: this.swarmFocus(view) === view.you ? null : (mine?.depth ?? null),
+        watching: view.players.filter((player) => !swarm.order.includes(player.id)).length,
+        watcher: !swarm.order.includes(view.you),
+        hearts: null,
+        bar: 0,
+        barFull: BAR_FULL[view.settings.hearts],
+        ahead: "",
+        offline: this.client.offline,
+        swarm: { mine: swarm.mine, repeated: this.swarm.repeated, showing, played: this.swarm.played },
+      };
+    }
     const dive = this.diving && view?.dive;
     if (!view || !dive) return null;
     const mine = dive.divers.find((diver) => diver.id === view.you);
@@ -373,6 +434,8 @@ export class MultiplayerPanel {
   /** Whether it is the player's turn to answer, and an answer is wanted. */
   get yours(): boolean {
     const view = this.client.view;
+    const swarm = view?.swarm;
+    if (swarm) return this.diving && swarm.phase === "typing" && swarm.order.includes(view.you) && this.spent !== `swarm:${swarm.round}`;
     const dive = view?.dive;
     return !!dive && this.diving && dive.turn === view.you && !dive.verdict && !dive.dropLeft && !this.dying && this.spent !== `${dive.round}:${dive.turn}`;
   }
@@ -386,12 +449,13 @@ export class MultiplayerPanel {
   type(text: string) {
     if (!this.yours || text === this.typed) return;
     this.typed = text;
-    this.client.send({ type: "typing", text });
+    // In a swarm nobody sees what the others type.
+    if (!this.client.view?.swarm) this.client.send({ type: "typing", text });
   }
 
   /** Says whether it was sent. */
   answer(text: string): boolean {
-    if (!this.yours || this.client.view!.dive!.judging || !text.trim()) return false;
+    if (!this.yours || this.client.view!.dive?.judging || !text.trim()) return false;
     this.client.send({ type: "answer", text });
     this.typed = "";
     return true;
@@ -446,7 +510,7 @@ export class MultiplayerPanel {
       if (host && this.host?.code === code && this.host.id !== host.id) this.crowned = { id: host.id, from: this.host.name, at: this.sent };
       this.host = host ? { code, id: host.id, name: host.nickname } : null;
       // A dive takes the screen as it begins, and gives it back to the room when it ends.
-      const diving = message.room.dive !== null;
+      const diving = message.room.dive !== null || message.room.swarm !== null;
       // The ping of a change stands for the lanterns it put out.
       this.hearLanterns(message.room, diving !== this.diving || reset);
       this.hearGhosts(message.room);
@@ -459,6 +523,7 @@ export class MultiplayerPanel {
           this.lost = null;
           this.spent = "";
           this.dive.reset();
+          this.swarm.reset();
           this.ui.close();
         } else if (message.room.last?.divers.length) {
           // A dive that ended with no divers in it (only watchers stayed) has nobody to haul up.
@@ -708,7 +773,7 @@ export class MultiplayerPanel {
       { text: words.air(air), hot: hot("air") },
       { text: mode === "longest" ? words.newHearts(words.hearts[hearts]) : "", hot: hot("hearts") },
       { text: packsOf(view.settings, this.builtIn.length, true), hot: hot("builtIn", "ownPacks") },
-      { text: judging ? words.liveJudging : "", hot: hot("judging") },
+      { text: judging && mode !== "swarm" ? words.liveJudging : "", hot: hot("judging") },
     ].filter((fact) => fact.text);
     const rows: Part[] = [
       ...this.refusal("copy"),
@@ -769,6 +834,8 @@ export class MultiplayerPanel {
     const lit = this.client.view!.players.filter((player) => !player.host && player.ready).length;
     const keyed = this.account.account?.keys.anthropic || this.account.account?.keys.jev;
     const shift = (way: -1 | 1) => this.change({ mode: MODES[(MODES.indexOf(settings.mode) + way + MODES.length) % MODES.length] });
+    const [least, most] = airRange(settings.mode);
+    const step = airStep(settings.mode);
     const judging = () => this.change({ judging: !settings.judging });
     // Pressed, the hearts go round from easy to hard; Left and Right stop at either end.
     const level = HEARTS.indexOf(settings.hearts);
@@ -782,11 +849,11 @@ export class MultiplayerPanel {
           kind: "slider",
           id: "air",
           label: words.airLabel,
-          value: air / AIR_MAX,
-          steps: AIR_MAX / AIR_STEP,
+          value: air / most,
+          steps: most / step,
           text: words.seconds(air),
           set: (value) => {
-            const next = Math.max(AIR_MIN, Math.round((value * AIR_MAX) / AIR_STEP) * AIR_STEP);
+            const next = Math.max(least, Math.round((value * most) / step) * step);
             if (next === air) return;
             this.air = next;
             this.change({ air: next });
@@ -805,10 +872,15 @@ export class MultiplayerPanel {
             this.open(this.packsStep);
           },
         },
-        keyed
-          ? { kind: "press", id: "judging", label: words.liveJudging, value: settings.judging ? words.on : words.off, on: settings.judging, press: judging, shift: judging }
-          : { kind: "press", id: "judging", label: words.liveJudging, value: words.off, on: false, quiet: true },
-        ...(keyed ? [] : [{ kind: "note", text: words.keepAKey } as Part]),
+        // A swarm is judged by the packs alone.
+        ...(settings.mode === "swarm"
+          ? []
+          : [
+              keyed
+                ? ({ kind: "press", id: "judging", label: words.liveJudging, value: settings.judging ? words.on : words.off, on: settings.judging, press: judging, shift: judging } as Part)
+                : ({ kind: "press", id: "judging", label: words.liveJudging, value: words.off, on: false, quiet: true } as Part),
+              ...(keyed ? [] : [{ kind: "note", text: words.keepAKey } as Part]),
+            ]),
         ...this.refusal("settings"),
       ],
     };

@@ -30,6 +30,7 @@ const room = (dive: DiveView | null): RoomView => ({
   players: [{ id: 0, nickname: "ana", suit: 0, ready: true, host: true, muted: false, ghost: false }, { id: 1, nickname: "ben", suit: 1, ready: true, host: false, muted: false, ghost: false }],
   settings: { ...DEFAULT_SETTINGS, builtIn: [] },
   dive,
+  swarm: null,
   last: null,
 });
 

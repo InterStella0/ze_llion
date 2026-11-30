@@ -48,7 +48,7 @@ const account = async () => {
 afterAll(async () => {
   await sql`delete from accounts where username in ${sql(made)}`;
   // The answers given in these rooms are counted like any others, under the test packs' ids.
-  await sql`delete from answer_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas')`;
+  await sql`delete from answer_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas', 'desserts')`;
 });
 
 test("a new room plays the built-in packs of its host's language", async () => {
@@ -715,4 +715,63 @@ test("only the divers dive: ghosts are not waited for and only watch, and a room
   await say(host, { type: "start" });
   expect(seen(host).dive!.order).toEqual([seen(ben).you]);
   leave(host);
+});
+
+const DESSERTS = ["Cake", "Pudding", "Pavlova", "Baklava", "Tiramisu", "Mochi", "Flan", "Brownie", "Cheesecake", "Gelato", "Macaron", "Eclair", "Churro",
+  "Crepe", "Trifle", "Sorbet", "Strudel", "Cannoli", "Halva", "Kulfi"];
+const dessert: Prompt = { id: "any", text: "Name a dessert", answers: DESSERTS.map((text, i) => ({ text, tier: i ? "rare" : "common" })) };
+
+test("a swarm has more air to choose from, and asks only prompts with answers enough", async () => {
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "desserts", name: "Desserts", prompts: [dessert] }]));
+  const { host } = await room();
+  await say(host, { type: "settings", settings: { mode: "swarm" } });
+  expect(seen(host).settings).toMatchObject({ mode: "swarm", air: 30 });
+  await say(host, { type: "settings", settings: { air: 120 } });
+  expect(seen(host).settings.air).toBe(120);
+  for (const air of [9, 121]) {
+    await say(host, { type: "settings", settings: { air } });
+    expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "bad-settings" });
+  }
+  // Air enough for a swarm is too much for a turn.
+  await say(host, { type: "settings", settings: { mode: "deepest", air: 120 } });
+  expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "bad-settings" });
+  await say(host, { type: "settings", settings: { builtIn: ["seas"] } });
+  await say(host, { type: "start" });
+  expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "no-prompts" });
+  await say(host, { type: "settings", settings: { builtIn: ["seas", "desserts"] } });
+  await say(host, { type: "start" });
+  expect(seen(host).swarm).toMatchObject({ prompt: { text: "Name a dessert" }, rounds: 1, phase: "typing" });
+  expect(seen(host).dive).toBeNull();
+  leave(host);
+});
+
+test("in a swarm each player is sent only their own answers, chat may name no answer, and nothing is counted", async () => {
+  usePrompts(inEnglish([{ id: "desserts", name: "Desserts", prompts: [dessert] }]));
+  const { host, others } = await room(null, "ben", "cal");
+  const [ben, cal] = others as [Fake, Fake];
+  await say(cal, { type: "ghost", ghost: true });
+  await say(host, { type: "settings", settings: { mode: "swarm" } });
+  await say(ben, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  await say(host, { type: "answer", text: "cake" });
+  await say(ben, { type: "answer", text: "pavlova" });
+  await say(ben, { type: "answer", text: "custard" });
+  // What is typed is nobody else's business, and an answer of a ghost is no answer.
+  await say(ben, { type: "typing", text: "tira" });
+  await say(cal, { type: "answer", text: "mochi" });
+  expect(seen(host).swarm!.mine).toEqual([{ text: "cake", answer: "Cake" }]);
+  expect(seen(ben).swarm!.mine).toEqual([{ text: "pavlova", answer: "Pavlova" }, { text: "custard", answer: null }]);
+  expect(seen(cal).swarm!.mine).toEqual([]);
+  expect(seen(cal).swarm!.divers.map((diver) => diver.count).toSorted()).toEqual([1, 2]);
+  const said = (who: Fake, text: string) => who.sent.some((message) => message.type === "chat" && message.text === text);
+  await say(cal, { type: "chat", text: "anyone thought of mochi?" });
+  expect(cal.sent.at(-1)).toEqual({ type: "refused", reason: "gives-answer" });
+  await say(cal, { type: "chat", text: "go go go" });
+  expect(said(host, "go go go")).toBe(true);
+  await Bun.sleep(50);
+  expect([...(await sql`select 1 from answer_counts where split_part(prompt, '/', 1) = 'desserts'`)]).toEqual([]);
+  leave(host);
+  leave(ben);
+  leave(cal);
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });

@@ -34,6 +34,7 @@ const view: RoomView = {
   players: [{ id: 0, nickname: "ana", suit: 0, ready: false, host: true, muted: false, ghost: false }, { id: 1, nickname: "ben", suit: 1, ready: false, host: false, muted: false, ghost: false }],
   settings: { ...DEFAULT_SETTINGS, builtIn: [] },
   dive: null,
+  swarm: null,
   last: null,
 };
 const pings = (socket: FakeSocket) => socket.sent.filter((message) => message.type === "ping").length;
