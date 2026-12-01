@@ -5,9 +5,9 @@
 export const COLOR_SUITS = 10;
 export const SUIT = {
   christmas: 10, crewmate: 11, sardine: 12, hadal: 13, anglerfish: 14, ghost: 15, octopus: 16, daily: 17,
-  jellyfish: 18, pirate: 19, narwhal: 20, gilded: 21, lamplighter: 22, captain: 23, candy: 24,
+  jellyfish: 18, pirate: 19, narwhal: 20, gilded: 21, lamplighter: 22, captain: 23, candy: 24, challenger: 25,
 } as const;
-export const SUITS = 25;
+export const SUITS = 26;
 
 /** A right answer unlocks the suit when its spelling, or another the pack knows it by, has the word: so in every language. */
 export const ANSWER_SUITS = [
@@ -28,6 +28,8 @@ const GILDED_GEMS = 3;
 /** As many prompts as a dive alone, or a room's dive in "deepest" or "swarm", has. */
 const LAMPLIGHTER_LAMPS = 10;
 const CAPTAIN_DIVERS = 3;
+/** The bottom of the Challenger Deep, the deepest point of the sea: past it only a dive of nothing but gems goes. */
+const CHALLENGER_DEPTH = 10935;
 
 /** A dive as the player saw it end. */
 export type DiveRecord = {
@@ -56,6 +58,7 @@ export function earned(dive: DiveRecord): number[] {
     if (dive.said.filter((one) => one.gem).length >= GILDED_GEMS) suits.add(SUIT.gilded);
     if (dive.said.length >= LAMPLIGHTER_LAMPS && dive.said.every((one) => one.lit)) suits.add(SUIT.lamplighter);
     if (dive.host && dive.divers >= CAPTAIN_DIVERS) suits.add(SUIT.captain);
+    if (dive.depth >= CHALLENGER_DEPTH) suits.add(SUIT.challenger);
   }
   if (dive.said.some((one) => one.right > SARDINE_ANSWERS)) suits.add(SUIT.sardine);
   if (dive.streak >= DAILY_STREAK) suits.add(SUIT.daily);

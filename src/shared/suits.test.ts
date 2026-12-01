@@ -25,6 +25,7 @@ test("each condition unlocks its suit", () => {
   expect(earned(dive({ said: lamps(9, 9) }))).toEqual([]);
   expect(earned(dive({ host: true, divers: 3 }))).toEqual([SUIT.crewmate, SUIT.captain]);
   expect(earned(dive({ host: true, divers: 2 }))).toEqual([SUIT.crewmate]);
+  expect(earned(dive({ depth: 10935 }))).toEqual([SUIT.hadal, SUIT.challenger]);
 });
 
 test("one who only watched unlocks the ghost, and nothing a diver earns", () => {

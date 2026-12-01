@@ -641,6 +641,42 @@ const CANDY: Suit = {
   lit: { "3": "a", "4": "c", "5": "c", "6": "w", L: "o" },
   dark: { "3": "o", "4": "a", "5": "a", "6": "c", L: "R" },
 };
+// The naturalist of HMS Challenger's voyage: a pith helmet (P, band b), an olive field coat (K, shadow k) with pockets, a satchel
+// on a strap (S, s) and a specimen jar (J) at the hip.
+const CHALLENGER: Suit = {
+  rows: [
+    "........PPPP.........",
+    "......PPPPPPPP.......",
+    "......bbbbbbbb.......",
+    "....PPPPPPPPPPPP.....",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "kK.rrRR0raac0Rooa....",
+    "kK.rrRR0oaaa0Rooa....",
+    "kK.rrRR0roao0Rooa....",
+    "kK.rrRRr0000Rooa.....",
+    "kK..rrRRRRRRooa......",
+    "kKK.rr0R0R0R0oa......",
+    "kKKKrRRRRRRRRooa.....",
+    ".kKKrrRRRRRRRRooa....",
+    "..kkkSKKKKKKKKKKT....",
+    "..kkkKSKKKkkKKKKKRR..",
+    "..kkkKKSKKKKKKK.KKRo.",
+    "...kkkKKSKKKKK....oa.",
+    "...kkkKKKSKKK........",
+    "...rrRRR0SSsoo.......",
+    "..JkkkKKKSSSsK.......",
+    ".JJkkkKKKsssKKK......",
+    ".JJkkkK..kkKKKR......",
+    "...kkkK...kkKKKR.....",
+    "...kkkK....kkKKR.....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { P: "c", b: "R", K: "l", k: "G", S: "R", s: "r", J: "T" },
+  dark: { P: "a", b: "r", K: "G", k: "g", S: "r", s: "r", J: "t" },
+};
 /** By the number the game knows each suit by: the colour suits, then the curated ones. Only ever added to. */
 const SUITS = [
   ramp("3456", "2345"), // steel
@@ -668,9 +704,10 @@ const SUITS = [
   LAMPLIGHTER,
   CAPTAIN,
   CANDY,
+  CHALLENGER,
 ];
 /** The colour that stands for each suit in a list. */
-export const SUIT_COLORS = [5, 9, 7, 20, 17, 18, 15, 10, 21, 11, 18, 7, 6, 10, 20, 7, 17, 15, 18, 16, 7, 15, 20, 15, 16];
+export const SUIT_COLORS = [5, 9, 7, 20, 17, 18, 15, 10, 21, 11, 18, 7, 6, 10, 20, 7, 17, 15, 18, 16, 7, 15, 20, 15, 16, 21];
 /** With the lantern out the brass goes a step darker too. */
 const DIM: Record<string, string> = { a: "R", o: "R", R: "r", c: "o", m: "T", T: "t" };
 /** The diver in every suit, with the lantern out (0) and burning (1). */
