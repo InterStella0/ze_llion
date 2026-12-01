@@ -179,7 +179,8 @@ const server = Bun.serve({
         let index = promptsIn[languageOf(req)];
         if (query.has("builtIn") || query.has("own")) {
           const builtInIds = ids("builtIn");
-          const built = [...prompts].filter(([id]) => builtInIds.includes(id.slice(0, id.indexOf("/"))));
+          // Not `prompts`, which also holds the daily dives' written prompts, tomorrow's among them.
+          const built = Object.values(promptsIn).flatMap((one) => [...one]).filter(([id]) => builtInIds.includes(id.slice(0, id.indexOf("/"))));
           index = new Map([...built, ...(await ownIndex(req, ids("own")))]);
         }
         index = playable(index, query.has("swarm") ? "swarm" : "normal");
