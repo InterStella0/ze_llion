@@ -34,6 +34,8 @@ const CHALLENGER_DEPTH = 10935;
 /** A dive as the player saw it end. */
 export type DiveRecord = {
   chaos: boolean;
+  /** A swarm, whose many answers to each prompt take a diver far deeper than any other dive. */
+  swarm: boolean;
   /** How many dived it, the player among them; 1 alone. */
   divers: number;
   /** The player only watched it. */
@@ -53,12 +55,12 @@ export function earned(dive: DiveRecord): number[] {
   if (dive.ghost) suits.add(SUIT.ghost);
   else {
     if (dive.divers >= 2) suits.add(SUIT.crewmate);
-    if (dive.depth >= HADAL_DEPTH) suits.add(SUIT.hadal);
+    if (dive.depth >= HADAL_DEPTH && !dive.swarm) suits.add(SUIT.hadal);
     if (dive.chaos && dive.said.filter((one) => one.lit).length >= ANGLERFISH_LAMPS) suits.add(SUIT.anglerfish);
     if (dive.said.filter((one) => one.gem).length >= GILDED_GEMS) suits.add(SUIT.gilded);
     if (dive.said.length >= LAMPLIGHTER_LAMPS && dive.said.every((one) => one.lit)) suits.add(SUIT.lamplighter);
     if (dive.host && dive.divers >= CAPTAIN_DIVERS) suits.add(SUIT.captain);
-    if (dive.depth >= CHALLENGER_DEPTH) suits.add(SUIT.challenger);
+    if (dive.depth >= CHALLENGER_DEPTH && !dive.swarm) suits.add(SUIT.challenger);
   }
   if (dive.said.some((one) => one.right > SARDINE_ANSWERS)) suits.add(SUIT.sardine);
   if (dive.streak >= DAILY_STREAK) suits.add(SUIT.daily);

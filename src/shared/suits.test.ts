@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { SUIT, earned, type DiveRecord } from "./suits";
 
-const dive = (over: Partial<DiveRecord> = {}): DiveRecord => ({ chaos: false, divers: 1, ghost: false, host: false, depth: 0, said: [], streak: 0, ...over });
+const dive = (over: Partial<DiveRecord> = {}): DiveRecord => ({ chaos: false, swarm: false, divers: 1, ghost: false, host: false, depth: 0, said: [], streak: 0, ...over });
 const lamps = (lit: number, of = 10, gems = 0) => Array.from({ length: of }, (_, i) => ({ lit: i < lit, right: i < lit ? 1 : 0, gem: i < gems, suits: [] }));
 const one = (over: Partial<DiveRecord["said"][number]>) => ({ lit: true, right: 1, gem: false, suits: [], ...over });
 
@@ -26,6 +26,7 @@ test("each condition unlocks its suit", () => {
   expect(earned(dive({ host: true, divers: 3 }))).toEqual([SUIT.crewmate, SUIT.captain]);
   expect(earned(dive({ host: true, divers: 2 }))).toEqual([SUIT.crewmate]);
   expect(earned(dive({ depth: 10935 }))).toEqual([SUIT.hadal, SUIT.challenger]);
+  expect(earned(dive({ depth: 10935, swarm: true }))).toEqual([]);
 });
 
 test("one who only watched unlocks the ghost, and nothing a diver earns", () => {

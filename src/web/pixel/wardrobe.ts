@@ -32,11 +32,11 @@ const gem = ({ rarity, answers }: { rarity: number; answers?: string[] }) => !an
 export function recordOf(log: Log, you?: number): DiveRecord {
   if (!isRoom(log)) {
     const said = log.results.map((result) => ({ lit: result.correct, right: result.answers?.length ?? Number(result.correct), gem: gem(result), suits: result.suits ?? [] }));
-    return { chaos: log.chaos, divers: 1, ghost: false, host: false, depth: log.depth, said, streak: log.daily?.streak ?? 0 };
+    return { chaos: log.chaos, swarm: !!log.swarm, divers: 1, ghost: false, host: false, depth: log.depth, said, streak: log.daily?.streak ?? 0 };
   }
   const me = log.divers.find((diver) => diver.id === you);
   const said = (me?.said ?? []).map((one) => ({ lit: one.answer !== null, right: one.answers?.length ?? Number(one.answer !== null), gem: gem(one), suits: one.suits ?? [] }));
-  return { chaos: log.mode === "chaos", divers: log.divers.length, ghost: !me, host: log.host === you, depth: me?.depth ?? 0, said, streak: 0 };
+  return { chaos: log.mode === "chaos", swarm: log.mode === "swarm", divers: log.divers.length, ghost: !me, host: log.host === you, depth: me?.depth ?? 0, said, streak: 0 };
 }
 
 /** The suits of the account signed in, or else of the guest. */
