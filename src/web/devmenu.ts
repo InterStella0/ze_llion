@@ -94,6 +94,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
   const { game } = tools;
   const menu = document.createElement("aside");
   menu.className = "dev";
+  menu.dataset.keepsFocus = "";
   parent.append(menu);
   const show = (folded: boolean) => {
     try {

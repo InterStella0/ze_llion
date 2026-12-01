@@ -465,8 +465,10 @@ export class Ui {
     const active = document.activeElement;
     // A step that opens with no focus asked for does not start typing in its chat.
     const first = parts.find((part) => part !== this.step.chat);
+    // What is marked `data-keeps-focus` (developer mode's menu) keeps the focus it is given: taken back, its lists would close as they open.
+    const kept = active instanceof HTMLElement && active.closest("[data-keeps-focus]");
     if (wanted) wanted.focus({ preventScroll: true });
-    else if (top && !this.waiting && active !== this.form && active?.parentElement !== this.form) this.controls.get(first?.id ?? "")?.focus({ preventScroll: true });
+    else if (top && !this.waiting && !kept && active !== this.form && active?.parentElement !== this.form) this.controls.get(first?.id ?? "")?.focus({ preventScroll: true });
   }
 
   private make(part: Control) {
