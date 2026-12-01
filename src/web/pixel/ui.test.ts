@@ -103,6 +103,19 @@ test("words said after a line keep their room once they are gone, so the lines a
   expect(y(room(true))).toBe(said);
 });
 
+test("words keep no room left by words before an earlier line that has gone", () => {
+  const held = (name: string, removes: number): Part[] => [
+    { kind: "note", text: `${name} would remove ${removes} prompts` },
+    ...Array.from({ length: removes }, (_, i): Part => ({ kind: "note", text: `- prompt ${i}` })),
+    press(`replace ${name}`),
+  ];
+  const kept = new Map<string, number>();
+  const y = (step: Step) => lay(step, 140, 12, kept).placed.find((spot) => "id" in spot.part && spot.part.id === "replace b")!.y;
+  lay({ title: "Upload", rows: [...held("a", 3), ...held("b", 1)] }, 140, 12, kept);
+  const fresh = lay({ title: "Upload", rows: held("b", 1) }, 140, 12).placed.find((spot) => "id" in spot.part && spot.part.id === "replace b")!.y;
+  expect(y({ title: "Upload", rows: held("b", 1) })).toBe(fresh);
+});
+
 test("words and a gap before a line keep their room once, frame after frame", () => {
   const step: Step = { title: "Write a pack", rows: [{ kind: "note", text: "Words" }, { kind: "gap" }, press("key"), { kind: "gap" }, { kind: "note", text: "More words" }, press("skill")] };
   const kept = new Map<string, number>();

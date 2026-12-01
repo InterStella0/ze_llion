@@ -165,19 +165,20 @@ const valueRoom = (part: Summary) => (part.value ? measure(FONTS.tiny, plain(par
 const factGap = (part: Summary) => pitch(FONTS.tiny, plain(part.facts.map((fact) => fact.text).join("")), 8);
 
 /**
- * `kept` holds, by the control the words follow, the most room the words after each control
+ * `kept` holds, by the line the words come before, the most room the words before each line
  * have taken while the step is open: what is said there and then goes keeps its room, so the
- * lines after it do not jump back and forth.
+ * lines after it do not jump back and forth. Words at the end are kept under "".
+ * Not by the line before: when a block of words and its line go, the words after them would
+ * then take the room the block kept.
  */
 export function lay(step: Step, width: number, line: number, kept?: Map<string, number>): { placed: Placed[]; height: number } {
   const placed: Placed[] = [];
   let y = HEAD + ((line - LINE) >> 1);
-  let after = "";
   let said = 0;
-  const keep = () => {
+  const keep = (before: string) => {
     if (!kept) return;
-    const room = Math.max(kept.get(after) ?? 0, said);
-    kept.set(after, room);
+    const room = Math.max(kept.get(before) ?? 0, said);
+    kept.set(before, room);
     y += room - said;
     said = 0;
   };
@@ -185,7 +186,8 @@ export function lay(step: Step, width: number, line: number, kept?: Map<string, 
     const parts = Array.isArray(row) ? row : [row];
     // A gap counts with the words: were it to keep their room as well, the line after it would keep it a second time.
     const words = parts.every((part) => part.kind === "note" || part.kind === "gap");
-    if (!words) keep();
+    // A line that is not a control (a wait, a summary only read) is known by its kind.
+    if (!words) keep(parts.find(isControl)?.id ?? parts[0]!.kind);
     let x = 0;
     let tall = 0;
     parts.forEach((part, i) => {
@@ -215,9 +217,8 @@ export function lay(step: Step, width: number, line: number, kept?: Map<string, 
     });
     y += tall;
     if (words) said += tall;
-    else after = parts.find(isControl)?.id ?? after;
   });
-  keep();
+  keep("");
   return { placed, height: y };
 }
 
@@ -254,8 +255,8 @@ export function view(height: number, wish: number, ceiling: number, bottom: numb
  */
 export class Ui {
   /**
-   * Each open step, with the room its words keep: laid out whole, with its rows alone, and with its foot alone. The words
-   * of the foot follow the last row when laid out whole, so their room must not be kept when the rows are laid alone.
+   * Each open step, with the room its words keep: laid out whole, with its rows alone, and with its foot alone. Laid out
+   * whole, the words at the end of the rows come before the foot's first line, so they and the foot's own words share a room.
    */
   private steps: { build: () => Step; focus: string; wholeKept: Map<string, number>; kept: Map<string, number>; footKept: Map<string, number> }[] = [];
   private step: Step = { title: "", rows: [] };
