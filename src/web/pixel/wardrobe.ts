@@ -129,13 +129,13 @@ export class Wardrobe {
     });
     // The foot tells of the suit in focus, or of the one worn while the pointer is over nothing.
     const shown = ALL.find((suit) => this.ui.focused(`suit:${suit}`)) ?? this.worn;
-    const has = this.has(shown);
+    const way = words.ways[shown - COLOR_SUITS];
     return {
       title: words.title,
       rows: [cells],
       foot: [
-        { kind: "summary", facts: [{ text: has ? words.names[shown]! : words.unknown }], value: shown === this.worn ? words.worn : undefined },
-        ...(has ? [] : [{ kind: "note", text: words.ways[shown - COLOR_SUITS] ?? "" } satisfies Part]),
+        { kind: "summary", facts: [{ text: this.has(shown) ? words.names[shown]! : words.unknown }], value: shown === this.worn ? words.worn : undefined },
+        ...(way ? [{ kind: "note", text: way } satisfies Part] : []),
         ...(this.refused ? [{ kind: "note", text: this.refused, bad: true } satisfies Part] : []),
       ],
     };
