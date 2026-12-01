@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Language } from "../shared/language";
 import type { Pack } from "../shared/types";
-import { dailyThemes, writtenPacks, type Written } from "./daily";
+import { dailyThemes, withWritten, writtenPacks, type Written } from "./daily";
 import { migrate, sql } from "./db";
 import { finish, writePrompt } from "./writer";
 
@@ -131,4 +131,16 @@ test("the day's set asks the written prompts in the themes' order, and a pack's 
   const [row] = await sql`select prompts from daily_sets where day = ${DAY} and language = 'zh-TW'`;
   expect(row.prompts).toEqual(["tw-theme1/old", "tw-theme0/new-one"]);
   expect(await writtenPacks(packs)).toContainEqual({ id: "zh-theme0", name: "Theme 0", prompts: [written["zh-CN"]] });
+});
+
+test("a prompt written for a day still to end counts as one its pack asks, so the next day's writer cannot ask it again", async () => {
+  const packs = packsOf(10);
+  const written: Written = { en: prompt("new-one", "Name a new thing"), "zh-CN": prompt("new-one", "说出新的"), "zh-TW": prompt("new-one", "說出新的") };
+  await sql`update daily_prompts set prompts = ${written} where day = ${DAY} and theme = 'theme0'`;
+  const asked = await withWritten(packs);
+  expect(asked["zh-TW"].find((pack) => pack.id === "tw-theme0")!.prompts.map((one) => one.id)).toEqual(["old", "new-one"]);
+  const same = draft("Name a new thing", answers);
+  const again = json({ sources: still, en: same, zhCN: same, zhTW: same });
+  const asks = fake([propose("call1", "Name a new thing"), verdict(true), again, again, again, again]);
+  await expect(writePrompt(asks.client, "theme0", DAY, asked, "system", "reviewer")).rejects.toThrow('the pack already asks "Name a new thing"');
 });

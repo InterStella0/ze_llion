@@ -5,7 +5,7 @@ import type { Entry } from "../../tools/sources";
 import { LANGUAGES, type Language } from "../shared/language";
 import { TIERS, type Pack, type Prompt } from "../shared/types";
 import { absorbDays } from "./absorb";
-import { DAY_MS, PACK_PREFIX, dailyThemes, dayOf, seeded, type Written } from "./daily";
+import { DAY_MS, PACK_PREFIX, dailyThemes, dayOf, seeded, withWritten, type Written } from "./daily";
 import { sql } from "./db";
 import { normalize } from "./game";
 import { tidy } from "./generate";
@@ -274,8 +274,10 @@ async function writeDay(client: Anthropic, day: string, packs: Record<Language, 
   const [done] = await sql`select 1 from daily_sets where day = ${day} limit 1`;
   if (done) return;
   const themes = dailyThemes(packs, day);
-  const systemText = await system(packs);
-  const reviewerText = await reviewerSystem(packs);
+  // What the writer must not ask again; the day's own set (`finish`) draws only on the packs.
+  const asked = await withWritten(packs);
+  const systemText = await system(asked);
+  const reviewerText = await reviewerSystem(asked);
   for (const theme of themes) {
     if (dayOf() >= day) return;
     const [row] = await sql`select prompts, tries from daily_prompts where day = ${day} and theme = ${theme}`;
@@ -284,7 +286,7 @@ async function writeDay(client: Anthropic, day: string, packs: Record<Language, 
       insert into daily_prompts (day, theme, tries) values (${day}, ${theme}, 1)
       on conflict (day, theme) do update set tries = daily_prompts.tries + 1`;
     try {
-      const { prompt, sources } = await writePrompt(client, theme, day, packs, systemText, reviewerText);
+      const { prompt, sources } = await writePrompt(client, theme, day, asked, systemText, reviewerText);
       await sql`update daily_prompts set prompts = ${prompt}, sources = ${sources} where day = ${day} and theme = ${theme}`;
       console.log(`daily ${day}: wrote "${prompt.en.text}" for ${theme}`);
     } catch (error) {

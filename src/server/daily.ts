@@ -61,6 +61,16 @@ export async function writtenPacks(packs: Record<Language, Pack[]>): Promise<Pac
   );
 }
 
+/**
+ * The packs with the written prompts that have not joined them yet among their prompts. Tomorrow's prompts are written
+ * while today's still wait for the day to end, so a writer shown only the packs may ask today's set again.
+ */
+export async function withWritten(packs: Record<Language, Pack[]>): Promise<Record<Language, Pack[]>> {
+  const written = await writtenPacks(packs);
+  const grown = (pack: Pack): Pack => ({ ...pack, prompts: [...pack.prompts, ...written.filter((one) => one.id === pack.id).flatMap((one) => one.prompts)] });
+  return Object.fromEntries(LANGUAGES.map((language) => [language, packs[language].map(grown)])) as Record<Language, Pack[]>;
+}
+
 /** The day's prompts, picked the first time they are asked for and then kept. One removed from its pack since is left out. */
 export async function dailyPrompts(language: Language, packs: Pack[], index: PromptIndex, day = dayOf()): Promise<GamePrompt[]> {
   await sql`
