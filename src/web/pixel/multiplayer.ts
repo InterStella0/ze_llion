@@ -1,4 +1,4 @@
-import { BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, SUITS, airRange, type Refusal, type RoomPlayer, type RoomSettings, type RoomView } from "../../shared/room";
+import { BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, airRange, type Refusal, type RoomPlayer, type RoomSettings, type RoomView } from "../../shared/room";
 import type { Language } from "../../shared/language";
 import { METERS_PER_POINT, NICKNAME_MAX, type PackSummary } from "../../shared/types";
 import { currentLanguage, t } from "../language";
@@ -10,8 +10,9 @@ import type { Sound } from "../sound";
 import { LOST_SECONDS, ascentSeconds, createGame, type Game } from "../state";
 import type { AccountPanel } from "./account";
 import { builtInRows, packRows, type PackChoice } from "./choice";
-import { CALL_SECONDS, CROWN_SECONDS, GLINT_SECONDS, GOING_SECONDS, LANTERN, type Going, LANTERN_OUT, SUIT_COLORS, type Chat, type Crew, type Draft, type Turn } from "./scene";
+import { CALL_SECONDS, CROWN_SECONDS, GLINT_SECONDS, GOING_SECONDS, LANTERN, type Going, LANTERN_OUT, type Chat, type Crew, type Draft, type Turn } from "./scene";
 import type { Diver, Field, Part, Step, Ui } from "./ui";
+import type { Wardrobe } from "./wardrobe";
 
 /** What is wrong with a typed room code, said before asking the server. Either case is accepted, as the server accepts it. */
 export function codeProblem(code: string): string | undefined {
@@ -85,7 +86,6 @@ function packsOf({ builtIn: { length: built }, ownPacks: { length: own } }: Room
 
 export class MultiplayerPanel {
   client = new RoomClient((message) => this.hear(message));
-  private suit = 0;
   private busy = false;
   private refused: [Where, string] | null = null;
   /** Why the player is back at the first step. */
@@ -157,6 +157,7 @@ export class MultiplayerPanel {
     private ui: Ui,
     private account: AccountPanel,
     private sound: Sound,
+    private wardrobe: Wardrobe,
   ) {}
 
   show() {
@@ -256,7 +257,7 @@ export class MultiplayerPanel {
       return this.place(divers);
     }
     if (!this.ui.holds(this.first)) return null;
-    if (!view) return [{ slot: 0, suit: this.suit, name: "", lit: true, focus: true, depth: 0 }];
+    if (!view) return [{ slot: 0, suit: this.wardrobe.worn, name: "", lit: true, focus: true, depth: 0 }];
     // The host has no ready of their own: starting the dive is it. Ghosts are not in the sea.
     const last = (id: number) => view.last?.divers.find((diver) => diver.id === id)?.depth;
     return this.place(
@@ -691,7 +692,7 @@ export class MultiplayerPanel {
       return;
     }
     this.busy = true;
-    const you = { nickname: this.ui.value("name").trim(), suit: this.suit };
+    const you = { nickname: this.ui.value("name").trim(), suit: this.wardrobe.worn };
     this.client.send(how === "create" ? { type: "create", ...you, settings: rememberedSettings() } : { type: "join", code, ...you, ghost });
   }
 
@@ -737,7 +738,7 @@ export class MultiplayerPanel {
     return [
       { kind: "field", id: "name", label: t().rooms.name, max: NICKNAME_MAX, autocomplete: "nickname", start: this.account.account?.username },
       ...this.refusal("name"),
-      { kind: "slider", id: "suit", label: t().rooms.suit, value: this.suit / (SUITS - 1), steps: SUITS - 1, colors: SUIT_COLORS, set: (value) => (this.suit = Math.round(value * (SUITS - 1))) },
+      { kind: "press", id: "suit", label: t().rooms.suit, value: t().suits.names[this.wardrobe.worn], press: () => this.wardrobe.show() },
       ...this.refusal("end"),
     ];
   }
@@ -773,10 +774,10 @@ export class MultiplayerPanel {
       this.refused = null;
       this.client.send({ type: "ghost", ghost });
     };
-    // A diver is pressed where they hang: one's own opens their suit, and to the host another's opens what the host can do to them.
+    // A diver is pressed where they hang: one's own opens what they can do, and to the host another's opens what the host can do to them.
     const world = divers.flatMap((player): Diver[] => {
       const id = `player:${player.id}`;
-      if (player.id === you.id) return [{ kind: "diver", id, name: player.nickname, press: () => this.pickSuit(player), says: words.suitSays(player.nickname) }];
+      if (player.id === you.id) return [{ kind: "diver", id, name: player.nickname, press: () => this.open(this.ownStep), says: words.ownSays(player.nickname) }];
       if (!you.host) return [];
       return [{ kind: "diver", id, name: player.nickname, press: () => this.pick(player), says: words.playerSays(player.nickname, true) }];
     });
@@ -947,22 +948,11 @@ export class MultiplayerPanel {
     return { title: words.builtIn, rows: [...builtInRows(this.choice(settings)), ...this.refusal("settings")] };
   };
 
-  private pickSuit(you: RoomPlayer) {
-    this.suit = you.suit;
-    this.open(this.suitStep);
-  }
-
-  /** The player's own suit, changed as they slide. */
-  private suitStep = (): Step => {
+  /** The player's own diver: what they say and becoming a ghost. The suit is chosen before joining, and kept in the room. */
+  private ownStep = (): Step => {
     const view = this.client.view;
     const you = view?.players.find((player) => player.id === view.you);
     if (!you) return { title: t().rooms.room, rows: [] };
-    const set = (value: number) => {
-      const suit = Math.round(value * (SUITS - 1));
-      if (suit === this.suit) return;
-      this.suit = suit;
-      this.client.send({ type: "suit", suit });
-    };
     // A phone has no keys to start typing with: there the chat is opened from here, the player's own diver.
     const speak = () => {
       this.ui.back();
@@ -977,10 +967,9 @@ export class MultiplayerPanel {
     };
     return {
       title: you.nickname,
-      // Tab opens the chat here as in the room, as the line under the suit says.
+      // Tab opens the chat here as in the room, as its line says.
       chat: this.chatField(),
       rows: [
-        { kind: "slider", id: "suit", label: t().rooms.suit, value: this.suit / (SUITS - 1), steps: SUITS - 1, colors: SUIT_COLORS, set },
         // The key that opens the chat, which a phone has none of.
         { kind: "press", id: "speak", label: t().rooms.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : t().rooms.sayKey, press: speak },
         { kind: "press", id: "ghost", label: t().rooms.becomeGhost, press: haunt },

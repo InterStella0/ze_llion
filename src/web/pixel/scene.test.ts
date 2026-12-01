@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { createGame } from "../state";
 import { Frame } from "./frame";
 import { MAX_PLAYERS } from "../../shared/room";
-import { Scene, approach, lobbyPlaces, type Crew } from "./scene";
+import { SUITS } from "../../shared/suits";
+import { SUIT_COLORS, Scene, approach, lobbyPlaces, suitRows, type Crew } from "./scene";
 
 test("easing takes a share of the way, but never less than the least step, and never overshoots", () => {
   expect(approach(0, 100, 0.5, 10)).toBe(50);
@@ -61,4 +62,9 @@ test("in a room every place along the boat is in view, from the narrowest frame 
       expect(x + 21).toBeLessThanOrEqual(width);
     }
   }
+});
+
+test("every suit the game knows has a diver drawn in it, of the diver's width, and a colour that stands for it", () => {
+  expect(SUIT_COLORS).toHaveLength(SUITS);
+  for (let suit = 0; suit < SUITS; suit++) for (const row of suitRows(suit)) expect(row).toHaveLength(21);
 });

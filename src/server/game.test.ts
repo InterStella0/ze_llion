@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { SUIT } from "../shared/suits";
 import type { Pack } from "../shared/types";
 import { buildIndex, judge, named, nearestAnswer, normalize, pickPrompts, playable, typos } from "./game";
 import { loadBuiltIn } from "./packs";
@@ -148,4 +149,16 @@ test("a misspelling is refused when it is too far off, too short to be sure of, 
   expect(judge(buildIndex(only("Apollo 11", "Apollo 13")), "p/q", "Apollo 12")).toEqual(wrong);
   expect(judge(buildIndex(only("Marten", "Martin")), "p/q", "Martan")).toEqual(wrong);
   expect(judge(buildIndex(only("Marten", "Martin")), "p/q", "Martinn")?.answer).toBe("Martin");
+});
+
+test("a right answer with a suit's word in any spelling the pack knows it by unlocks that suit", () => {
+  const sea: Pack = {
+    id: "sea",
+    name: "Sea",
+    prompts: [{ id: "food", text: "Name a seafood", answers: [{ text: "章鱼", tier: "common", aliases: ["Octopus"] }, { text: "Christmas Island crab", tier: "gem" }, { text: "Squid", tier: "common" }] }],
+  };
+  const own = buildIndex([sea]);
+  expect(judge(own, "sea/food", "章鱼")).toEqual({ answer: "章鱼", rarity: 10, suit: SUIT.octopus });
+  expect(judge(own, "sea/food", "christmas island crab")?.suit).toBe(SUIT.christmas);
+  expect(judge(own, "sea/food", "squid")).toEqual({ answer: "Squid", rarity: 10 });
 });

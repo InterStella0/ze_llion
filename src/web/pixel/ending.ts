@@ -5,8 +5,9 @@ import { t } from "../language";
 import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, type Frame, type Light } from "./frame";
-import { FRY, LAMP_DEAD, LAMP_LIT, SUIT_COLORS } from "./scene";
+import { FRY, LAMP_DEAD, LAMP_LIT, SUIT_COLORS, suitRows } from "./scene";
 import { drawMark } from "./ui";
+import type { Wardrobe } from "./wardrobe";
 
 export type RoomLog = { mode: Mode; divers: (Finish & { name: string; suit: number })[] };
 export type Log = Game | RoomLog;
@@ -17,7 +18,10 @@ export type Hung = { prompt: string; pack: string | null; answer: string | null;
 type Diver = RoomLog["divers"][number];
 /** A string of lamps on screen: `count` lamps of one line from its `from`th, hung on a rope at `y`. */
 type Row = { line: number; from: number; count: number; y: number; sag: number };
-type Spot = { line: number; lamp: number } | "back";
+type Lamp = { line: number; lamp: number };
+/** A lamp, a suit the dive unlocked, or the line back. */
+type Spot = Lamp | { suit: number } | "back";
+const isLamp = (spot: Spot): spot is Lamp => typeof spot === "object" && "line" in spot;
 
 /** How long the sea takes to fade to black once the divers are back at the surface, and each lamp to rise into its row. */
 export const FADE_SECONDS = 1;
@@ -73,7 +77,7 @@ export class Ending {
   private divers: Diver[] = [];
   private spot: Spot = "back";
   /** The lamp last in focus: the line back keeps its details on the screen. */
-  private lastLamp: Exclude<Spot, "back"> | null = null;
+  private lastLamp: Lamp | null = null;
   /** In a room whose rows are longer than the screen, the first lamp shown. */
   private offset = 0;
   /** Where the lamps and the line back were last drawn, for the pointer. */
@@ -88,6 +92,9 @@ export class Ending {
     private log: Log,
     /** In a room, the diver whose row has the focus first: the player's own, or the winner for one who only watched. */
     follow?: number,
+    /** The suits the dive unlocked, which can be put on from here. */
+    private fresh: number[] = [],
+    private wardrobe?: Pick<Wardrobe, "worn" | "wear">,
   ) {
     if (isRoom(log)) {
       this.divers = log.divers.toSorted((a, b) => a.place - b.place);
@@ -111,7 +118,7 @@ export class Ending {
 
   set focus(spot: Spot) {
     this.spot = spot;
-    if (spot !== "back") this.lastLamp = spot;
+    if (isLamp(spot)) this.lastLamp = spot;
   }
 
   /** The lamp whose details are shown: the one in focus, or the one last in focus while the line back has it. */
@@ -123,22 +130,31 @@ export class Ending {
   move(way: "up" | "down" | "left" | "right", frame: Frame): boolean {
     const rows = this.rows(frame);
     const was = this.focus;
-    const at = rows.findIndex((row) => was !== "back" && row.line === was.line && was.lamp >= row.from && was.lamp < row.from + row.count);
+    const at = rows.findIndex((row) => isLamp(was) && row.line === was.line && was.lamp >= row.from && was.lamp < row.from + row.count);
     if (way === "left" || way === "right") {
-      if (was === "back") return false;
-      const lamp = was.lamp + (way === "left" ? -1 : 1);
+      const by = way === "left" ? -1 : 1;
+      if (was !== "back" && "suit" in was) {
+        const suit = this.fresh[this.fresh.indexOf(was.suit) + by];
+        if (suit === undefined) return false;
+        this.focus = { suit };
+        return true;
+      }
+      if (!isLamp(was)) return false;
+      const lamp = was.lamp + by;
       if (lamp < 0 || lamp >= this.lines[was.line]!.length) return false;
       this.focus = { line: was.line, lamp };
     } else {
-      // Up and Down go round: from the last row to the line back, and from there to the first row.
-      const stops = [...rows.map((_, i) => i), -1];
-      const from = was === "back" ? stops.length - 1 : at;
+      // Up and Down go round: from the last row to the new suits, to the line back, and from there to the first row.
+      const SUITS_STOP = -2;
+      const stops = [...rows.map((_, i) => i), ...(this.fresh.length ? [SUITS_STOP] : []), -1];
+      const from = isLamp(was) ? at : stops.indexOf(was === "back" ? -1 : SUITS_STOP);
       const next = stops[(from + (way === "up" ? -1 : 1) + stops.length) % stops.length]!;
       if (next === -1) this.focus = "back";
+      else if (next === SUITS_STOP) this.focus = { suit: this.fresh[0]! };
       else {
         const row = rows[next]!;
         // The lamp in the same column, or the row's last if it is shorter.
-        const column = was === "back" ? 0 : was.lamp - rows[at]!.from;
+        const column = isLamp(was) ? was.lamp - rows[at]!.from : 0;
         this.focus = { line: row.line, lamp: row.from + Math.max(0, Math.min(row.count - 1, column)) };
       }
     }
@@ -151,6 +167,14 @@ export class Ending {
 
   choose(spot: Spot) {
     this.focus = spot;
+  }
+
+  /** Enter on a new suit puts it on. Says whether it was one, so that Enter elsewhere leaves the screen. */
+  enter(): boolean {
+    const spot = this.focus;
+    if (spot === "back" || !("suit" in spot)) return false;
+    this.wardrobe?.wear(spot.suit);
+    return true;
   }
 
   /** A single player's line breaks into rows of five on a narrow screen; a room has a row for each diver. */
@@ -249,7 +273,7 @@ export class Ending {
     frame.block = -1;
     const lights: Light[] = sea.map((light) => ({ ...light, strength: light.strength * (1 - fade) }));
 
-    if (this.divers.length && this.focus !== "back") {
+    if (this.divers.length && isLamp(this.focus)) {
       // A row too long for the screen moves along with the focus.
       const { shown } = this.columns(W);
       const lamp = this.focus.lamp;
@@ -288,7 +312,7 @@ export class Ending {
         const lamp = row.from + k;
         const hung = this.lines[row.line]![lamp]!;
         const rarity = glow(hung);
-        const on = this.focus !== "back" && this.focus.line === row.line && this.focus.lamp === lamp;
+        const on = isLamp(this.focus) && this.focus.line === row.line && this.focus.lamp === lamp;
         const top = ropeAt(lx + 2);
         const t = Math.max(0, Math.min(1, (since - RISE_FROM - stagger * order++) / RISE_SECONDS));
         if (t <= 0) return;
@@ -351,8 +375,48 @@ export class Ending {
     frame.veil = null;
     // Room for a fingertip around the line.
     this.spots.push({ spot: "back", x: bx - 10, y: backY - 6, w: measure(tiny, back) + 20, h: 17 });
+    this.drawSuits(frame, since - arrived);
     if (chaos) this.drawEyes(frame, since - arrived, time, lost);
     return lights;
+  }
+
+  /**
+   * The suits the dive unlocked, each worn by a diver over its name and a line that puts it on: in the top right corner
+   * of a wide screen, and over the line back on a narrow one, where the details leave room.
+   */
+  private drawSuits(frame: Frame, after: number) {
+    if (!this.fresh.length || !this.wardrobe) return;
+    const { width: W, height: H } = frame;
+    const wide = W >= 300;
+    const words = t();
+    const CELL = 48;
+    const across = this.fresh.length * CELL;
+    const left = wide ? W - 6 - across : (W - across) >> 1;
+    // The heading, a diver as tall as one with a hat on, the name and the line under it.
+    const top = wide ? 8 : H - 22 - 14 - 60;
+    const feet = top + 9 + 29;
+    this.reveal(frame, coming(after, WORDS_AT.back));
+    const heading = this.fresh.length > 1 ? words.ending.newSuits : words.ending.newSuit;
+    this.say(frame, tiny, heading, left + (across >> 1), top, 15, true, 70);
+    this.fresh.forEach((suit, i) => {
+      const cx = left + i * CELL + (CELL >> 1);
+      const rows = suitRows(suit);
+      frame.emit = 30;
+      frame.sprite(rows, cx - (rows[0]!.length >> 1), feet - rows.length);
+      frame.emit = 0;
+      this.say(frame, tiny, plain(words.suits.names[suit]!), cx, feet + 4, 7, true);
+      const worn = this.wardrobe!.worn === suit;
+      const line = worn ? words.suits.worn : words.ending.wear;
+      const on = typeof this.focus === "object" && "suit" in this.focus && this.focus.suit === suit;
+      const y = feet + 14;
+      if (on) {
+        drawMark(frame, cx - (measure(tiny, line) >> 1) - 6, y);
+        this.point = { x: cx, y: y + 2 };
+      }
+      this.say(frame, tiny, line, cx, y, on ? 16 : worn ? 6 : 7, true, on ? 70 : 0);
+      this.spots.push({ spot: { suit }, x: cx - (CELL >> 1), y: top, w: CELL, h: y + 10 - top });
+    });
+    frame.veil = null;
   }
 
   /**
@@ -431,7 +495,7 @@ export class Ending {
   private drawName(frame: Frame, row: Row, ready: boolean) {
     if (!ready) return;
     const diver = this.divers[row.line]!;
-    const on = this.focus !== "back" && this.focus.line === row.line;
+    const on = isLamp(this.focus) && this.focus.line === row.line;
     // Winners of a tie are all first, though the server numbers them one after another.
     this.say(frame, tiny, String(diver.won ? 1 : diver.place), 6, row.y - 2, diver.won ? 15 : 6, true, diver.won ? 70 : 0);
     for (let j = 0; j < 5; j++) for (let k = 0; k < 3; k++) frame.put(10 + k, row.y - 2 + j, SUIT_COLORS[diver.suit]!);

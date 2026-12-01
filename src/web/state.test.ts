@@ -119,7 +119,7 @@ test("a scored daily dive tells the server how deep it went when it ends, and an
   const recorded: unknown[] = [];
   let scored = true;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (url === "/api/daily") return Response.json({ day: "2026-11-24", number: 1, scored, depth: null, prompts });
+    if (url === "/api/daily") return Response.json({ day: "2026-11-24", number: 1, scored, depth: null, streak: 1, prompts });
     if (url === "/api/daily/2026-11-24") recorded.push(JSON.parse(String(init?.body)));
     return Response.json({ answer: "Peru", rarity: 60 });
   }) as unknown as typeof fetch;
@@ -127,7 +127,7 @@ test("a scored daily dive tells the server how deep it went when it ends, and an
   const game = createGame();
   expect(await startDaily(game)).toBe(true);
   expect(game.phase).toBe("ask");
-  expect(game.daily).toEqual({ day: "2026-11-24", number: 1, scored: true, depth: null });
+  expect(game.daily).toEqual({ day: "2026-11-24", number: 1, scored: true, depth: null, streak: 1 });
   game.input = "peru";
   pressEnter(game);
   await Bun.sleep(1);

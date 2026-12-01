@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { SIGN_IN_TRIES, accountOf, signIn, signInFrom, signOut, signUp } from "./accounts";
+import { SUITS } from "../shared/suits";
+import { SIGN_IN_TRIES, accountIdOf, accountOf, signIn, signInFrom, relockSuit, signOut, signUp, unlockSuits, wearSuit } from "./accounts";
 import { migrate, sql } from "./db";
 
 // These tests need the database (`docker compose up -d db`). Their accounts are removed afterwards.
@@ -20,8 +21,8 @@ test("signing up opens a session that names the account", async () => {
   const name = fresh();
   const entry = await signUp(name, PASSWORD);
   if ("error" in entry) throw new Error(entry.error);
-  expect(entry.account).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null } });
-  expect(await accountOf(entry.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null } });
+  expect(entry.account).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [] });
+  expect(await accountOf(entry.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [] });
 });
 
 test("the password is stored as a hash, and the session token is not stored at all", async () => {
@@ -65,7 +66,7 @@ test("signing out ends that session and no other", async () => {
   if ("error" in first || "error" in second) throw new Error("could not sign in");
   await signOut(first.token);
   expect(await accountOf(first.token)).toBeNull();
-  expect(await accountOf(second.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null } });
+  expect(await accountOf(second.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [] });
 });
 
 test("an expired or unknown session names nobody", async () => {
@@ -96,4 +97,41 @@ test("signing in rightly does not count against the address", async () => {
   await signUp(name, PASSWORD);
   const address = crypto.randomUUID();
   for (let i = 0; i < SIGN_IN_TRIES + 2; i++) expect(await signInFrom(address, name, PASSWORD)).toHaveProperty("account.username", name);
+});
+
+test("a new account keeps the curated suits the guest unlocked, and the one worn if it is theirs", async () => {
+  const kept = await signUp(fresh(), PASSWORD, undefined, { suit: 10, suits: [10, 10, 3, SUITS, -1, 1.5] });
+  if ("error" in kept) throw new Error(kept.error);
+  expect(kept.account).toMatchObject({ suit: 10, suits: [10] });
+  const worn = await signUp(fresh(), PASSWORD, undefined, { suit: 4, suits: [] });
+  if ("error" in worn) throw new Error(worn.error);
+  expect(worn.account).toMatchObject({ suit: 4, suits: [] });
+  const forged = await signUp(fresh(), PASSWORD, undefined, { suit: 10, suits: "10" as never });
+  if ("error" in forged) throw new Error(forged.error);
+  expect(forged.account).toMatchObject({ suit: 0, suits: [] });
+});
+
+test("an account wears a colour suit or one it has unlocked, and no other", async () => {
+  const entry = await signUp(fresh(), PASSWORD);
+  if ("error" in entry) throw new Error(entry.error);
+  const id = (await accountIdOf(entry.token))!;
+  expect(await wearSuit(id, 7)).toBe(true);
+  expect(await wearSuit(id, 10)).toBe(false);
+  expect(await wearSuit(id, "7")).toBe(false);
+  expect(await accountOf(entry.token)).toMatchObject({ suit: 7 });
+  await sql`insert into account_suits (account_id, suit) values (${id}, 10)`;
+  expect(await wearSuit(id, 10)).toBe(true);
+  expect(await accountOf(entry.token)).toMatchObject({ suit: 10, suits: [10] });
+});
+
+test("a dive's curated suits are kept once each, and relocking one takes it off", async () => {
+  const entry = await signUp(fresh(), PASSWORD);
+  if ("error" in entry) throw new Error(entry.error);
+  const id = (await accountIdOf(entry.token))!;
+  await unlockSuits(id, [12, 11, 3, SUITS]);
+  await unlockSuits(id, [11]);
+  expect(await accountOf(entry.token)).toMatchObject({ suits: [11, 12] });
+  expect(await wearSuit(id, 12)).toBe(true);
+  await relockSuit(id, 12);
+  expect(await accountOf(entry.token)).toMatchObject({ suit: 0, suits: [11] });
 });

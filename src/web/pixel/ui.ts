@@ -44,14 +44,16 @@ export type Summary = { kind: "summary"; facts: { text: string; hot?: boolean }[
 export type Action = { kind: "action"; id: string; label: string; press: () => void; says?: string; icon?: { rows: string[]; glow?: string }; dim?: boolean };
 /** One of the divers of a room, pressed where they hang in the sea; `name` is the one the scene knows them by. */
 export type Diver = { kind: "diver"; id: string; name: string; press: () => void; says: string };
+/** One suit of a wardrobe, the diver drawn whole; a `dark` one is its silhouette. A row of suits wraps into a grid. */
+export type Suit = { kind: "suit"; id: string; rows: string[]; dark?: boolean; worn?: boolean; press: () => void; says: string };
 /**
  * Where the parts of a slider were drawn, in pixels of the frame from the left of its row. The label is everything before
  * `label`. On the track, the cell `i` from `first`, `pitch` wide, sets the level `i + lift`; on a touch screen the track
  * is a counter, whose minus ends at `less` and whose plus begins at `more`. A drag moves the level a step per `pitch`.
  */
 type Grip = { label: number; pitch: number } & ({ first: number; lift: number; end: number } | { less: number; more: number });
-export type Part = Press | Field | Slider | Note | Wait | Summary | Action | { kind: "gap" };
-type Control = Press | Field | Slider | Action | Diver | (Summary & { id: string; press: () => void });
+export type Part = Press | Field | Slider | Note | Wait | Summary | Action | Suit | { kind: "gap" };
+type Control = Press | Field | Slider | Action | Diver | Suit | (Summary & { id: string; press: () => void });
 /**
  * While `busy`, presses wait. `back` replaces going one step back when the player asks to (by
  * Escape, Left, the `‹` or a press outside; `head` when it was on the `‹`), and `escape` replaces it on Escape alone. `code`
@@ -92,6 +94,9 @@ const ROOM = 64;
 /** Room before the words of a line for the mark of the focus. */
 const INDENT = 7;
 const STEPS = 20;
+/** A suit's cell: room for the mark of the focus, a diver with a hat on and the mark of the suit worn under its feet. */
+const CELL_W = INDENT + 25;
+const CELL_H = 34;
 const MARK = ["a..", "aa.", "aaa", "aa.", "a.."];
 const EXIT = ["##.....", "#....#.", "#.#####", "#....#.", "##....."];
 const CROWN = [".....", "..x..", "x.x.x", "xxxxx", "xxxxx"];
@@ -120,9 +125,9 @@ export function selection(control: Element | null): [number, number] | null {
 }
 
 const isControl = <T extends Part | Diver>(part: T): part is T & Control =>
-  part.kind === "press" || part.kind === "field" || part.kind === "slider" || part.kind === "action" || part.kind === "diver" || (part.kind === "summary" && !!part.id && !!part.press);
+  part.kind === "press" || part.kind === "field" || part.kind === "slider" || part.kind === "action" || part.kind === "diver" || part.kind === "suit" || (part.kind === "summary" && !!part.id && !!part.press);
 /** The controls that are pressed, as a button is. */
-const pressed = (part: Control) => part.kind === "press" || part.kind === "action" || part.kind === "diver" || part.kind === "summary";
+const pressed = (part: Control) => part.kind === "press" || part.kind === "action" || part.kind === "diver" || part.kind === "suit" || part.kind === "summary";
 const kindOf = (part: Control) => (part.kind === "press" ? (part.file ? "file" : part.submit ? "submit" : "press") : pressed(part) ? "press" : part.kind);
 const natural = (part: Part) => INDENT + (part.kind === "press" ? measure(FONTS.tiny, plain(part.label)) : 0) + 2;
 
@@ -188,6 +193,13 @@ export function lay(step: Step, width: number, line: number, kept?: Map<string, 
     const words = parts.every((part) => part.kind === "note" || part.kind === "gap");
     // A line that is not a control (a wait, a summary only read) is known by its kind.
     if (!words) keep(parts.find(isControl)?.id ?? parts[0]!.kind);
+    if (parts.every((part) => part.kind === "suit")) {
+      // Each line of the grid is a row of its own to the keys, so Up and Down move between them.
+      const across = Math.max(1, Math.floor(width / CELL_W));
+      parts.forEach((part, i) => placed.push({ part, row: index + Math.floor(i / across) / 100, x: (i % across) * CELL_W, y: y + Math.floor(i / across) * CELL_H, w: CELL_W, h: CELL_H, lines: [] }));
+      y += Math.ceil(parts.length / across) * CELL_H;
+      return;
+    }
     let x = 0;
     let tall = 0;
     parts.forEach((part, i) => {
@@ -450,7 +462,7 @@ export class Ui {
     let before: Element = this.copier;
     for (const part of parts) {
       const control = this.controls.get(part.id) ?? this.make(part);
-      control.ariaLabel = part.kind === "diver" ? part.says : part.kind === "summary" ? (part.says ?? "") : part.kind === "press" || part.kind === "action" ? (part.says ?? part.label) : part.label;
+      control.ariaLabel = part.kind === "diver" || part.kind === "suit" ? part.says : part.kind === "summary" ? (part.says ?? "") : part.kind === "press" || part.kind === "action" ? (part.says ?? part.label) : part.label;
       if (part.kind === "slider") {
         const at = String(Math.round(part.value * (part.steps ?? STEPS)));
         if (control.value !== at) control.value = at;
@@ -940,6 +952,19 @@ export class Ui {
         if (on && waitingOn) dots(end, y + medium.height - 5);
         if (y + medium.height >= frame.clipTop && y < frame.clipBottom) scene.cover(x, end, y, y + medium.height);
         place(control!, x - 10, wide + 20);
+      } else if (part.kind === "suit") {
+        // Feet on one line, whatever stands over the helmet. A silhouette lightens a shade in focus, as it cannot glow.
+        const rows = part.dark ? part.rows.map((row) => row.replace(/[^.]/g, on ? "4" : "3")) : part.rows;
+        const feet = py + h - 6;
+        const sx = tx + ((w - INDENT - rows[0]!.length) >> 1);
+        mark(feet - 14);
+        frame.emit = on && !part.dark ? 40 : 0;
+        frame.sprite(rows, sx, feet - rows.length);
+        frame.emit = on ? 150 : 0;
+        if (part.worn) for (let i = 4; i < 15; i++) frame.put(sx + i, feet + 2, on ? 15 : 6);
+        frame.emit = 0;
+        if (feet >= frame.clipTop && feet - rows.length < frame.clipBottom) scene.cover(sx, sx + rows[0]!.length, feet - rows.length, feet + 2);
+        place(control!, px, w);
       } else if (part.kind === "note" || part.kind === "wait") {
         const text = plain(part.text);
         const gap = pitch(tiny, text, 8);

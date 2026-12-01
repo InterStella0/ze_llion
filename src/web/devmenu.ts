@@ -1,11 +1,14 @@
+import { COLOR_SUITS, SUITS } from "../shared/suits";
 import { TIERS } from "../shared/types";
+import { t } from "./language";
 import type { CreatureKind } from "./pixel/creatures";
 import type { Frame } from "./pixel/frame";
 import type { MultiplayerPanel } from "./pixel/multiplayer";
 import type { Scene } from "./pixel/scene";
+import type { Wardrobe } from "./pixel/wardrobe";
 import { pressEnter, type Game } from "./state";
 
-export type DevTools = { game: Game; scene: Scene; frame: Frame; multiplayer: MultiplayerPanel; takeKeys: () => void };
+export type DevTools = { game: Game; scene: Scene; frame: Frame; multiplayer: MultiplayerPanel; wardrobe: Wardrobe; takeKeys: () => void };
 
 /** From a verdict, this first moves on to the next prompt. */
 function asking(game: Game): boolean {
@@ -90,6 +93,21 @@ function creatures({ scene, frame, takeKeys }: DevTools): HTMLSelectElement {
   return made;
 }
 
+/** A curated suit to unlock or lock again, for the account signed in or else the guest. */
+function suits({ wardrobe }: DevTools): HTMLElement[] {
+  const pick = document.createElement("select");
+  pick.ariaLabel = "Suit to unlock or lock again";
+  for (let suit = COLOR_SUITS; suit < SUITS; suit++) pick.append(new Option(t().suits.names[suit]!, String(suit)));
+  pick.addEventListener("mousedown", (event) => event.stopPropagation());
+  const all = Array.from({ length: SUITS - COLOR_SUITS }, (_, i) => COLOR_SUITS + i);
+  return [
+    pick,
+    button("Unlock", () => wardrobe.unlock([Number(pick.value)])),
+    button("Relock", () => wardrobe.relock(Number(pick.value))),
+    button("Unlock all", () => wardrobe.unlock(all)),
+  ];
+}
+
 export function showDevMenu(parent: HTMLElement, tools: DevTools) {
   const { game } = tools;
   const menu = document.createElement("aside");
@@ -110,6 +128,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
       line("Air", [button("Run out", () => asking(game) && (game.air = 0))]),
       line("Dive", [button("End", () => endDive(game))]),
       line("Creature", [creatures(tools)]),
+      line("Suit", suits(tools)),
     );
   };
   show(stored());

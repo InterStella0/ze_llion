@@ -206,7 +206,8 @@ export class Swarm {
     diver.lamps.push({ depth: diver.depth, lit: points > 0 });
     const said = this.said.get(id) ?? [];
     const answers = scored.toReversed().map((one) => one.answer);
-    said.push({ prompt: this.prompt.text, answer: answers[0] ?? null, rarity: points, answers });
+    const suits = [...new Set((this.given.get(id) ?? []).flatMap(({ verdict }) => (verdict.suit === undefined ? [] : [verdict.suit])))];
+    said.push({ prompt: this.prompt.text, answer: answers[0] ?? null, rarity: points, answers, ...(suits.length ? { suits } : {}) });
     this.said.set(id, said);
   }
 

@@ -40,8 +40,11 @@ export type UpdateSummary = {
 
 /** A prompt as the browser sees it: no answers. */
 export type GamePrompt = { id: string; text: string; pack: string };
-/** `answer` is the pack's spelling of a correct answer, or null when wrong. `rarity` is the points of its tier, 0 when wrong. */
-export type Verdict = { answer: string | null; rarity: number };
+/**
+ * `answer` is the pack's spelling of a correct answer, or null when wrong. `rarity` is the points of its tier, 0 when
+ * wrong. `suit` is the suit the answer unlocks, if any.
+ */
+export type Verdict = { answer: string | null; rarity: number; suit?: number };
 
 /** `version` changes whenever the game's own code does: an open page that sees a new one offers to update. `daily`: the daily dive is offered. */
 export type Config = { devMode: boolean; version: string; daily: boolean };
@@ -49,7 +52,8 @@ export type Config = { devMode: boolean; version: string; daily: boolean };
 /** How the player stands with today's daily dive: whether they have dived it, and how deep their scored dive went (null until it ends). */
 export type DailyStanding = { number: number; dived: boolean; depth: number | null };
 /** A daily dive begun on `day`: `scored` only for the player's first of the day; `depth` is that one's, as in `DailyStanding`. */
-export type DailyDive = { day: string; number: number; scored: boolean; depth: number | null; prompts: GamePrompt[] };
+/** `streak` is how many days in a row, today among them, the player has dived the daily dive. */
+export type DailyDive = { day: string; number: number; scored: boolean; depth: number | null; streak: number; prompts: GamePrompt[] };
 
 /** A correct answer scores its rarity in points; each point is this many metres. */
 export const METERS_PER_POINT = 11;
@@ -67,7 +71,10 @@ export type KeyFailure = "refused" | "limited" | "unanswered";
  * `failed` is why the last use of each kept key failed, or null if it worked.
  */
 /** `admin` may change the built-in packs. */
-export type Account = { username: string; admin: boolean; keys: Record<Provider, boolean>; failed: Record<Provider, KeyFailure | null> };
+/** `suit` is the one worn and `suits` the curated ones unlocked: the colour suits are everyone's. */
+export type Account = { username: string; admin: boolean; keys: Record<Provider, boolean>; failed: Record<Provider, KeyFailure | null>; suit: number; suits: number[] };
+/** The suits a guest kept in their browser, which come with them into the account they make. */
+export type GuestSuits = { suit: number; suits: number[] };
 export const MAX_KEY_LENGTH = 300;
 export const MAX_TOPIC_LENGTH = 60;
 export const MAX_INSTRUCTIONS_LENGTH = 300;

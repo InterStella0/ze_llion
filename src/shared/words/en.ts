@@ -21,6 +21,7 @@ export const en = {
     single: "Single player",
     multiplayer: "Multiplayer",
     packs: "Packs",
+    suits: "Suits",
     signIn: "Sign in",
     account: "Account",
   },
@@ -43,6 +44,29 @@ export const en = {
   },
   /** Under the description of chaos mode, in rose. */
   horror: "Warning: minor horror elements",
+  suits: {
+    title: "Suits",
+    /** Against the right edge, under the suit the player wears. */
+    worn: "Worn",
+    /** The name of a suit the player has not unlocked. */
+    unknown: "???",
+    /** By the suit's number. */
+    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Diver"],
+    /** How each curated suit is unlocked, from the first after the colour suits. */
+    ways: [
+      'Give a right answer with "Christmas" in it',
+      "Finish a multiplayer dive with another diver",
+      "Give more than 10 right answers to one prompt in a swarm",
+      "Reach the hadal zone, 6,000 m, in one dive",
+      "Light 5 lamps in one chaos dive",
+      "Watch a multiplayer dive as a ghost",
+      'Give a right answer with "Octopus" in it',
+      "Dive the daily dive 7 days in a row",
+    ],
+    says: (name: string, worn: boolean) => (worn ? `${name}, worn` : `Wear ${name}`),
+    lockedSays: (way: string) => `A locked suit: ${way}`,
+    notYours: "you have not unlocked that suit",
+  },
   about: { link: "Open source on GitHub", madeBy: "Hadal is made by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub" },
   leaving: {
     title: "Leave the dive?",
@@ -122,6 +146,9 @@ export const en = {
     ],
   },
   ending: {
+    newSuit: "New suit",
+    newSuits: "New suits",
+    wear: "Wear it",
     won: (names: string, count: number) => `${names} ${count > 1 ? "win" : "wins"}`,
     why: (deepest: boolean): string => (deepest ? "went deepest" : "lasted longest"),
     backToRoom: "Back to the room",
@@ -309,7 +336,7 @@ export const en = {
     removedYou: "the host removed you from the room",
     bannedYou: "the host banned you from the room",
     playerSays: (name: string, diver: boolean) => `${name}: transfer host, kick, ban${diver ? ", mute or make a ghost" : " or mute"}`,
-    suitSays: (name: string) => `${name}: change your suit or become a ghost`,
+    ownSays: (name: string) => `${name}: say something or become a ghost`,
     makeHost: "Transfer host",
     makeGhost: "Make a ghost",
     mute: "Mute",
@@ -362,7 +389,7 @@ export const en = {
       "no-divers": "everyone is a ghost: a dive needs a diver",
       "name-taken": "name is taken",
       "bad-name": `a name is up to ${NICKNAME_MAX} letters or digits`,
-      "bad-suit": "that suit is not one of the ten",
+      "bad-suit": "there is no such suit",
       "not-host": "only the host sets up the room",
       "bad-settings": "the room cannot be set up that way",
       "no-packs": "no pack is chosen: choose some in the set-up",

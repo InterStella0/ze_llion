@@ -240,7 +240,8 @@ export class Dive {
     }
     diver.lamps.push({ depth: diver.depth, lit: verdict !== null });
     const said = this.said.get(diver.id) ?? [];
-    said.push({ prompt: this.setup.prompts[this.round]!.text, answer: verdict?.answer ?? null, rarity: verdict?.rarity ?? 0 });
+    const suit = verdict?.suit;
+    said.push({ prompt: this.setup.prompts[this.round]!.text, answer: verdict?.answer ?? null, rarity: verdict?.rarity ?? 0, ...(suit === undefined ? {} : { suits: [suit] }) });
     this.said.set(diver.id, said);
     this.verdict = verdict ?? WRONG;
     const turn = this.turns;

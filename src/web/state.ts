@@ -11,8 +11,11 @@ export const LOST_SECONDS = 7.5;
 
 /** Unlit when the air ran out before a correct answer. */
 export type Lamp = { depth: number; lit: boolean };
-/** In a swarm, `answers` are all the right answers to the prompt, the rarest first, `answer` the rarest, and `rarity` their points in all. */
-export type Result = { answer: string; rarity: number; correct: boolean; answers?: string[] };
+/**
+ * In a swarm, `answers` are all the right answers to the prompt, the rarest first, `answer` the rarest, and `rarity` their
+ * points in all. `suits` are those its right answers unlock.
+ */
+export type Result = { answer: string; rarity: number; correct: boolean; answers?: string[]; suits?: number[] };
 /**
  * A chaos dive opens with the diver being dropped off ("drop"). After the last verdict the diver is hauled up ("ascent");
  * at the surface the end screen opens ("done"). A chaos dive ends at the first prompt whose air runs out: the signal is
@@ -26,7 +29,7 @@ export type Phase = "title" | "drop" | "ask" | "verdict" | "ascent" | "lost" | "
  * the right ones are played back ("verdict"), the least first, each taking the diver down: `played`, as in `RoomSwarm`.
  */
 export type Swarming = {
-  mine: (SwarmAnswer & { rarity: number })[];
+  mine: (SwarmAnswer & { rarity: number; suit?: number })[];
   /** Whether the answer last said briefly was one given again, not a wrong one. */
   repeated: boolean;
   /** The `phaseTime` the air ran out at. */
@@ -144,7 +147,7 @@ async function attempt(game: Game) {
   if (verdict.answer !== null) {
     game.depth += verdict.rarity * METERS_PER_POINT;
     game.lamps.push({ depth: game.depth, lit: true });
-    finish(game, { answer: verdict.answer, rarity: verdict.rarity, correct: true });
+    finish(game, { answer: verdict.answer, rarity: verdict.rarity, correct: true, ...(verdict.suit === undefined ? {} : { suits: [verdict.suit] }) });
   } else if (game.air <= 0) {
     fail(game);
   } else {
@@ -170,7 +173,7 @@ async function give(game: Game, swarm: Swarming) {
   const verdict = (await res.json()) as Verdict;
   if (game.swarm !== swarm || game.prompts[game.round] !== prompt || game.phase !== "ask") return;
   if (verdict.answer !== null && swarm.mine.some((one) => one.answer === verdict.answer)) return again();
-  swarm.mine.push({ text: typed, answer: verdict.answer, rarity: verdict.rarity });
+  swarm.mine.push({ text: typed, answer: verdict.answer, rarity: verdict.rarity, suit: verdict.suit });
   if (verdict.answer !== null) return;
   game.rejected = { text: typed, at: game.phaseTime };
   swarm.repeated = false;
@@ -202,7 +205,8 @@ function tickSwarm(game: Game, swarm: Swarming, dt: number) {
   const points = scored.reduce((sum, one) => sum + one.points, 0);
   const answers = scored.toReversed().map((one) => one.answer);
   game.lamps.push({ depth: game.depth, lit: points > 0 });
-  game.results.push({ answer: answers[0] ?? "", rarity: points, correct: points > 0, answers });
+  const suits = [...new Set(swarm.mine.flatMap((one) => (one.suit === undefined ? [] : [one.suit])))];
+  game.results.push({ answer: answers[0] ?? "", rarity: points, correct: points > 0, answers, ...(suits.length ? { suits } : {}) });
   game.swarm = swarming();
   next(game);
 }

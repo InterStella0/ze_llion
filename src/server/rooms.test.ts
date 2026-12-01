@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { CHAT_EVERY, CHAT_MAX, DEFAULT_SETTINGS as SHARED_DEFAULTS, SUITS, type ClientMessage, type RoomView, type ServerMessage } from "../shared/room";
+import { CHAT_EVERY, CHAT_MAX, DEFAULT_SETTINGS as SHARED_DEFAULTS, type ClientMessage, type RoomView, type ServerMessage } from "../shared/room";
+import { SUITS } from "../shared/suits";
 import type { Pack, Prompt } from "../shared/types";
 import { accountIdOf, signUp } from "./accounts";
 import { savePack } from "./custom";
@@ -142,15 +143,9 @@ test("a guest says they are ready; the host has no ready to give", async () => {
   expect(seen(host).players.map((player) => player.ready)).toEqual([false, false]);
 });
 
-test("a player joins in the suit they chose if nobody wears it, otherwise in one nobody wears", async () => {
-  const { host, code } = await room(null, "ben", "cal");
-  expect(seen(host).players.map((player) => player.suit)).toEqual([0, 1, expect.any(Number)]);
-  const free = [0, 1, 2, 3, 4, 5].find((suit) => !seen(host).players.some((player) => player.suit === suit))!;
-  const dan = member();
-  await say(dan, { type: "join", code, nickname: "dan", suit: free });
-  const suits = seen(host).players.map((player) => player.suit);
-  expect(suits[3]).toBe(free);
-  expect(new Set(suits).size).toBe(4);
+test("a player joins in the suit they chose, even one another diver wears", async () => {
+  const { host } = await room(null, "ben", "cal");
+  expect(seen(host).players.map((player) => player.suit)).toEqual([0, 1, 1]);
   leave(host);
 });
 
@@ -222,20 +217,6 @@ test("a room the server no longer has is opened again under its code by the firs
   expect(odd.sent.at(-1)).toEqual({ type: "refused", reason: "no-room" });
   leave(ana);
   leave(ben);
-});
-
-test("a player changes their suit in the room, but not during a dive", async () => {
-  const { host, others: [ben] } = await room(null, "ben");
-  await say(ben!, { type: "suit", suit: 4 });
-  expect(seen(host).players.map((player) => player.suit)).toEqual([0, 4]);
-  await say(ben!, { type: "suit", suit: SUITS });
-  expect(ben!.sent.at(-1)).toEqual({ type: "refused", reason: "bad-suit" });
-  await say(ben!, { type: "ready", ready: true });
-  await say(host, { type: "start" });
-  const before = host.sent.length;
-  await say(ben!, { type: "suit", suit: 2 });
-  expect(host.sent).toHaveLength(before);
-  leave(host);
 });
 
 test("what a player says goes to everyone in the room, tidied and short, at most once a second", async () => {
@@ -687,12 +668,10 @@ test("between dives a player becomes a ghost, freeing their place, and a diver a
   expect(seen(newcomer).players.at(-1)).toMatchObject({ ghost: false, suit: 1 });
   await say(pal1, { type: "ghost", ghost: false });
   expect(pal1.sent.at(-1)).toEqual({ type: "refused", reason: "no-place" });
-  // Once a place is free again they come back, in a suit no diver wears.
+  // Once a place is free again they come back, in the suit they wore.
   leave(newcomer);
   await say(pal1, { type: "ghost", ghost: false });
-  const back = seen(host).players.find((player) => player.nickname === "pal1")!;
-  expect(back.ghost).toBe(false);
-  expect(seen(host).players.filter((player) => !player.ghost && player.suit === back.suit)).toHaveLength(1);
+  expect(seen(host).players.find((player) => player.nickname === "pal1")).toMatchObject({ ghost: false, suit: 1 });
   // Nobody changes over during a dive.
   for (const guest of others) await say(guest, { type: "ready", ready: true });
   await say(host, { type: "start" });

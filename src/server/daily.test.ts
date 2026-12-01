@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import type { Pack } from "../shared/types";
-import { claim, dailyPrompts, dayOf, numberOf, pickDaily, record, standing } from "./daily";
+import { claim, dailyPrompts, dayOf, numberOf, pickDaily, record, standing, streakOf } from "./daily";
 import { migrate, sql } from "./db";
 import { buildIndex } from "./game";
 
@@ -12,7 +12,9 @@ const player = `test${crypto.randomUUID()}`;
 afterAll(async () => {
   await sql`delete from daily_sets where day = ${DAY}`;
   await sql`delete from daily_runs where day = ${DAY}`;
+  await sql`delete from daily_runs where player = ${streaker}`;
 });
+const streaker = `test${crypto.randomUUID()}`;
 
 const packs: Pack[] = Array.from({ length: 13 }, (_, p) => ({
   id: `pack${p}`,
@@ -60,4 +62,12 @@ test("only the first dive of the day is scored, and its depth is kept once", asy
   await record(player, DAY, 840);
   await record(player, DAY, 11000);
   expect(await standing(player, DAY)).toMatchObject({ dived: true, depth: 840 });
+});
+
+test("a streak counts the days in a row dived up to the day, and none if that day was not dived", async () => {
+  for (const day of ["1999-02-01", "1999-02-03", "1999-02-04", "1999-02-05"]) await claim(streaker, day);
+  expect(await streakOf(streaker, "1999-02-05")).toBe(3);
+  expect(await streakOf(streaker, "1999-02-04")).toBe(2);
+  expect(await streakOf(streaker, "1999-02-01")).toBe(1);
+  expect(await streakOf(streaker, "1999-02-06")).toBe(0);
 });

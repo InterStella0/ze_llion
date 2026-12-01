@@ -4,6 +4,7 @@ import type { Sound } from "../sound";
 import type { AccountPanel } from "./account";
 import { MultiplayerPanel, codeProblem } from "./multiplayer";
 import type { Ui } from "./ui";
+import type { Wardrobe } from "./wardrobe";
 
 const ui = { close() {}, go() {}, back() {}, focus() {}, top: null, holds: () => false, value: () => "" } as unknown as Ui;
 const sound = { heart() {}, lantern() {} } as unknown as Sound;
@@ -35,7 +36,7 @@ const room = (dive: DiveView | null): RoomView => ({
 });
 
 test("a turn whose air ran out in one dive does not take away the same turn of the next", () => {
-  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound);
+  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound, { worn: 0 } as Wardrobe);
   const sent: ClientMessage[] = [];
   panel.client.send = (message) => sent.push(message);
   const hear = (view: RoomView) => {
@@ -67,7 +68,7 @@ test("a room code that cannot be one is refused before the server is asked", () 
 test("in a dive the host opens another diver's step by their name, and it closes when the crown passes", () => {
   const steps: unknown[] = [];
   const stack = { ...ui, go: (step: unknown) => steps.push(step), back: () => steps.pop(), get top() { return steps.at(-1); } } as unknown as Ui;
-  const panel = new MultiplayerPanel(stack, {} as AccountPanel, sound);
+  const panel = new MultiplayerPanel(stack, {} as AccountPanel, sound, { worn: 0 } as Wardrobe);
   const hear = (view: RoomView) => {
     panel.client.view = view;
     panel["hear"]({ type: "room", room: view });
@@ -94,7 +95,7 @@ test("in a dive the host opens another diver's step by their name, and it closes
 test("the host passes the crown only on a second press, and moving away takes the question back", () => {
   const steps: unknown[] = [];
   const stack = { ...ui, go: (step: unknown) => steps.push(step), back: () => steps.pop(), get top() { return steps.at(-1); } } as unknown as Ui;
-  const panel = new MultiplayerPanel(stack, {} as AccountPanel, sound);
+  const panel = new MultiplayerPanel(stack, {} as AccountPanel, sound, { worn: 0 } as Wardrobe);
   const sent: ClientMessage[] = [];
   panel.client.send = (message) => sent.push(message);
   panel.client.view = room(dive(30));
@@ -113,7 +114,7 @@ test("the host passes the crown only on a second press, and moving away takes th
 });
 
 test("a diver whose turn put them out of the dive is seen dying through the verdict, then is out", () => {
-  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound);
+  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound, { worn: 0 } as Wardrobe);
   panel.client.send = () => {};
   const hear = (view: RoomView) => {
     panel.client.view = view;
@@ -136,7 +137,7 @@ test("a diver whose turn put them out of the dive is seen dying through the verd
 });
 
 test("a room whose every place is taken may be joined as a ghost", () => {
-  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound);
+  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound, { worn: 0 } as Wardrobe);
   const lines = () => panel["join"]().rows.flatMap((row) => ("label" in row ? [row.label] : []));
   expect(lines()).not.toContain("Join as a ghost");
   panel["hear"]({ type: "refused", reason: "full" });
@@ -146,7 +147,7 @@ test("a room whose every place is taken may be joined as a ghost", () => {
 });
 
 test("ghosts are not in the sea: the room says how many there are, and the host reaches them from that line", () => {
-  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound);
+  const panel = new MultiplayerPanel(ui, {} as AccountPanel, sound, { worn: 0 } as Wardrobe);
   const view = room(null);
   view.players[1]!.ghost = true;
   panel.client.view = view;

@@ -95,6 +95,18 @@ export async function claim(player: string, day = dayOf()): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** How many days in a row, ending with `day`, the player has dived the daily dive: none if not on `day` itself. */
+export async function streakOf(player: string, day = dayOf()): Promise<number> {
+  // Counting back from `day`, a day of the streak is as many days back as dives back; past the first gap none is.
+  const [row] = await sql`
+    select count(*)::int as streak from (
+      select ${day}::date - day as back, row_number() over (order by day desc) - 1 as n
+      from daily_runs where player = ${player} and day <= ${day}::date
+    ) runs
+    where back = n`;
+  return row.streak;
+}
+
 /** Keeps the depth of the scored dive, once. */
 export async function record(player: string, day: string, depth: number) {
   await sql`update daily_runs set depth = ${depth} where day = ${day} and player = ${player} and depth is null`;

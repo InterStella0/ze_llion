@@ -18,6 +18,7 @@ import { Scene, type Menu } from "./pixel/scene";
 import { drawAdmin, drawCog, drawUpdate, overIcon } from "./pixel/icons";
 import { settingsStep } from "./pixel/settings";
 import { selection, steering, Ui, type Part, type Step } from "./pixel/ui";
+import { Wardrobe, recordOf } from "./pixel/wardrobe";
 
 const REPO = "https://github.com/seriaati/hadal";
 /** How often an open page asks whether a newer version of the game is out, in milliseconds. */
@@ -51,7 +52,8 @@ const ui = new Ui(form, () => takeKeys());
 const settings = () => settingsStep(sound, display, () => ui.go(credits));
 const account: AccountPanel = new AccountPanel(ui, () => void packs.load());
 const packs = new PacksPanel(ui, account, sound, (pack) => void dive("descend", { builtIn: [], own: [pack] }));
-const multiplayer = new MultiplayerPanel(ui, account, sound);
+const wardrobe = new Wardrobe(ui, account);
+const multiplayer = new MultiplayerPanel(ui, account, sound, wardrobe);
 const admin = new AdminPanel(ui);
 multiplayer.announce = (words) => {
   said.append(Object.assign(document.createElement("p"), { textContent: words }));
@@ -137,7 +139,7 @@ let version = "";
 let newer = false;
 const menuItems = () => {
   const words = t().title;
-  return [words.single, words.multiplayer, words.packs, account.account ? words.account : words.signIn];
+  return [words.single, words.multiplayer, words.packs, words.suits, account.account ? words.account : words.signIn];
 };
 const menu: Menu = { items: menuItems(), choice: 0 };
 /** Whether the pointer chose the menu's line, and which line it took away when it moved off: Up or Down gives it back. */
@@ -147,6 +149,7 @@ const choose = (line: number) => {
   if (line === 0) openSingle();
   else if (line === 1) multiplayer.show();
   else if (line === 2) packs.show();
+  else if (line === 3) wardrobe.show();
   else account.show();
 };
 /** Only at the title, where reloading loses no dive. */
@@ -184,14 +187,14 @@ const openMenu = () => {
   if (shown.phase === "title") ui.go(settings);
   else if (shown.phase === "drop" || shown.phase === "ask" || shown.phase === "verdict") ui.go(leaving);
 };
-if (process.env.NODE_ENV !== "production") Object.assign(window, { hadal: { game, scene, frame, display, sound, glitch, ui, account, admin, packs, custom, multiplayer, room: multiplayer.client } });
+if (process.env.NODE_ENV !== "production") Object.assign(window, { hadal: { game, scene, frame, display, sound, glitch, ui, account, admin, packs, custom, multiplayer, wardrobe, room: multiplayer.client } });
 
 const config = () => fetch("/api/config", { cache: "no-store" }).then((res) => res.json() as Promise<Config>);
 void config().then((config) => {
   version = config.version;
   offersDaily = config.daily;
   loadDaily();
-  if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, takeKeys });
+  if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, wardrobe, takeKeys });
 });
 const checkVersion = () => {
   if (version && !newer && document.visibilityState === "visible") void config().then((config) => (newer = config.version !== version), () => {});
@@ -223,7 +226,7 @@ const onKey = (event: KeyboardEvent) => {
   }
   if (event.key !== "Enter" && event.key !== "Escape") return;
   event.preventDefault();
-  if (ending) return event.repeat ? undefined : closeEnding();
+  if (ending) return event.repeat || (event.key === "Enter" && ending.enter()) ? undefined : closeEnding();
   if (event.key === "Escape") return event.repeat ? undefined : openMenu();
   if (multiplayer.diving) {
     if (multiplayer.answer(input.value)) input.value = "";
@@ -264,6 +267,7 @@ const onPointer = (event: PointerEvent) => {
     if (event.type === "pointermove" && !(event.pointerType === "mouse" && (event.movementX || event.movementY))) return;
     if (spot) ending.choose(spot);
     if (event.type === "pointerdown" && spot === "back") closeEnding();
+    else if (event.type === "pointerdown" && spot) ending.enter();
     return;
   }
   const cog = overIcon(frame, x, y, 0);
@@ -333,7 +337,9 @@ requestAnimationFrame(function loop(now) {
   const log = multiplayer.ending?.log ?? (game.phase === "ascent" || game.phase === "lost" || game.phase === "done" ? game : null);
   if (log !== ended) {
     ended = log;
-    ending = log && new Ending(log, multiplayer.ending?.follow);
+    // The suits a dive unlocks are the player's as it ends, and shown on its end screen.
+    const fresh = log ? wardrobe.earn(recordOf(log, multiplayer.ending?.you)) : [];
+    ending = log && new Ending(log, multiplayer.ending?.follow, fresh, wardrobe);
     if (log) ui.close(); // the settings, if the dive ended while they were open
   }
   const up = multiplayer.ending ? multiplayer.surfaced : game.phase === "done";
@@ -358,6 +364,7 @@ requestAnimationFrame(function loop(now) {
   // The diver whose turn it is sees their own typing at once, not as it comes back from the server.
   if (multiplayer.yours) shown.input = input.value;
   scene.crew = multiplayer.crew();
+  scene.suit = wardrobe.worn;
   scene.lobby = multiplayer.lobby;
   scene.chat = multiplayer.chat();
   scene.draft = multiplayer.draft(talking() ? talk.value : null);

@@ -1,7 +1,8 @@
 import {
-  BAR_FULL, CHAT_EVERY, CHAT_MAX, DEFAULT_AIR, HEARTS, airRange, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, SUITS,
+  BAR_FULL, CHAT_EVERY, CHAT_MAX, DEFAULT_AIR, HEARTS, airRange, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH,
   type ClientMessage, type Finish, type Gone, type Hearts, type Mode, type Refusal, type RoomPlayer, type RoomSettings, type RoomView, type ServerMessage,
 } from "../shared/room";
+import { SUITS } from "../shared/suits";
 import type { Language } from "../shared/language";
 import { NICKNAME, type GamePrompt, type Pack } from "../shared/types";
 import { heard } from "./counts";
@@ -56,12 +57,6 @@ const isSuit = (suit: number) => Number.isInteger(suit) && suit >= 0 && suit < S
 const packOf = (promptId: string) => promptId.slice(0, promptId.indexOf("/"));
 const isHost = (member: Member, room: Room) => room.players.some((player) => player.host && player.member === member);
 const diversOf = (room: Room) => room.players.filter((player) => !player.ghost);
-/** A suit is worn by one diver only; ghosts may wear any. */
-function wearable(room: Room, suit: number): number {
-  const worn = new Set(diversOf(room).map((player) => player.suit));
-  const free = Array.from({ length: SUITS }, (_, one) => one).filter((one) => !worn.has(one));
-  return worn.has(suit) ? free[Math.floor(Math.random() * free.length)]! : suit;
-}
 /** What a ban holds on to: the browser, and the account if one is signed in. */
 const marks = ({ browser, accountId }: Member) => [`browser:${browser}`, ...(accountId ? [`account:${accountId}`] : [])];
 
@@ -137,8 +132,7 @@ function enter(member: Member, message: { nickname: string; suit: number; ghost?
   const ghost = message.ghost === true;
   if (ghost ? room.players.length - diversOf(room).length >= MAX_GHOSTS : diversOf(room).length >= MAX_PLAYERS) return ghost ? "ghosts-full" : "full";
   if (room.players.some((player) => player.nickname === nickname)) return "name-taken";
-  const suit = ghost ? message.suit : wearable(room, message.suit);
-  const player: Player = { id: room.nextId++, nickname, suit, ready: false, host: !room.players.length, muted: false, ghost, member };
+  const player: Player = { id: room.nextId++, nickname, suit: message.suit, ready: false, host: !room.players.length, muted: false, ghost, member };
   room.players.push(player);
   rooms.set(room.code, room);
   places.set(member, room);
@@ -291,7 +285,6 @@ function haunt(member: Member, room: Room, ghost: boolean, id?: number): Refusal
   if (room.dive || player.ghost === ghost) return;
   if (ghost && room.players.length - diversOf(room).length >= MAX_GHOSTS) return "ghosts-full";
   if (!ghost && diversOf(room).length >= MAX_PLAYERS) return "no-place";
-  if (!ghost) player.suit = wearable(room, player.suit);
   player.ghost = ghost;
   player.ready = false;
   log(room, player, !ghost ? "became a diver" : player === self ? "became a ghost" : "was made a ghost");
@@ -449,12 +442,6 @@ export async function receive(member: Member, text: string) {
     // The host has no ready of their own: starting the game is it. A ghost has none either.
     if (player.host || player.ghost || room.dive) return;
     player.ready = message.ready === true;
-    tell(room);
-  } else if (message?.type === "suit" && room) {
-    const player = room.players.find((player) => player.member === member)!;
-    if (room.dive) return;
-    if (!isSuit(message.suit)) return refuse("bad-suit");
-    player.suit = message.suit;
     tell(room);
   } else if (message?.type === "leave") leave(member);
 }

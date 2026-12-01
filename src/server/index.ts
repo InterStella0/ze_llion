@@ -2,12 +2,12 @@ import app from "../web/index.html";
 import reviewPage from "../web/review/index.html";
 import type { BunRequest, Server } from "bun";
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
-import { MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
+import { MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
-import { SESSION_DAYS, accountIdOf, accountOf, isAdmin, signInFrom, signOut, signUp, type Entry } from "./accounts";
+import { SESSION_DAYS, accountIdOf, accountOf, isAdmin, signInFrom, signOut, relockSuit, signUp, unlockSuits, wearSuit, type Entry } from "./accounts";
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { heard } from "./counts";
-import { claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, writtenPacks } from "./daily";
+import { claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
 import { migrate } from "./db";
 import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
@@ -79,9 +79,9 @@ function languageOf(req: BunRequest): Language {
 const wordsOf = (req: BunRequest) => wordsIn(languageOf(req));
 
 /** httpOnly keeps the token out of reach of scripts in the page. */
-async function enter(req: BunRequest, entry: (username: string, password: string, words: Words) => Promise<Entry>) {
-  const { username, password } = (await req.json()) as { username: string; password: string };
-  const result = await entry(String(username ?? ""), String(password ?? ""), wordsOf(req));
+async function enter(req: BunRequest, entry: (username: string, password: string, words: Words, guest?: Partial<GuestSuits>) => Promise<Entry>) {
+  const { username, password, guest } = (await req.json()) as { username: string; password: string; guest?: Partial<GuestSuits> };
+  const result = await entry(String(username ?? ""), String(password ?? ""), wordsOf(req), guest);
   if ("error" in result) return Response.json({ error: result.error }, { status: 400 });
   req.cookies.set(SESSION, result.token, {
     httpOnly: true, sameSite: "lax", secure: PRODUCTION, path: "/", maxAge: SESSION_DAYS * 24 * 60 * 60,
@@ -198,7 +198,7 @@ const server = Bun.serve({
           if (!asked.length) return new Response("No daily dive today", { status: 404 });
           const scored = await claim(player, day);
           const { depth } = await standing(player, day);
-          return Response.json({ day, number: numberOf(day), scored, depth, prompts: asked } satisfies DailyDive);
+          return Response.json({ day, number: numberOf(day), scored, depth, streak: await streakOf(player, day), prompts: asked } satisfies DailyDive);
         }),
     },
     // The depth the scored dive of `day` reached; named by its day, since a dive begun before midnight may end after it.
@@ -243,6 +243,25 @@ const server = Bun.serve({
         if (token) await signOut(token);
         req.cookies.delete(SESSION);
         return new Response(null, { status: 204 });
+      },
+    },
+    "/api/account/suit": {
+      PUT: async (req) => {
+        const token = req.cookies.get(SESSION);
+        const accountId = await accountIdOf(token);
+        if (!accountId) return Response.json({ error: wordsOf(req).account.signInFirst }, { status: 401 });
+        const { suit } = (await req.json()) as { suit: unknown };
+        if (!(await wearSuit(accountId, suit))) return Response.json({ error: wordsOf(req).suits.notYours }, { status: 400 });
+        return Response.json(await accountOf(token));
+      },
+    },
+    "/api/account/suits": {
+      POST: async (req) => {
+        const token = req.cookies.get(SESSION);
+        const accountId = await accountIdOf(token);
+        if (!accountId) return Response.json({ error: wordsOf(req).account.signInFirst }, { status: 401 });
+        await unlockSuits(accountId, ((await req.json()) as { suits: unknown }).suits);
+        return Response.json(await accountOf(token));
       },
     },
     "/api/account/key/:provider": {
@@ -363,6 +382,16 @@ const server = Bun.serve({
         const promptId = query.get("promptId") ?? "";
         const answer = nearestAnswer(await indexOf(req, promptId), promptId, Number(query.get("rarity")), query.getAll("given"));
         return answer ? Response.json({ answer }) : new Response("Unknown prompt", { status: 404 });
+      },
+    },
+    "/api/dev/suit/:suit": {
+      DELETE: async (req) => {
+        if (!DEV_MODE) return new Response("Not found", { status: 404 });
+        const token = req.cookies.get(SESSION);
+        const accountId = await accountIdOf(token);
+        if (!accountId) return new Response("Not signed in", { status: 401 });
+        await relockSuit(accountId, Number(req.params.suit));
+        return Response.json(await accountOf(token));
       },
     },
   },

@@ -4,8 +4,6 @@ import type { GamePrompt, Verdict } from "./types";
 export const MAX_PLAYERS = 6;
 export const MAX_GHOSTS = 10;
 export const ROOM_CODE_LENGTH = 5;
-/** A suit is a colour index below this. */
-export const SUITS = 10;
 
 /** In "swarm" every diver answers each prompt at once, as many times as they can; the others are played in turns. */
 export type Mode = "deepest" | "longest" | "chaos" | "swarm";
@@ -147,7 +145,7 @@ export type SwarmView = {
  * `answer` is the pack's answer, null when the air ran out. In "swarm" there is one for each prompt: `answers` are the
  * diver's right answers to it, the rarest first, `answer` the rarest of them, and `rarity` the points they scored in all.
  */
-export type Said = { prompt: string; answer: string | null; rarity: number; answers?: string[] };
+export type Said = { prompt: string; answer: string | null; rarity: number; answers?: string[]; suits?: number[] };
 export type Finish = {
   id: number;
   depth: number;
@@ -182,7 +180,6 @@ export type ClientMessage =
   /** The page's connection closed, and it takes its place in the room back: player `id`, or if the room is gone, as one of these settings. */
   | { type: "back"; code: string; id: number; nickname: string; suit: number; ghost?: boolean; settings: Partial<RoomSettings> }
   | { type: "ready"; ready: boolean }
-  | { type: "suit"; suit: number }
   /** Between dives, the player becomes a ghost, or a diver again if a place is free; with `id`, the host makes that player a ghost. */
   | { type: "ghost"; ghost: boolean; id?: number }
   | { type: "settings"; settings: Partial<RoomSettings> }

@@ -1,6 +1,7 @@
 import { MAX_KEY_LENGTH, PASSWORD_MAX, PROVIDERS, USERNAME_MAX, type Account, type Provider } from "../../shared/types";
 import { t } from "../language";
 import type { Part, Step, Ui } from "./ui";
+import { forgetGuest, guestSuits } from "./wardrobe";
 
 export class AccountPanel {
   account: Account | null = null;
@@ -136,11 +137,14 @@ export class AccountPanel {
 
   private async send() {
     const leaving = this.account !== null;
-    const res = await this.ask(leaving ? "signout" : this.creating ? "signup" : "signin", {
+    // A new account takes the guest's suits; signing in to one that exists leaves them to come back after signing out.
+    const creating = !leaving && this.creating;
+    const res = await this.ask(leaving ? "signout" : creating ? "signup" : "signin", {
       method: "POST",
-      body: leaving ? null : JSON.stringify({ username: this.ui.value("username"), password: this.ui.value("password") }),
+      body: leaving ? null : JSON.stringify({ username: this.ui.value("username"), password: this.ui.value("password"), ...(creating ? { guest: guestSuits() } : {}) }),
     });
     if (!res) return;
+    if (creating) forgetGuest();
     this.account = leaving ? null : ((await res.json()) as Account);
     this.ui.clear("password");
     this.changed();

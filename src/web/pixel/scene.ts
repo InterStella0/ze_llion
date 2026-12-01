@@ -115,29 +115,323 @@ const DIVER = [
   "..rRRRRo...rRRRoa....",
 ];
 
-/** A suit is the diver's ramp of four colours (shadow, cloth, light, glint) swapped, as worn under a burning lantern and with it out. */
+/**
+ * A suit is the diver in its own colours, as worn under a burning lantern and with it out: `lit` and `dark` recolour the
+ * characters of `rows`, and what they leave is brass, a step darker with the lantern out. A colour suit swaps the diver's
+ * ramp of four (shadow, cloth, light, glint); a curated suit has rows of its own, which may stand over the helmet.
+ */
+type Suit = { rows: string[]; lit: Record<string, string>; dark: Record<string, string>; glow?: string };
+const ramp = (lit: string, dark: string): Suit => {
+  const swap = (to: string) => Object.fromEntries([..."3456"].map((char, i) => [char, to[i]!]));
+  return { rows: DIVER, lit: swap(lit), dark: swap(dark) };
+};
+// The coat's ramp as in the diver, with fur (F, shadow f), the hat (H, shadow h), a black belt (B) and boots (K, k).
+const CHRISTMAS: Suit = {
+  rows: [
+    "........hHHHHH.......",
+    ".......hHHHHHHHH.....",
+    "......hHHHHHH..HH....",
+    ".....hHHHHHHH....FF..",
+    ".....fFFFFFFFF...FF..",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "fF.rrRR0raac0Rooa....",
+    "34.rrRR0oaaa0Rooa....",
+    "34.rrRR0roao0Rooa....",
+    "34.rrRRr0000Rooa.....",
+    "34..rrRRRRRRooa......",
+    "344.rr0R0R0R0oa......",
+    "3444rRRRRRRRRooa.....",
+    ".344rrRRRRRRRRooa....",
+    "..333444444F4556T....",
+    "..333444444F45556FRR.",
+    "..333444444F455.5FRo.",
+    "...33344444F5.....oa.",
+    "...3334444F45........",
+    "...BBBBBBaaBB........",
+    "...fFFFFFFFFF........",
+    "...333444344455......",
+    "...3334..33444R......",
+    "...3334...33445R.....",
+    "...3334....3345R.....",
+    "..KKKKK....KKKKk.....",
+    "..KKKKKk...KKKKkk....",
+  ],
+  lit: { "3": "r", "4": "x", "5": "x", "6": "c", H: "x", h: "r", F: "c", f: "7", B: "1", K: "1", k: "3" },
+  dark: { "3": "r", "4": "r", "5": "x", "6": "x", H: "r", h: "r", F: "7", f: "6", B: "1", K: "1", k: "2" },
+};
+// Stripes of a sailor's shirt, white (W, shadow f) and navy (N, shadow n), a neckerchief and a cap; navy trousers.
+const CREWMATE: Suit = {
+  rows: [
+    "........WWW..........",
+    ".......fWWWW.........",
+    ".......rRRRoo........",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "fW.rrRR0raac0Rooa....",
+    "nN.rrRR0oaaa0Rooa....",
+    "fW.rrRR0roao0Rooa....",
+    "nN.rrRRr0000Rooa.....",
+    "fW..rrRRRRRRooa......",
+    "nNN.rr0R0R0R0oa......",
+    "fWWWrRRRRRRRRooa.....",
+    ".nNNrrRRRRRRRRooa....",
+    "..fffWWWWxxWWWWcT....",
+    "..nnnNNNNNxNNNNNNRR..",
+    "..fffWWWWWWWWWW.WWRo.",
+    "...nnnNNNNNNNN....oa.",
+    "...fffWWWWWWW........",
+    "...rrRRR0RRRoo.......",
+    "...33344444455.......",
+    "...333444344455......",
+    "...3334..33444R......",
+    "...3334...33445R.....",
+    "...3334....3345R.....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { "3": "3", "4": "4", "5": "5", "6": "6", W: "7", f: "6", N: "5", n: "4" },
+  dark: { "3": "2", "4": "3", "5": "4", "6": "5", W: "6", f: "5", N: "4", n: "3" },
+};
+// A sardine's blue-green back (B, shadow b) over a silver belly (S, shadow s), a few dark spots (K) and a fin (F, f).
+const SARDINE: Suit = {
+  rows: [
+    ".........F...........",
+    "........FFf..........",
+    ".......FFFFf.........",
+    ".......rRRRoo........",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "bB.rrRR0raac0Rooa....",
+    "bB.rrRR0oaaa0Rooa....",
+    "bS.rrRR0roao0Rooa....",
+    "bS.rrRRr0000Rooa.....",
+    "sS..rrRRRRRRooa......",
+    "sSS.rr0R0R0R0oa......",
+    "sSSSrRRRRRRRRooa.....",
+    ".sSSrrRRRRRRRRooa....",
+    "..bbbBBBBBBBBBBBT....",
+    "..bbbBBBBBBBBBBBBRR..",
+    "..sssSSKSSSKSSS.SSRo.",
+    "...sssSSSSSSSS....oa.",
+    "...sssSSSSSSS........",
+    "...rrRRR0RRRoo.......",
+    "...sssSSSSSSSS.......",
+    "...sssSSSsSSSSS......",
+    "...sssS..ssSSSR......",
+    "...sssS...ssSSSR.....",
+    "...sssS....ssSSR.....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { B: "T", b: "t", S: "7", s: "6", K: "5", F: "T", f: "t" },
+  dark: { B: "t", b: "2", S: "6", s: "5", K: "4", F: "t", f: "2" },
+};
+// Armour of the deepest trenches: plates (P, shadow e) lit along their tops (A), and a seam (g) at the elbow and knee.
+const HADAL: Suit = {
+  rows: [
+    ".......rRRRoo........",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "eA.rrRR0raac0Rooa....",
+    "eP.rrRR0oaaa0Rooa....",
+    "eP.rrRR0roao0Rooa....",
+    "eP.rrRRr0000Rooa.....",
+    "gg..rrRRRRRRooa......",
+    "eAA.rr0R0R0R0oa......",
+    "ePPPrRRRRRRRRooa.....",
+    ".ePPrrRRRRRRRRooa....",
+    "..eeeAAAAAAAAAAAT....",
+    "..eeePPPPPPPPAAAARR..",
+    "..eeePPPPPPPPAA.AARo.",
+    "...eeePPPPPPAA....oa.",
+    "...eeePPPPPPA........",
+    "...rrRRR0RRRoo.......",
+    "...eeeAAAAAAAA.......",
+    "...eeePPPePPPAA......",
+    "...gggg..gggggR......",
+    "...eeeA...eeAAAR.....",
+    "...eeeP....eePAR.....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { A: "7", P: "6", e: "5", g: "3" },
+  dark: { A: "6", P: "5", e: "4", g: "2" },
+};
+// Murky green, a mouth of teeth across the chest, and a lure (L) that glows on its stalk (K).
+const ANGLERFISH: Suit = {
+  glow: "w",
+  rows: [
+    "..............LL.....",
+    "..............LL.....",
+    "...........KKK.......",
+    "..........K..........",
+    ".........K...........",
+    ".......rRRRoo........",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "34.rrRR0raac0Rooa....",
+    "34.rrRR0oaaa0Rooa....",
+    "34.rrRR0roao0Rooa....",
+    "34.rrRRr0000Rooa.....",
+    "34..rrRRRRRRooa......",
+    "344.rr0R0R0R0oa......",
+    "3444rRRRRRRRRooa.....",
+    ".344rrRRRRRRRRooa....",
+    "..33344444444556T....",
+    "..333000000005555RR..",
+    "..333c4c4c4c4c5.55Ro.",
+    "...33344444455....oa.",
+    "...3334444445........",
+    "...rrRRR0RRRoo.......",
+    "...33344444455.......",
+    "...333444344455......",
+    "...3334..33444R......",
+    "...3334...33445R.....",
+    "...3334....3345R.....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { "3": "1", "4": "g", "5": "G", "6": "l", K: "G", L: "w" },
+  dark: { "3": "1", "4": "1", "5": "g", "6": "G", K: "g", L: "w" },
+};
+// A tattered sheet over the suit: cloth (P), its folds (p), deep shadow (d) and the edge the lantern lights (W).
+const GHOST: Suit = {
+  rows: [
+    ".......rRRRoo........",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "dP.rrRR0raac0Rooa....",
+    "dP.rrRR0oaaa0Rooa....",
+    "dW.rrRR0roao0Rooa....",
+    "pP.rrRRr0000Rooa.....",
+    "dP..rrRRRRRRooa......",
+    "dPW.rr0R0R0R0oa......",
+    "dpPWrRRRRRRRRooa.....",
+    "d.pPrrRRRRRRRRooa....",
+    "..dpPPPPPPPPPWWPT....",
+    ".dppPPpPPPPPpPPWWRR..",
+    ".dpPPPpPPPPPpPPPWWRo.",
+    ".dpPPPpPPPPPpPPPW.oa.",
+    ".dpPPPPpPPPPpPPPW....",
+    ".dppPPPpPPPPPpPPW....",
+    ".dppPPPpPPPPPpPPW....",
+    "..dpPPPpPPPPPpPPP....",
+    "..dppPPpdPPPPpdPP....",
+    "..d.pPPpd.PPpd.PP....",
+    "..d..pP.d..Pp..dp....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { P: "7", p: "6", d: "5", W: "w" },
+  dark: { P: "6", p: "5", d: "4", W: "7" },
+};
+// Violet, with tentacles (E, shadow e) curling from the belt.
+const OCTOPUS: Suit = {
+  rows: [
+    ".......rRRRoo........",
+    ".....rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "34.rrRR0raac0Rooa....",
+    "34.rrRR0oaaa0Rooa....",
+    "34.rrRR0roao0Rooa....",
+    "34.rrRRr0000Rooa.....",
+    "34..rrRRRRRRooa......",
+    "344.rr0R0R0R0oa......",
+    "3444rRRRRRRRRooa.....",
+    ".344rrRRRRRRRRooa....",
+    "..33344444444556T....",
+    "..333444444445555RR..",
+    "..3334444444455.55Ro.",
+    "...33344444455....oa.",
+    "...3334444445........",
+    ".E.rrRRR0RRRoo.E.....",
+    "EE.33344444455.EE....",
+    "E..333444344455..E...",
+    "Ee.3334.E33444R..Ee..",
+    ".ee3334EE.33445R.ee..",
+    "...3334Ee..3345R.....",
+    "..rrRRR.ee.rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { "3": "2", "4": "v", "5": "x", "6": "c", E: "x", e: "r" },
+  dark: { "3": "2", "4": "v", "5": "v", "6": "x", E: "r", e: "r" },
+};
+// A fisherman's sou'wester (H, shadow h) and yellow slicker with clasps.
+const DAILY: Suit = {
+  rows: [
+    "......HHHHH..........",
+    ".....hHHHHHH.........",
+    "...hHHHHHHHHHHH......",
+    "...h...rRRRoo........",
+    "...h.rrRRRRooam......",
+    "RR..rrRRRRRRooam.....",
+    "rR.rrRRr0000RooaT....",
+    "34.rrRR0raac0Rooa....",
+    "34.rrRR0oaaa0Rooa....",
+    "34.rrRR0roao0Rooa....",
+    "34.rrRRr0000Rooa.....",
+    "34..rrRRRRRRooa......",
+    "344.rr0R0R0R0oa......",
+    "3444rRRRRRRRRooa.....",
+    ".344rrRRRRRRRRooa....",
+    "..33344414444556T....",
+    "..333444444445555RR..",
+    "..3334444144455.55Ro.",
+    "...33344444455....oa.",
+    "...3334441445........",
+    "...rrRRR0RRRoo.......",
+    "...33344444455.......",
+    "...333444344455......",
+    "...3334..33444R......",
+    "...3334...33445R.....",
+    "...3334....3345R.....",
+    "..rrRRR....rRRRo.....",
+    "..rRRRRo...rRRRoa....",
+  ],
+  lit: { "3": "o", "4": "a", "5": "a", "6": "c", H: "a", h: "o" },
+  dark: { "3": "R", "4": "o", "5": "o", "6": "a", H: "o", h: "R" },
+};
+/** By the number the game knows each suit by: the colour suits, then the curated ones. Only ever added to. */
 const SUITS = [
-  { lit: "3456", dark: "2345" }, // steel
-  { lit: "tTmw", dark: "2tTT" }, // teal
-  { lit: "5677", dark: "4566" }, // pale
-  { lit: "gGll", dark: "2gGG" }, // green
-  { lit: "2vx7", dark: "1vvx" }, // violet
-  { lit: "rxcc", dark: "rxxx" }, // rose
-  { lit: "oacc", dark: "Roaa" }, // yellow
-  { lit: "Tmww", dark: "tTmm" }, // mint
-  { lit: "Gllc", dark: "gGll" }, // lime
-  { lit: "7wcc", dark: "67ww" }, // white
+  ramp("3456", "2345"), // steel
+  ramp("tTmw", "2tTT"), // teal
+  ramp("5677", "4566"), // pale
+  ramp("gGll", "2gGG"), // green
+  ramp("2vx7", "1vvx"), // violet
+  ramp("rxcc", "rxxx"), // rose
+  ramp("oacc", "Roaa"), // yellow
+  ramp("Tmww", "tTmm"), // mint
+  ramp("Gllc", "gGll"), // lime
+  ramp("7wcc", "67ww"), // white
+  CHRISTMAS,
+  CREWMATE,
+  SARDINE,
+  HADAL,
+  ANGLERFISH,
+  GHOST,
+  OCTOPUS,
+  DAILY,
 ];
 /** The colour that stands for each suit in a list. */
-export const SUIT_COLORS = [5, 9, 7, 20, 17, 18, 15, 10, 21, 11];
+export const SUIT_COLORS = [5, 9, 7, 20, 17, 18, 15, 10, 21, 11, 18, 7, 6, 10, 20, 7, 17, 15];
 /** With the lantern out the brass goes a step darker too. */
 const DIM: Record<string, string> = { a: "R", o: "R", R: "r", c: "o", m: "T", T: "t" };
 /** The diver in every suit, with the lantern out (0) and burning (1). */
-const WORN = SUITS.map((suit) =>
-  [false, true].map((lit) =>
-    DIVER.map((row) => row.replace(/./g, (char) => (lit ? suit.lit : suit.dark)["3456".indexOf(char)] ?? (lit ? char : (DIM[char] ?? char)))),
-  ),
+const WORN = SUITS.map(({ rows, lit, dark }) =>
+  [dark, lit].map((colours, on) => rows.map((row) => row.replace(/./g, (char) => colours[char] ?? (on ? char : (DIM[char] ?? char))))),
 );
+/** The diver in a suit, as the wardrobe shows it: lantern burning. */
+export const suitRows = (suit: number) => WORN[suit]![1]!;
+/** How many rows a suit stands over the helmet. */
+const over = (suit: number) => WORN[suit]![0]!.length - DIVER.length;
 
 /** A diver of a room. */
 export type Crew = {
@@ -437,6 +731,8 @@ export class Scene {
   private flights = new Map<string, { x: number; y: number }>();
   /** The divers of the room the player is in, or is about to make or join. */
   crew: Crew[] | null = null;
+  /** The player's own suit, out of a room. */
+  suit = 0;
   /**
    * The player is in a room and no dive is on: every place along the boat is shown, and the words lie in a dock at the
    * foot of the screen. `floor` is the row under the lowest diver, which the dock does not climb over.
@@ -561,7 +857,7 @@ export class Scene {
     // On a wide screen as many as fit beside the words; in a dive on a narrow one, the diver in focus and the one before.
     // A chaos diver whose air ran out has a dead lantern.
     const members: Crew[] = crew?.map((diver) => ({ ...diver, slot: this.slots.get(diver.name) ?? diver.slot })) ?? [
-      { slot: 0, suit: 0, name: "", lit: game.phase !== "lost", focus: true, depth: game.depth, lamps: game.lamps },
+      { slot: 0, suit: this.suit, name: "", lit: game.phase !== "lost", focus: true, depth: game.depth, lamps: game.lamps },
     ];
     // In a room of ghosts alone nobody hangs on a line.
     const focus = members.find((diver) => diver.focus) ?? members[0] ?? { slot: 0 };
@@ -957,7 +1253,7 @@ export class Scene {
         frame.sprite(spectral(faded(rows.slice(Math.max(0, top - from)), fade), time, spirit), left, Math.max(from, top), spirit ? undefined : glow);
       // They let go of the line once they are more ghost than diver.
       if (spirit < 0.5) draw(lit ? ["rRo"] : ["rrR"], x + 8, y - 1);
-      draw(WORN[suit]![lit ? 1 : 0]!, x, y);
+      draw(WORN[suit]![lit ? 1 : 0]!, x, y - over(suit), SUITS[suit]!.glow);
       if (y + 16 >= top && !fade && !spirit) frame.put(x + 18, y + 16, lit ? 13 : 12);
       const alarm = alarmed({ lit, called });
       draw(lit ? LANTERN : alarm ? LANTERN_CALLED : LANTERN_OUT, x + 16, y + 17, lit ? "ac" : alarm ? "xc" : undefined);

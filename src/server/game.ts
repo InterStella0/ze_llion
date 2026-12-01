@@ -1,5 +1,6 @@
 import { Converter } from "opencc-js/t2cn";
 import { SWARM_LEAST_ANSWERS, SWARM_LEAST_KNOWN } from "../shared/room";
+import { answerSuit } from "../shared/suits";
 import { PLAYS, TIERS, type Answer, type GamePrompt, type Pack, type PackSummary, type Play, type Prompt, type Verdict } from "../shared/types";
 
 /** `play` is the prompt's own, or for one without, what `unmarkedPlay` makes of it. */
@@ -169,5 +170,7 @@ export function judge(index: PromptIndex, promptId: string, input: string): Verd
   if (!entry) return null;
   const typed = normalize(input);
   const answer = entry.answers.get(typed) ?? misspelled(entry.answers, typed);
-  return answer ? { answer: answer.text, rarity: TIERS[answer.tier] } : { answer: null, rarity: 0 };
+  if (!answer) return { answer: null, rarity: 0 };
+  const suit = answerSuit([answer.text, ...(answer.aliases ?? [])]);
+  return { answer: answer.text, rarity: TIERS[answer.tier], ...(suit === undefined ? {} : { suit }) };
 }
