@@ -109,14 +109,14 @@ const openSingle = () => {
 const single = (): Step => ({
   title: t().title.single,
   rows: [
-    { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
-    { kind: "note", text: t().single.descendHow },
     ...(offersDaily
       ? [
           { kind: "press", id: "mode:daily", label: t().single.daily(daily?.number ?? null), press: diveDaily } satisfies Part,
           { kind: "note", text: dailyNote() } satisfies Part,
         ]
       : []),
+    { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
+    { kind: "note", text: t().single.descendHow },
     { kind: "press", id: "mode:swarm", label: t().single.swarm, press: () => void dive("swarm") },
     { kind: "note", text: t().single.swarmHow },
     { kind: "press", id: "mode:chaos", label: t().single.chaos, press: () => void dive("chaos") },
