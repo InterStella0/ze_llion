@@ -1,5 +1,5 @@
 import { CHAT_MAX } from "../shared/room";
-import { MAX_ANSWER_LENGTH, type Config, type DailyStanding } from "../shared/types";
+import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
 import { t } from "./language";
 import { Sound } from "./sound";
@@ -66,7 +66,12 @@ if (linked) {
   void account.loaded.finally(() => multiplayer.joinByLink(linked));
 }
 let ending: Ending | null = null;
-const closeEnding = () => (multiplayer.ending ? multiplayer.closeEnding() : pressEnter(game));
+const closeEnding = () => {
+  // A dive that unlocked suits shows them after its lamps. Not at once, in case Enter was pressed during the ascent.
+  const now = performance.now() / 1000;
+  if (ending && done && now - doneAt > 1 && ending.unveil(now)) return sound.chime(TIERS.gem);
+  return multiplayer.ending ? multiplayer.closeEnding() : pressEnter(game);
+};
 let shown = game;
 // A phone opens its keyboard for whatever field has the focus, so there the field takes it only in a dive.
 const takeKeys = () => {

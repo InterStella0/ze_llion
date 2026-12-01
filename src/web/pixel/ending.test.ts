@@ -76,3 +76,20 @@ test("in a room the rows go by place, and the focus starts in the row of the div
   ending.move("down", WIDE);
   expect(ending.focus).toEqual({ line: 1, lamp: 1 });
 });
+
+test("the suits a dive unlocked come after its lamps, once, with the focus on the first", () => {
+  const wardrobe = { worn: 0, wear(suit: number) { this.worn = suit; } };
+  expect(new Ending(dive()).unveil(0)).toBe(false);
+  const ending = new Ending(dive(), undefined, [10, 13], wardrobe);
+  expect(ending.unveil(0)).toBe(true);
+  expect(ending.focus).toEqual({ suit: 10 });
+  ending.move("right", WIDE);
+  expect(ending.focus).toEqual({ suit: 13 });
+  expect(ending.move("right", WIDE)).toBe(false);
+  expect(ending.enter()).toBe(true);
+  expect(wardrobe.worn).toBe(13);
+  ending.move("down", WIDE);
+  expect(ending.focus).toBe("back");
+  expect(ending.enter()).toBe(false);
+  expect(ending.unveil(1)).toBe(false);
+});

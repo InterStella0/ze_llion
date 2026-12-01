@@ -1,4 +1,5 @@
 import type { Finish, Mode } from "../../shared/room";
+import { COLOR_SUITS } from "../../shared/suits";
 import { METERS_PER_POINT, TIERS } from "../../shared/types";
 import { formatMeters, lightOf, zoneAt } from "../depth";
 import { t } from "../language";
@@ -52,6 +53,15 @@ const EYE_SHUT = [".....", ".rrr.", "....."];
 /** Where the eyes open, as shares of the screen's width and height: in the dark the words and lamps leave free. */
 const EYES_WIDE: [number, number][] = [[0.08, 0.12], [0.84, 0.17], [0.05, 0.62], [0.9, 0.68], [0.18, 0.9], [0.76, 0.92]];
 const EYES_NARROW: [number, number][] = [[0.12, 0.05], [0.8, 0.08], [0.06, 0.42], [0.88, 0.46], [0.18, 0.8], [0.76, 0.84]];
+/** How long the lamps take to sink into the dark when the suits a dive unlocked follow them, and between one suit coming and the next. */
+const SWAP_SECONDS = 0.5;
+const SUIT_STAGGER = 0.35;
+/** How long a new suit takes to rise into its place, and how far it rises. */
+const SUIT_RISE = 0.6;
+const SUIT_FROM = 14;
+/** How long the sparks thrown out as a suit arrives fly. */
+const BURST_SECONDS = 0.8;
+const SPARK = [".a.", "aca", ".a."];
 
 const { tiny, medium, large } = FONTS;
 
@@ -79,6 +89,8 @@ export class Ending {
   private spot: Spot = "back";
   /** The lamp last in focus: the line back keeps its details on the screen. */
   private lastLamp: Lamp | null = null;
+  /** Likewise the new suit last in focus, whose way of unlocking stays on the screen. */
+  private lastSuit: number | null = null;
   /** In a room whose rows are longer than the screen, the first lamp shown. */
   private offset = 0;
   /** Where the lamps and the line back were last drawn, for the pointer. */
@@ -88,12 +100,14 @@ export class Ending {
   wordsTo = new Int16Array(0);
   /** Where the focus is on the frame: the tape's faults gather there, and the eyes look at it. */
   point = { x: 0, y: 0 };
+  /** When the lamps gave way to the suits the dive unlocked, in the seconds of `draw`'s `time`. */
+  private unveiled: number | null = null;
 
   constructor(
     private log: Log,
     /** In a room, the diver whose row has the focus first: the player's own, or the winner for one who only watched. */
     follow?: number,
-    /** The suits the dive unlocked, which can be put on from here. */
+    /** The suits the dive unlocked, shown after the lamps, where they can be put on. */
     private fresh: number[] = [],
     private wardrobe?: Pick<Wardrobe, "worn" | "wear">,
   ) {
@@ -120,6 +134,7 @@ export class Ending {
   set focus(spot: Spot) {
     this.spot = spot;
     if (isLamp(spot)) this.lastLamp = spot;
+    else if (spot !== "back") this.lastSuit = spot.suit;
   }
 
   /** The lamp whose details are shown: the one in focus, or the one last in focus while the line back has it. */
@@ -131,27 +146,20 @@ export class Ending {
   move(way: "up" | "down" | "left" | "right", frame: Frame): boolean {
     const rows = this.rows(frame);
     const was = this.focus;
+    if (this.unveiled !== null) return this.moveAmongSuits(way);
     const at = rows.findIndex((row) => isLamp(was) && row.line === was.line && was.lamp >= row.from && was.lamp < row.from + row.count);
     if (way === "left" || way === "right") {
       const by = way === "left" ? -1 : 1;
-      if (was !== "back" && "suit" in was) {
-        const suit = this.fresh[this.fresh.indexOf(was.suit) + by];
-        if (suit === undefined) return false;
-        this.focus = { suit };
-        return true;
-      }
       if (!isLamp(was)) return false;
       const lamp = was.lamp + by;
       if (lamp < 0 || lamp >= this.lines[was.line]!.length) return false;
       this.focus = { line: was.line, lamp };
     } else {
-      // Up and Down go round: from the last row to the new suits, to the line back, and from there to the first row.
-      const SUITS_STOP = -2;
-      const stops = [...rows.map((_, i) => i), ...(this.fresh.length ? [SUITS_STOP] : []), -1];
-      const from = isLamp(was) ? at : stops.indexOf(was === "back" ? -1 : SUITS_STOP);
+      // Up and Down go round: from the last row to the line back, and from there to the first row.
+      const stops = [...rows.map((_, i) => i), -1];
+      const from = isLamp(was) ? at : stops.length - 1;
       const next = stops[(from + (way === "up" ? -1 : 1) + stops.length) % stops.length]!;
       if (next === -1) this.focus = "back";
-      else if (next === SUITS_STOP) this.focus = { suit: this.fresh[0]! };
       else {
         const row = rows[next]!;
         // The lamp in the same column, or the row's last if it is shorter.
@@ -159,6 +167,32 @@ export class Ending {
         this.focus = { line: row.line, lamp: row.from + Math.max(0, Math.min(row.count - 1, column)) };
       }
     }
+    return true;
+  }
+
+  /** Left and Right go along the new suits; Up and Down between them and the line back. */
+  private moveAmongSuits(way: "up" | "down" | "left" | "right"): boolean {
+    const was = this.focus;
+    if (way === "up" || way === "down") {
+      this.focus = was === "back" ? { suit: this.fresh[0]! } : "back";
+      return true;
+    }
+    if (was === "back" || !("suit" in was)) return false;
+    const suit = this.fresh[this.fresh.indexOf(was.suit) + (way === "left" ? -1 : 1)];
+    if (suit === undefined) return false;
+    this.focus = { suit };
+    return true;
+  }
+
+  /**
+   * Leaving the lamps of a dive that unlocked suits shows those suits first, on a screen of their own. Says whether it
+   * did, so that leaving goes on only from there.
+   */
+  unveil(time: number): boolean {
+    if (!this.fresh.length || !this.wardrobe || this.unveiled !== null) return false;
+    this.unveiled = time;
+    this.focus = { suit: this.fresh[0]! };
+    this.spots = [];
     return true;
   }
 
@@ -244,14 +278,11 @@ export class Ending {
 
   /**
    * Draw the screen over the sea, `since` seconds after the divers surfaced. The sea already on the frame fades out,
-   * and with it the lights it gave (`sea`). Returns the lights to lay over the frame.
+   * and with it the lights it gave (`sea`). Once unveiled, the lamps sink into the dark and the new suits follow.
+   * Returns the lights to lay over the frame.
    */
   draw(frame: Frame, sea: Light[], since: number, time: number): Light[] {
     const { width: W, height: H } = frame;
-    const wide = W >= 300;
-    const log = this.log;
-    const chaos = isRoom(log) ? log.mode === "chaos" : log.chaos;
-    const lost = !isRoom(log) && lostDive(log);
     if (this.wordsFrom.length !== H) {
       this.wordsFrom = new Int16Array(H);
       this.wordsTo = new Int16Array(H);
@@ -259,8 +290,26 @@ export class Ending {
     this.wordsFrom.fill(W);
     this.wordsTo.fill(-1);
     this.point = { x: W >> 1, y: H >> 1 };
+    const swapped = this.unveiled === null ? 0 : (time - this.unveiled) / SWAP_SECONDS;
+    if (swapped >= 1) {
+      this.dark(frame, 1, time);
+      return this.drawSuits(frame, time - this.unveiled! - SWAP_SECONDS, time);
+    }
     const fade = Math.min(1, since / FADE_SECONDS);
-    // The dark: the deepest water, and snow drifting through it.
+    this.dark(frame, fade, time);
+    const lights: Light[] = sea.map((light) => ({ ...light, strength: light.strength * (1 - fade) }));
+    const shown = this.drawLamps(frame, lights, since, time);
+    if (!swapped) return shown;
+    // The lamps sink into the dark before the suits come.
+    this.dark(frame, swapped, time);
+    this.wordsFrom.fill(W);
+    this.wordsTo.fill(-1);
+    return shown.map((light) => ({ ...light, strength: light.strength * (1 - swapped) }));
+  }
+
+  /** The dark: the deepest water, and snow drifting through it, over `fade` of the frame's pixels. */
+  private dark(frame: Frame, fade: number, time: number) {
+    const { width: W, height: H } = frame;
     frame.block = 0;
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) if (fade >= 1 || dither(x, y, fade)) frame.put(x, y, dither(x, y, 0.5 + 0.5 * Math.abs(y / H - 0.4)) ? 0 : 1);
@@ -272,7 +321,14 @@ export class Ending {
       if (fade >= 1 || dither(x, y, fade)) frame.put(x, y, k < 0.22 ? 4 : 3);
     }
     frame.block = -1;
-    const lights: Light[] = sea.map((light) => ({ ...light, strength: light.strength * (1 - fade) }));
+  }
+
+  private drawLamps(frame: Frame, lights: Light[], since: number, time: number): Light[] {
+    const { width: W, height: H } = frame;
+    const wide = W >= 300;
+    const log = this.log;
+    const chaos = isRoom(log) ? log.mode === "chaos" : log.chaos;
+    const lost = !isRoom(log) && lostDive(log);
 
     if (this.divers.length && isLamp(this.focus)) {
       // A row too long for the screen moves along with the focus.
@@ -376,48 +432,116 @@ export class Ending {
     frame.veil = null;
     // Room for a fingertip around the line.
     this.spots.push({ spot: "back", x: bx - 10, y: backY - 6, w: measure(tiny, back) + 20, h: 17 });
-    this.drawSuits(frame, since - arrived);
     if (chaos) this.drawEyes(frame, since - arrived, time, lost);
     return lights;
   }
 
   /**
-   * The suits the dive unlocked, each worn by a diver over its name and a line that puts it on: in the top right corner
-   * of a wide screen, and over the line back on a narrow one, where the details leave room.
+   * The suits the dive unlocked, `after` seconds after the lamps sank away: in the middle of the screen, each rising
+   * into its place in turn with a burst of sparks, then glowing and twinkling, over its name and a line that puts it on.
    */
-  private drawSuits(frame: Frame, after: number) {
-    if (!this.fresh.length || !this.wardrobe) return;
+  private drawSuits(frame: Frame, after: number, time: number): Light[] {
     const { width: W, height: H } = frame;
-    const wide = W >= 300;
     const words = t();
-    const CELL = 48;
-    const across = this.fresh.length * CELL;
-    const left = wide ? W - 6 - across : (W - across) >> 1;
-    // The heading, a diver as tall as one with a hat on, the name and the line under it.
-    const top = wide ? 8 : H - 22 - 14 - 60;
-    const feet = top + 9 + 29;
-    this.reveal(frame, coming(after, WORDS_AT.back));
+    const lights: Light[] = [];
+    const per = Math.max(1, Math.min(this.fresh.length, Math.floor((W - 16) / 48)));
+    const cell = Math.min(72, Math.floor((W - 16) / per));
+    const rowsOf = Math.ceil(this.fresh.length / per);
+    const pitch = 80;
+    // The heading, then each row: a diver as tall as one with a hat on, its name and the line under it; then how the
+    // suit in focus was unlocked, in as many as two lines.
+    const top = Math.max(8, Math.round(H / 2 - (rowsOf * pitch + 22 + 12) / 2));
+    this.spots = [];
+    this.reveal(frame, coming(after, 0));
     const heading = this.fresh.length > 1 ? words.ending.newSuits : words.ending.newSuit;
-    this.say(frame, tiny, heading, left + (across >> 1), top, 15, true, 70);
+    this.say(frame, medium, heading.toUpperCase(), W >> 1, top, amber(medium.height), true, 255);
+    frame.veil = null;
     this.fresh.forEach((suit, i) => {
-      const cx = left + i * CELL + (CELL >> 1);
-      const rows = suitRows(suit);
-      frame.emit = 30;
-      frame.sprite(rows, cx - (rows[0]!.length >> 1), feet - rows.length);
+      const row = Math.floor(i / per);
+      const inRow = Math.min(per, this.fresh.length - row * per);
+      const cx = Math.round(W / 2 + (i - row * per - (inRow - 1) / 2) * cell);
+      const feet = top + 22 + row * pitch + 38;
+      const since = after - 0.2 - i * SUIT_STAGGER;
+      if (since <= 0) return;
+      const risen = ease(Math.min(1, since / SUIT_RISE));
+      const on = typeof this.focus === "object" && "suit" in this.focus && this.focus.suit === suit;
+      const bob = risen >= 1 ? Math.round(Math.sin(time * 1.6 + i * 2)) : 0;
+      const sprite = suitRows(suit);
+      const y = feet - sprite.length + Math.round((1 - risen) * SUIT_FROM) + bob;
+      this.burst(frame, cx, feet - 14, since, i);
+      this.twinkle(frame, cx, feet - 14, time, i, risen);
+      this.reveal(frame, risen);
+      frame.emit = on ? 50 : 30;
+      frame.sprite(sprite, cx - (sprite[0]!.length >> 1), y);
       frame.emit = 0;
-      this.say(frame, tiny, plain(words.suits.names[suit]!), cx, feet + 4, 7, true);
+      frame.veil = null;
+      lights.push({ x: cx, y: feet - 14, radius: 26 + (on ? 6 : 0), rgb: [255, 190, 110], strength: (on ? 0.4 : 0.28) * risen });
+      if (since < SUIT_RISE) return;
+      this.reveal(frame, coming(since - SUIT_RISE, 0));
+      this.say(frame, tiny, plain(words.suits.names[suit]!), cx, feet + 5, 16, true, 70);
       const worn = this.wardrobe!.worn === suit;
       const line = worn ? words.suits.worn : words.ending.wear;
-      const on = typeof this.focus === "object" && "suit" in this.focus && this.focus.suit === suit;
-      const y = feet + 14;
+      const ly = feet + 15;
       if (on) {
-        drawMark(frame, cx - (measure(tiny, line) >> 1) - 6, y);
-        this.point = { x: cx, y: y + 2 };
+        drawMark(frame, cx - (measure(tiny, line) >> 1) - 6, ly);
+        this.point = { x: cx, y: ly + 2 };
       }
-      this.say(frame, tiny, line, cx, y, on ? 16 : worn ? 6 : 7, true, on ? 70 : 0);
-      this.spots.push({ spot: { suit }, x: cx - (CELL >> 1), y: top, w: CELL, h: y + 10 - top });
+      this.say(frame, tiny, line, cx, ly, on ? 16 : worn ? 6 : 7, true, on ? 70 : 0);
+      frame.veil = null;
+      this.spots.push({ spot: { suit }, x: cx - (cell >> 1), y: feet - 40, w: cell, h: ly + 10 - (feet - 40) });
     });
+    const shown = after - 0.2 - (this.fresh.length - 1) * SUIT_STAGGER - SUIT_RISE;
+    if (shown < 0) return lights;
+    const way = this.lastSuit === null ? undefined : words.suits.ways[this.lastSuit - COLOR_SUITS];
+    this.reveal(frame, coming(shown, WORDS_AT.details));
+    if (way) this.centred(frame, tiny, way, top + 22 + rowsOf * pitch - 6, 6);
+    this.reveal(frame, coming(shown, WORDS_AT.back));
+    const backY = H - (W >= 300 ? 14 : 22);
+    const back = isRoom(this.log) ? t().ending.backToRoom : t().ending.backToTitle;
+    const on = this.focus === "back";
+    const bx = (W >> 1) - (measure(tiny, back) >> 1);
+    if (on) drawMark(frame, bx - 6, backY);
+    if (on) this.point = { x: W >> 1, y: backY + 2 };
+    this.say(frame, tiny, back, bx, backY, on ? 16 : 7, false, on ? 70 : 0);
     frame.veil = null;
+    this.spots.push({ spot: "back", x: bx - 10, y: backY - 6, w: measure(tiny, back) + 20, h: 17 });
+    return lights;
+  }
+
+  /** The sparks a suit throws out as it arrives, `since` seconds ago, from around (`cx`, `cy`): flying out and fading. */
+  private burst(frame: Frame, cx: number, cy: number, since: number, seed: number) {
+    const t = (since - SUIT_RISE * 0.6) / BURST_SECONDS;
+    if (t < 0 || t >= 1) return;
+    frame.emit = 200;
+    for (let k = 0; k < 10; k++) {
+      const angle = (k / 10) * Math.PI * 2 + hash(seed, k) * 0.5;
+      const reach = (14 + hash(k, seed + 3) * 14) * ease(t);
+      const x = Math.round(cx + Math.cos(angle) * reach);
+      const y = Math.round(cy + Math.sin(angle) * reach * 0.8);
+      if (t < 0.4) frame.sprite(SPARK, x - 1, y - 1);
+      else if (dither(x, y, 1 - (t - 0.4) / 0.6)) frame.put(x, y, t < 0.7 ? 16 : 15);
+    }
+    frame.emit = 0;
+  }
+
+  /** A few small stars that come and go around a suit once it has arrived. */
+  private twinkle(frame: Frame, cx: number, cy: number, time: number, seed: number, risen: number) {
+    if (risen < 1) return;
+    for (let k = 0; k < 4; k++) {
+      // Each star lights for a moment in its own beat, somewhere new each time.
+      const beat = time * 0.9 + hash(seed, k + 20) * 4;
+      const phase = beat % 1;
+      if (phase > 0.35) continue;
+      const n = Math.floor(beat);
+      const angle = hash(n, k + seed * 7) * Math.PI * 2;
+      const reach = 16 + hash(k, n + seed) * 10;
+      const x = Math.round(cx + Math.cos(angle) * reach);
+      const y = Math.round(cy + Math.sin(angle) * reach);
+      frame.emit = 160;
+      if (phase > 0.1 && phase < 0.25) frame.sprite(SPARK, x - 1, y - 1);
+      else frame.put(x, y, 15);
+      frame.emit = 0;
+    }
   }
 
   /**
