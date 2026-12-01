@@ -12,3 +12,6 @@ curation/*.json
 
 # The built-in packs live in the database. A copy here is what the pack tools work on, and fills an empty local database
 /packs/
+
+# Pack work for the owner on this machine: the generators, the rebuilt packs to upload and the upload script
+/swarm-marks/
