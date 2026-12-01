@@ -6,7 +6,8 @@ import { t } from "../language";
 import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, type Frame, type Light } from "./frame";
-import { FRY, LAMP_DEAD, LAMP_LIT, SUIT_COLORS, suitRows } from "./scene";
+import { FRY, LAMP_DEAD, LAMP_LIT } from "./scene";
+import { SUIT_COLORS, suitRows } from "./suits";
 import { drawMark } from "./ui";
 import type { Wardrobe } from "./wardrobe";
 

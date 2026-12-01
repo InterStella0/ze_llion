@@ -3,7 +3,7 @@ import { TIERS, type Account, type GuestSuits } from "../../shared/types";
 import { t } from "../language";
 import type { AccountPanel } from "./account";
 import { isRoom, type Log } from "./ending";
-import { suitRows } from "./scene";
+import { suitRows } from "./suits";
 import type { Part, Step, Ui } from "./ui";
 
 const WORN = "hadal.suit";
