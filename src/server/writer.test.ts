@@ -62,11 +62,11 @@ const answers = [
   { text: "Okavango", aliases: [], tier: "rare" },
 ];
 
-const propose = (id: string, text: string): Partial<Anthropic.Beta.BetaMessage> => ({
+const propose = (id: string, text: string, swarm = false): Partial<Anthropic.Beta.BetaMessage> => ({
   stop_reason: "tool_use",
-  content: [{ type: "tool_use", id, name: "propose_prompt", input: { text, source: "a list", edges: "none" }, caller: { type: "direct" } }],
+  content: [{ type: "tool_use", id, name: "propose_prompt", input: { text, source: "a list", edges: "none", swarm, swarm_reasons: "none" }, caller: { type: "direct" } }],
 });
-const verdict = (accepted: boolean) => json({ accepted, reasons: [accepted ? "a closed set" : "its edges are left to judgement"] });
+const verdict = (accepted: boolean, swarm = false) => json({ accepted, reasons: [accepted ? "a closed set" : "its edges are left to judgement"], swarm });
 const said = (sent: Anthropic.Beta.BetaMessageParam[][]) => JSON.stringify(sent);
 
 test("a prompt is written after the tools Claude asks for, once the reviewer accepts it, and what the game refuses is sent back", async () => {
@@ -78,16 +78,17 @@ test("a prompt is written after the tools Claude asks for, once the reviewer acc
     river(),
     propose("call2", "Name a kind of cake"),
     verdict(false),
-    propose("call3", "Name a river in Africa"),
-    verdict(true),
+    propose("call3", "Name a river in Africa", true),
+    verdict(true, true),
     river(answers.slice(0, 1)),
     river(),
   ]);
   const { prompt: written, sources } = await writePrompt(client, "theme0", DAY, packs, "system", "reviewer");
   expect(sources).toBeNull();
 
-  expect(written.en).toEqual({ id: "river-in-africa", text: "Name a river in Africa", answers: [{ text: "Nile", tier: "common" }, { text: "Okavango", tier: "gem" }] });
-  expect(written["zh-CN"].id).toBe("river-in-africa");
+  expect(written.en).toEqual({ id: "river-in-africa", text: "Name a river in Africa", play: ["normal", "swarm"], answers: [{ text: "Nile", tier: "common" }, { text: "Okavango", tier: "gem" }] });
+  expect(written["zh-CN"]).toMatchObject({ id: "river-in-africa", play: ["normal", "swarm"] });
+  expect(said(sent)).toContain("Accepted, and asked in swarms too");
   expect(sent[1]!.at(-1)).toMatchObject({ role: "user", content: [{ type: "tool_result", tool_use_id: "call1", is_error: true }] });
   expect(said(sent)).toContain("the reviewer has not accepted this prompt");
   expect(said(sent)).toContain("Rejected:\\n- its edges are left to judgement");
@@ -153,4 +154,16 @@ test("a prompt written for a day still to end counts as one its pack asks, so th
   const again = json({ sources: still, en: same, zhCN: same, zhTW: same });
   const asks = fake([propose("call1", "Name a new thing"), verdict(true), again, again, again, again]);
   await expect(writePrompt(asks.client, "theme0", DAY, asked, "system", "reviewer")).rejects.toThrow('the pack already asks "Name a new thing"');
+});
+
+test("a prompt is asked in swarms only when the writer and the reviewer both say it suits them", async () => {
+  const packs = packsOf(10);
+  const river = json({ sources: still, en: draft("Name a river in Africa", answers), zhCN: draft("说出一条非洲的河流", answers), zhTW: draft("說出一條非洲的河流", answers) });
+  for (const [writer, reviewer] of [[true, false], [false, true]]) {
+    await sql`delete from daily_prompts where day = ${DAY}`;
+    await sql`insert into daily_prompts (day, theme, tries) values (${DAY}, 'theme0', 1)`;
+    const { client } = fake([propose("call1", "Name a river in Africa", writer), verdict(true, reviewer), river]);
+    const { prompt: written } = await writePrompt(client, "theme0", DAY, packs, "system", "reviewer");
+    for (const language of ["en", "zh-CN", "zh-TW"] as const) expect(written[language].play).toEqual(["normal"]);
+  }
 });

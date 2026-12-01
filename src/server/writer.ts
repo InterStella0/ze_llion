@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Entry } from "../../tools/sources";
 import { LANGUAGES, type Language } from "../shared/language";
-import { TIERS, type Pack, type Prompt } from "../shared/types";
+import { TIERS, type Pack, type Play, type Prompt } from "../shared/types";
 import { absorbDays } from "./absorb";
 import { DAY_MS, PACK_PREFIX, dailyThemes, dayOf, seeded, withWritten, type Written } from "./daily";
 import { sql } from "./db";
@@ -64,10 +64,14 @@ const SCHEMA = {
 const REVIEW_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["accepted", "reasons"],
-  properties: { accepted: { type: "boolean" }, reasons: { type: "array", items: text } },
+  required: ["accepted", "reasons", "swarm"],
+  properties: {
+    accepted: { type: "boolean" },
+    reasons: { type: "array", items: text },
+    swarm: { type: "boolean", description: 'Whether the prompt also passes "A good swarm prompt"' },
+  },
 };
-type Review = { accepted: boolean; reasons: string[] };
+type Review = { accepted: boolean; reasons: string[]; swarm: boolean };
 type DraftedPrompt = { text: string; answers: { text: string; aliases: string[]; tier: Prompt["answers"][number]["tier"] }[] };
 type Drafted = Record<(typeof LANGUAGE_FIELDS)[Language], DraftedPrompt> & {
   sources: { kind: "none" | Entry["kind"]; until: number; fixed: boolean; sources: DraftedSource[]; note: string };
@@ -78,15 +82,17 @@ export type Writing = { prompt: Written; sources: Entry | null };
 const PROPOSE: Anthropic.Beta.BetaToolUnion = {
   name: "propose_prompt",
   description:
-    "Before writing any answers, propose the prompt you chose. A reviewer who has not seen your research checks it against the eight points of a good prompt and the game's prompts, and accepts or rejects it, saying why. Only an accepted prompt, worded exactly as accepted, may be your final answer; reword or replace a rejected one and propose again.",
+    "Before writing any answers, propose the prompt you chose. A reviewer who has not seen your research checks it against the eight points of a good prompt and the game's prompts, and accepts or rejects it, saying why. Only an accepted prompt, worded exactly as accepted, may be your final answer; reword or replace a rejected one and propose again. The reviewer also checks whether it suits swarms; that does not decide whether it is accepted.",
   input_schema: {
     type: "object",
     additionalProperties: false,
-    required: ["text", "source", "edges"],
+    required: ["text", "source", "edges", "swarm", "swarm_reasons"],
     properties: {
       text: { type: "string", description: `The prompt in English, at most ${MAX_PROMPT_LENGTH} characters` },
       source: { type: "string", description: "The source that lists the whole set, and about how many answers it has" },
       edges: { type: "string", description: "Five answers a player might argue for, and how the prompt's own words rule each in or out" },
+      swarm: { type: "boolean", description: 'Whether the prompt also passes "A good swarm prompt" in the guide, so that it is asked in swarms as well as in normal play' },
+      swarm_reasons: { type: "string", description: "How the prompt meets or fails each of the four points of a good swarm prompt" },
     },
   },
 };
@@ -102,6 +108,7 @@ How the built-in packs are made is below: docs/PACKS.md, the guide to a good pro
 - You work alone and nobody reviews your prompt before players see it. Where the skill says to show the owner or let them choose, decide yourself, and check your own work as strictly as the owner would.
 - There are no files, no review page and no players' counts yet. The skill's commands are tools here: \`tools/table.ts\` is wikipedia_tables, \`tools/members.ts\` is wikipedia_links, \`tools/names.ts\` is answer_names and \`tools/signals.ts\` is answer_reads. You can also search the web and read pages. The game checks the pack format itself when you are done.
 - Draft several candidate prompts, test each against the eight points of a good prompt, and choose the best one. Propose it with propose_prompt before writing any answers: a strict reviewer accepts or rejects it. Then build the accepted prompt's complete answer list from sources, add aliases, and tier it.
+- Your prompt is asked in normal play. Say when you propose it whether it also passes "A good swarm prompt" in the guide; if you and the reviewer both say it does, it is asked in swarms too, in all three languages.
 - Every answer is written in three languages, so choose a set of at most about 500 answers.
 - The prompt must not ask for the same set as any prompt the game has, nor nearly the same set, nor a subset or superset of one: every built-in prompt is listed at the end, by pack. Asking about the same subject is fine; asking for the same things is not.
 - The Chinese versions ask the same prompt: the prompt in Chinese, every answer under its Chinese name with the English name among its aliases, as the skill's last section says. Tier them for Chinese players.
@@ -129,6 +136,8 @@ async function reviewerSystem(packs: Record<Language, Pack[]>): Promise<string> 
 Accept it only if it meets every one of the eight points of a good prompt in the guide below, avoids the patterns the guide says to avoid, and asks for no set the game already asks: not the same set, nearly the same set, a subset or a superset of one (every built-in prompt is listed at the end). Asking about the same subject as another prompt is fine.
 
 Be strict, and reject when in doubt. Try to break it as the guide says: think of answers a player could fairly argue for, and check that the prompt's own words rule each one in or out. Reject a set whose edges are left to judgement, or that no single source lists whole. "Name a kind of cake" is such a prompt: is a birthday cake a kind of cake, or vanilla cake, or a Jaffa Cake? Nobody can list every cake, so a fair answer would be marked wrong.
+
+Then say whether the prompt also passes every point of "A good swarm prompt" in the guide, apart from whether you accept it; the writer says what it thinks and why. Say it does only if an ordinary player could type ten answers in thirty seconds and the players' answers would differ; when in doubt, say it does not, and the prompt is asked in normal play only.
 
 Give a few short reasons. When you reject a prompt that could be saved, say how it could be narrowed or reworded.
 
@@ -161,7 +170,7 @@ ${examples.join("\n")}`;
  * Makes the drafted prompt what the packs take: its spellings tidied as a player's written pack is, then checked as an
  * uploaded pack is. Returns the prompt in each language, or what is wrong with it.
  */
-function check(drafted: Drafted, theme: string, id: string, packs: Record<Language, Pack[]>): Written | string[] {
+function check(drafted: Drafted, theme: string, id: string, play: Play[], packs: Record<Language, Pack[]>): Written | string[] {
   const problems: string[] = [];
   const written: Partial<Written> = {};
   for (const language of LANGUAGES) {
@@ -171,7 +180,7 @@ function check(drafted: Drafted, theme: string, id: string, packs: Record<Langua
       problems.push(`${language}: the prompt must have text of at most ${MAX_PROMPT_LENGTH} characters and at least two answers`);
       continue;
     }
-    const prompt = { ...tidied, id };
+    const prompt = { ...tidied, id, play };
     problems.push(...validatePack({ id: pack.id, name: pack.name, prompts: [prompt] }).map((problem) => `${language}: ${problem}`));
     if (pack.prompts.some((one) => normalize(one.text) === normalize(prompt.text))) problems.push(`${language}: the pack already asks "${prompt.text}"`);
     written[language] = prompt;
@@ -220,7 +229,8 @@ export async function writePrompt(client: Anthropic, theme: string, day: string,
     where day = ${day} and theme = ${theme}`;
   const pack = packs.en.find((one) => one.id === theme)!;
   let rejections = 0;
-  const accepted = new Set<string>();
+  /** Each accepted prompt's text, and whether the writer and the reviewer both found it suits swarms. */
+  const accepted = new Map<string, boolean>();
   return research<Writing>(client, {
     system: systemText,
     content: brief(theme, packs),
@@ -232,17 +242,20 @@ export async function writePrompt(client: Anthropic, theme: string, day: string,
       const proposed = String(input.text);
       // Refused before it is paid for, and not counted against the attempt.
       if (proposed.length > MAX_PROMPT_LENGTH) return `Rejected: the prompt is ${proposed.length} characters, and may have at most ${MAX_PROMPT_LENGTH}`;
-      const content = `Pack: ${pack.name} (${theme})\nProposed prompt: ${proposed}\nThe source that lists the whole set: ${String(input.source)}\nAnswers a player might argue for, and how the prompt rules each: ${String(input.edges)}`;
-      const verdict = (await askOnce<Review>(client, reviewerText, content, REVIEW_SCHEMA, spend)) ?? { accepted: false, reasons: ["the review could not be had: propose it again"] };
-      console.log(`daily ${day}: ${theme}: "${proposed}" ${verdict.accepted ? "accepted" : "rejected"}: ${verdict.reasons.join(" / ")}`);
-      if (verdict.accepted) accepted.add(normalize(proposed));
+      const swarm = input.swarm === true;
+      const content = `Pack: ${pack.name} (${theme})\nProposed prompt: ${proposed}\nThe source that lists the whole set: ${String(input.source)}\nAnswers a player might argue for, and how the prompt rules each: ${String(input.edges)}\nSuits swarms, as the writer judges it: ${swarm ? "yes" : "no"}. ${String(input.swarm_reasons)}`;
+      const verdict = (await askOnce<Review>(client, reviewerText, content, REVIEW_SCHEMA, spend)) ?? { accepted: false, reasons: ["the review could not be had: propose it again"], swarm: false };
+      const swarmed = swarm && verdict.swarm;
+      console.log(`daily ${day}: ${theme}: "${proposed}" ${verdict.accepted ? `accepted${swarmed ? " for swarms too" : ""}` : "rejected"}: ${verdict.reasons.join(" / ")}`);
+      if (verdict.accepted) accepted.set(normalize(proposed), swarmed);
       else if (++rejections >= REJECTIONS) throw new Error(`the reviewer rejected ${rejections} prompts`);
-      return `${verdict.accepted ? "Accepted" : "Rejected"}:\n- ${verdict.reasons.join("\n- ")}`;
+      return `${verdict.accepted ? "Accepted" : "Rejected"}${verdict.accepted && swarm ? (swarmed ? ", and asked in swarms too" : ", but asked in normal play only") : ""}:\n- ${verdict.reasons.join("\n- ")}`;
     },
     accept: async (answer) => {
       const drafted = answer as Drafted;
-      if (!accepted.has(normalize(drafted.en.text))) return ["the reviewer has not accepted this prompt: propose it with propose_prompt, and give it worded exactly as accepted"];
-      const checked = check(drafted, theme, await freeId(theme, drafted.en.text, packs), packs);
+      const swarmed = accepted.get(normalize(drafted.en.text));
+      if (swarmed === undefined) return ["the reviewer has not accepted this prompt: propose it with propose_prompt, and give it worded exactly as accepted"];
+      const checked = check(drafted, theme, await freeId(theme, drafted.en.text, packs), swarmed ? ["normal", "swarm"] : ["normal"], packs);
       const sources = entryOf(drafted.sources);
       const problems = [...(Array.isArray(checked) ? checked : []), ...(sources ? (await sourceProblems(sources)).map((problem) => `sources: ${problem}`) : [])];
       const stops = cutoffIn(drafted.en.text);
