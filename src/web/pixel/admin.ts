@@ -154,8 +154,9 @@ export class AdminPanel {
       return;
     }
     this.busy = true;
-    this.held = this.held.filter((one) => one !== held);
+    // The pressed row stays until the upload ends: the dots that show it waits are drawn after it.
     await this.send(held.file, true);
+    this.held = this.held.filter((one) => one !== held);
     this.busy = false;
     if (!this.held.length && !this.refused.length) this.ui.back();
   }
