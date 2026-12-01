@@ -107,7 +107,7 @@ export class AdminPanel {
           label: this.doomed === held.file.name ? "Sure?" : "Replace anyway",
           danger: this.doomed === held.file.name,
           press: () => void this.replace(held),
-          left: () => (this.doomed = ""),
+          left: () => this.busy || (this.doomed = ""),
         },
         { kind: "gap" },
       ]),
@@ -157,6 +157,7 @@ export class AdminPanel {
     // The pressed row stays until the upload ends: the dots that show it waits are drawn after it.
     await this.send(held.file, true);
     this.held = this.held.filter((one) => one !== held);
+    this.doomed = "";
     this.busy = false;
     if (!this.held.length && !this.refused.length) this.ui.back();
   }
