@@ -3,7 +3,7 @@ import { MAX_ANSWER_LENGTH, type Config, type DailyStanding } from "../shared/ty
 import { showDevMenu } from "./devmenu";
 import { t } from "./language";
 import { Sound } from "./sound";
-import { AIR_SECONDS, CHAOS_AIR_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
+import { createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
 import { AccountPanel } from "./pixel/account";
 import { AdminPanel } from "./pixel/admin";
 import { CustomPanel } from "./pixel/choice";
@@ -97,7 +97,7 @@ const diveDaily = () => {
   void ui.wait(startDaily(game)).then((started) => started && ui.close());
 };
 const dailyNote = () => {
-  if (!daily?.dived) return t().single.dailyHow(AIR_SECONDS);
+  if (!daily?.dived) return t().single.dailyHow;
   return daily.depth === null ? t().single.dailyLeft : t().single.dailyDived(formatMeters(daily.depth));
 };
 const openSingle = () => {
@@ -107,18 +107,18 @@ const openSingle = () => {
 const single = (): Step => ({
   title: t().title.single,
   rows: [
+    { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
+    { kind: "note", text: t().single.descendHow },
     ...(offersDaily
       ? [
           { kind: "press", id: "mode:daily", label: t().single.daily(daily?.number ?? null), press: diveDaily } satisfies Part,
           { kind: "note", text: dailyNote() } satisfies Part,
         ]
       : []),
-    { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
-    { kind: "note", text: t().single.descendHow(AIR_SECONDS) },
     { kind: "press", id: "mode:swarm", label: t().single.swarm, press: () => void dive("swarm") },
-    { kind: "note", text: t().single.swarmHow(SWARM_AIR_SECONDS) },
+    { kind: "note", text: t().single.swarmHow },
     { kind: "press", id: "mode:chaos", label: t().single.chaos, press: () => void dive("chaos") },
-    { kind: "note", text: t().single.chaosHow(CHAOS_AIR_SECONDS) },
+    { kind: "note", text: t().single.chaosHow },
     { kind: "note", text: t().horror, bad: true },
     { kind: "press", id: "mode:custom", label: t().single.custom, press: () => custom.show() },
     { kind: "note", text: t().single.customHow },
