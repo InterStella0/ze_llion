@@ -24,11 +24,11 @@ type Given = { text: string; verdict: Verdict };
 type Diver = { id: number; depth: number; lamps: DiverView["lamps"]; points: number };
 
 /**
- * Whether an answer given in a swarm is counted. Of a player listing all they can think of, a right answer says little of
- * how rare it is; but a prompt normal play does not ask may have no source that lists its answers whole, and the wrong
- * ones players give show what its list is missing.
+ * Whether the answers given to a prompt in a swarm are counted. A player listing all they can think of gives answers
+ * normal play's one answer would not, so a prompt both ask keeps the counts of normal play alone. A prompt asked only in
+ * swarms has no other counts: its right answers say what swarming players list, and its wrong ones what its list misses.
  */
-export const countedInSwarm = (entry: PromptEntry, verdict: Verdict) => !entry.play.includes("normal") && verdict.answer === null;
+export const countedInSwarm = (entry: PromptEntry) => !entry.play.includes("normal");
 
 /**
  * What each diver's right answers score once the air is out. An answer given by more than one diver is shared: each
@@ -136,7 +136,7 @@ export class Swarm {
     if (given.some(same)) this.again.set(id, { text: typed, count: ++this.agains });
     else {
       this.given.set(id, [...given, { text: typed, verdict }]);
-      if (countedInSwarm(this.setup.index.get(this.prompt.id)!, verdict)) this.setup.heard(this.prompt.id, typed, verdict);
+      if (countedInSwarm(this.setup.index.get(this.prompt.id)!)) this.setup.heard(this.prompt.id, typed, verdict);
     }
     this.setup.changed();
   }

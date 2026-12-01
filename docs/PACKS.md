@@ -74,8 +74,8 @@ frequencies stand in for pageviews.
 
 **Swarm-only prompts are an experiment.** A prompt asked only in swarms may ask for an everyday
 set that no source lists whole: "a cleaning product", "a room in a house". Build its list from as
-many sources as you can and be generous at its edges. The wrong answers players give to it are
-counted, and the review page shows them, so its list grows from what players typed. Every other
+many sources as you can and be generous at its edges. The answers players give to it are counted,
+and the review page shows the wrong ones, so its list grows from what players typed. Every other
 prompt still needs a source for its whole set.
 
 ## A good answer list
@@ -144,8 +144,8 @@ Wikipedia and suggests tiers from how often its article is read. Use it as a che
   article at all is likely rare for Chinese players.
 
 The best data is the players' own. The game counts every answer typed to a built-in prompt, right
-or wrong (`answer_counts`), except in swarms, where only the wrong answers to swarm-only prompts
-are counted. The review page shows those counts, the answers players typed that
+or wrong (`answer_counts`), except in swarms, where only the answers to swarm-only prompts are
+counted: there they measure what players list, not what they say first. The review page shows those counts, the answers players typed that
 the pack does not list, and tiers the counts disagree with.
 
 ## How a built-in pack is made

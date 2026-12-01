@@ -222,7 +222,7 @@ const server = Bun.serve({
         if (!verdict) return new Response("Unknown prompt", { status: 404 });
         // A swarm is judged by the packs alone, as a room's is (see `start` in rooms.ts).
         if (swarm === true) {
-          if (countedInSwarm(index.get(promptId)!, verdict)) heard(promptId, typed, verdict);
+          if (countedInSwarm(index.get(promptId)!)) heard(promptId, typed, verdict);
           return Response.json(verdict);
         }
         if (verdict.answer === null) verdict = await judgeLive(index.get(promptId)!, typed, await accountIdOf(req.cookies.get(SESSION)));

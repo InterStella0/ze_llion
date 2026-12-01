@@ -64,13 +64,13 @@ function swarm(order: number[], over = index) {
   return { swarm: running, clock, ended, heard, view: (you: number) => running.view(you) };
 }
 
-test("of a swarm's answers only the wrong ones to a prompt asked only in swarms are counted, each once", () => {
+test("of a swarm's answers only those to a prompt asked only in swarms are counted, each once", () => {
   const { swarm: running, heard } = swarm([1, 2]);
   running.answer(1, "custard");
   expect(heard).toEqual([]);
   const swarmOnly = swarm([1, 2], buildIndex([{ ...PACK, prompts: PACK.prompts.map((prompt) => ({ ...prompt, play: ["swarm" as const] })) }]));
   for (const [id, text] of [[1, "custard"], [1, "Custard"], [2, "custard"], [1, "cake"]] as const) swarmOnly.swarm.answer(id, text);
-  expect(swarmOnly.heard).toEqual(["custard", "custard"]);
+  expect(swarmOnly.heard).toEqual(["custard", "custard", "cake"]);
 });
 
 test("an answer given by more than one diver is shared, and each diver's answers come the least first", () => {
