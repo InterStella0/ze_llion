@@ -57,7 +57,7 @@ export class AdminPanel {
           kind: "press",
           id: `download:${pack.id}`,
           label: pack.name,
-          value: `${pack.prompts} prompts`,
+          value: `${pack.prompts} prompts · ${pack.plays.swarm} swarm`,
           says: `Download ${pack.name}`,
           press: () => Object.assign(document.createElement("a"), { href: `/api/admin/packs/${pack.language}/${pack.id}`, download: `${pack.id}.json` }).click(),
         })),

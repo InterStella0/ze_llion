@@ -3,6 +3,7 @@ import { LANGUAGES, isLanguage, type Language } from "../shared/language";
 import type { Pack, SystemPackSummary } from "../shared/types";
 import { sql } from "./db";
 import { PACKS_DIR, loadBuiltIn, validatePack } from "./packs";
+import { PROMPT_COUNTS, summaries, type PromptRow } from "./summaries";
 
 /** Saved, refused for its problems, or held back because it would remove prompts the pack has now (their texts). */
 export type Saved = { saved: Pack } | { problems: string[] } | { removes: string[] };
@@ -17,10 +18,9 @@ export async function loadSystemPacks(): Promise<Record<Language, Pack[]>> {
 }
 
 export async function listSystemPacks(): Promise<SystemPackSummary[]> {
-  const rows = await sql`
-    select id, language, data->>'name' as name, jsonb_array_length(data->'prompts') as prompts
-    from system_packs order by language, id`;
-  return [...rows];
+  return summaries<PromptRow & { language: Language }>(await sql`
+    select id, language, data->>'name' as name, ${PROMPT_COUNTS}
+    from system_packs, jsonb_array_elements(data->'prompts') as prompt order by language, id`);
 }
 
 export async function loadSystemPack(id: string): Promise<{ language: Language; pack: Pack } | null> {

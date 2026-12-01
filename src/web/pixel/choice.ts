@@ -1,13 +1,23 @@
-import type { PackSummary } from "../../shared/types";
+import type { PackSummary, Play } from "../../shared/types";
 import { t } from "../language";
 import type { Chosen, Kind } from "../state";
 import type { AccountPanel } from "./account";
 import type { Part, Step, Ui } from "./ui";
 
-/** The packs to choose from, those chosen, and how a change is made: the same in a room's set-up and in a custom dive. */
-export type PackChoice = { builtIn: PackSummary[]; own: PackSummary[]; chosen: Chosen; signedIn: boolean; choose: (changes: Partial<Chosen>) => void };
+/**
+ * The packs to choose from, those chosen, and how a change is made: the same in a room's set-up and in a custom dive.
+ * `play` is the kind of play the packs are chosen for, when it is known (a room's mode), so their prompts are counted for it.
+ */
+export type PackChoice = { builtIn: PackSummary[]; own: PackSummary[]; chosen: Chosen; signedIn: boolean; play?: Play; choose: (changes: Partial<Chosen>) => void };
 
-export function packRows({ builtIn, own, chosen, signedIn, choose }: PackChoice, openBuiltIn: () => void): Part[] {
+/** A pack's line says how many prompts it has for the play chosen for, or for each kind when that is not known yet. */
+function counted(packs: PackSummary[], play: Play | undefined, on: boolean): string {
+  const plays = { normal: 0, swarm: 0 };
+  for (const pack of packs) for (const one of Object.keys(plays) as Play[]) plays[one] += pack.plays[one];
+  return `${t().rooms.prompts(plays, play)} · ${on ? t().rooms.on : t().rooms.off}`;
+}
+
+export function packRows({ builtIn, own, chosen, signedIn, play, choose }: PackChoice, openBuiltIn: () => void): Part[] {
   const words = t().rooms;
   const built = chosen.builtIn.length;
   const all = builtIn.length;
@@ -29,7 +39,7 @@ export function packRows({ builtIn, own, chosen, signedIn, choose }: PackChoice,
         kind: "press",
         id: `pack:${pack.id}`,
         label: pack.name,
-        value: on ? words.on : words.off,
+        value: counted([pack], play, on),
         on,
         press: () => choose({ own: on ? chosen.own.filter((id) => id !== pack.id) : [...chosen.own, pack.id] }),
       };
@@ -38,18 +48,18 @@ export function packRows({ builtIn, own, chosen, signedIn, choose }: PackChoice,
   ];
 }
 
-export function builtInRows({ builtIn, chosen, choose }: PackChoice): Part[] {
+export function builtInRows({ builtIn, chosen, play, choose }: PackChoice): Part[] {
   const words = t().rooms;
   const all = chosen.builtIn.length === builtIn.length;
   return [
-    { kind: "press", id: "builtin:all", label: words.allLine, value: all ? words.on : words.off, on: all, press: () => choose({ builtIn: all ? [] : builtIn.map((pack) => pack.id) }) },
+    { kind: "press", id: "builtin:all", label: words.allLine, value: counted(builtIn, play, all), on: all, press: () => choose({ builtIn: all ? [] : builtIn.map((pack) => pack.id) }) },
     ...builtIn.map((pack): Part => {
       const on = chosen.builtIn.includes(pack.id);
       return {
         kind: "press",
         id: `builtin:${pack.id}`,
         label: pack.name,
-        value: on ? words.on : words.off,
+        value: counted([pack], play, on),
         on,
         press: () => choose({ builtIn: on ? chosen.builtIn.filter((id) => id !== pack.id) : [...chosen.builtIn, pack.id] }),
       };

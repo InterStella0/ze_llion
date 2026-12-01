@@ -224,7 +224,7 @@ picker.addEventListener("change", () => {
 const packs = (await (await fetch("/api/dev/review")).json()) as ReviewSummary[];
 for (const language of [...new Set(packs.map((one) => one.language))]) {
   const group = make("optgroup", { label: language });
-  for (const one of packs.filter((pack) => pack.language === language)) group.append(make("option", { value: `${language}/${one.id}` }, `${one.name} (${one.prompts})`));
+  for (const one of packs.filter((pack) => pack.language === language)) group.append(make("option", { value: `${language}/${one.id}` }, `${one.name} (${one.prompts}, ${one.plays.swarm} swarm)`));
   picker.append(group);
 }
 const wanted = location.hash.slice(1);

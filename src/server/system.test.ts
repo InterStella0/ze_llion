@@ -23,7 +23,7 @@ test("a saved pack is listed and played in its language", async () => {
   const id = fresh();
   const pack = rivers(id, prompt("africa", "Name a river in Africa"));
   expect(await saveSystemPack("zh-TW", pack, false)).toEqual({ saved: pack });
-  expect(await listSystemPacks()).toContainEqual({ id, language: "zh-TW", name: "Rivers", prompts: 1 });
+  expect(await listSystemPacks()).toContainEqual({ id, language: "zh-TW", name: "Rivers", prompts: 1, plays: { normal: 1, swarm: 0 } });
   expect((await loadSystemPacks())["zh-TW"]).toContainEqual(pack);
   expect((await loadSystemPacks()).en).not.toContainEqual(pack);
 });

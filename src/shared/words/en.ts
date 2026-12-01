@@ -1,5 +1,5 @@
 import { MAX_GHOSTS, MAX_PLAYERS, type Hearts, type Mode, type Refusal } from "../room";
-import { NICKNAME_MAX, USERNAME_MAX } from "../types";
+import { NICKNAME_MAX, USERNAME_MAX, type Play } from "../types";
 
 /**
  * Every other language has the same keys, which the compiler checks. Words on screen are drawn
@@ -334,6 +334,9 @@ export const en = {
     allLine: "All",
     none: "none",
     signInForOwn: "sign in to play packs of your own",
+    /** How many prompts packs have for the play they are chosen for ("41 prompts"), or for each kind while that is not known ("41 · 12 swarm"). */
+    prompts: (plays: Record<Play, number>, play?: Play) =>
+      play ? `${plays[play]} ${plays[play] === 1 ? "prompt" : "prompts"}` : `${plays.normal} · ${plays.swarm} swarm`,
     /** Which packs a room plays: in a few words for the host's set-up ("3 built-in + 2"), and in full for the others. */
     packsShort: (built: number | "all", own: number) =>
       built ? `${built === "all" ? "" : `${built} `}built-in${own ? ` + ${own}` : ""}` : own ? `${own} of yours` : "none",

@@ -23,7 +23,7 @@ export const MAX_ANSWER_LENGTH = 40;
 /** For an uploaded pack: room for prompts with thousands of answers. */
 export const MAX_PACK_BYTES = 5_000_000;
 /** As the browser sees it: no prompts or answers. */
-export type PackSummary = { id: string; name: string; prompts: number };
+export type PackSummary = { id: string; name: string; prompts: number; plays: Record<Play, number> };
 export type SystemPackSummary = PackSummary & { language: Language };
 /**
  * What a month's update of the prompts that grow did to one: the answers it added (in English, or in the language of a

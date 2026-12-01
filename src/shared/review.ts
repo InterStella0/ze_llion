@@ -1,5 +1,5 @@
 // For the review page of developer mode, and the pack tools that feed it (`tools/`).
-import type { Pack, Tier } from "./types";
+import type { Pack, Play, Tier } from "./types";
 
 /** "known" for a set most players know well (countries, capitals), "open" for one nobody knows whole (species, films). */
 export type Curve = "known" | "open";
@@ -44,4 +44,4 @@ export type Signal = { title: string | null; views: number | null; sitelinks: nu
 export type Signals = Record<string, Record<string, Signal>>;
 export type Counted = { answer: string; typed: string; judged: string | null; times: number };
 export type Reviewed = { language: string; pack: Pack; signals: Signals | null; counts: Record<string, Counted[]> };
-export type ReviewSummary = { language: string; id: string; name: string; prompts: number };
+export type ReviewSummary = { language: string; id: string; name: string; prompts: number; plays: Record<Play, number> };

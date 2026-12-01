@@ -1,6 +1,6 @@
 import { Converter } from "opencc-js/t2cn";
 import { SWARM_LEAST_ANSWERS, SWARM_LEAST_KNOWN } from "../shared/room";
-import { TIERS, type Answer, type GamePrompt, type Pack, type Play, type Prompt, type Verdict } from "../shared/types";
+import { PLAYS, TIERS, type Answer, type GamePrompt, type Pack, type PackSummary, type Play, type Prompt, type Verdict } from "../shared/types";
 
 /** `play` is the prompt's own, or for one without, what `unmarkedPlay` makes of it. */
 export type PromptEntry = { prompt: GamePrompt; play: Play[]; answers: Map<string, Answer> };
@@ -67,6 +67,11 @@ export const playOf = (prompt: Prompt): Play[] =>
 /** A prompt with no `play` is asked in normal play, and in swarm too with answers enough for one, and enough that players know. */
 export const unmarkedPlay = (answers: number, known: number): Play[] =>
   answers >= SWARM_LEAST_ANSWERS && known >= SWARM_LEAST_KNOWN ? ["normal", "swarm"] : ["normal"];
+
+/** How many prompts there are, of each prompt's play given, and how many of them each kind of play asks. */
+export function countPlays(plays: Play[][]): Pick<PackSummary, "prompts" | "plays"> {
+  return { prompts: plays.length, plays: Object.fromEntries(PLAYS.map((play) => [play, plays.filter((one) => one.includes(play)).length])) as Record<Play, number> };
+}
 
 export function playable(index: PromptIndex, play: Play): PromptIndex {
   return new Map([...index].filter(([, entry]) => entry.play.includes(play)));

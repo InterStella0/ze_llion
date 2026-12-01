@@ -9,7 +9,7 @@ import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { heard } from "./counts";
 import { claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, writtenPacks } from "./daily";
 import { migrate } from "./db";
-import { OWN, buildIndex, judge, nearestAnswer, pickPrompts, playable, type PromptIndex } from "./game";
+import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
@@ -57,7 +57,7 @@ async function useBuiltIn() {
   const builtIn = await loadSystemPacks();
   packsIn = builtIn;
   const inEach = <T>(make: (packs: Pack[]) => T) => Object.fromEntries(LANGUAGES.map((language) => [language, make(builtIn[language])])) as Record<Language, T>;
-  summaries = inEach((packs): PackSummary[] => packs.map((pack) => ({ id: pack.id, name: pack.name, prompts: pack.prompts.length })));
+  summaries = inEach((packs): PackSummary[] => packs.map((pack) => ({ id: pack.id, name: pack.name, ...countPlays(pack.prompts.map(playOf)) })));
   promptsIn = inEach(buildIndex);
   prompts = buildIndex([...Object.values(builtIn).flat(), ...(await writtenPacks(builtIn))]);
   usePrompts(builtIn);

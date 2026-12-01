@@ -1,5 +1,5 @@
 import { MAX_GHOSTS, MAX_PLAYERS, type Mode, type Refusal } from "../room";
-import { NICKNAME_MAX, USERNAME_MAX } from "../types";
+import { NICKNAME_MAX, USERNAME_MAX, type Play } from "../types";
 import type { Words } from "./en";
 
 export const zhCN: Words = {
@@ -295,6 +295,7 @@ export const zhCN: Words = {
     allLine: "全部",
     none: "无",
     signInForOwn: "登录后可使用自己的题库",
+    prompts: (plays: Record<Play, number>, play?: Play) => (play ? `${plays[play]} 道题` : `${plays.normal} 道 · 鱼群 ${plays.swarm}`),
     packsShort: (built: number | "all", own: number) =>
       built ? `${built === "all" ? "全部" : `${built} 个`}内置${own ? ` + ${own}` : ""}` : own ? `${own} 个自己的` : "无",
     packsFull: (built: number | "all", own: number) =>

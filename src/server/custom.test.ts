@@ -29,16 +29,32 @@ afterAll(async () => {
 test("an uploaded pack is kept, listed and can be played", async () => {
   const id = await account();
   expect(await savePack(id, file())).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Rivers", prompts: 1 }]);
+  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
   const index = buildIndex([(await loadPack(id, "rivers"))!], "own:");
   expect(judge(index, "own:rivers/africa", "okavango")).toEqual({ answer: "Okavango", rarity: 100 });
+});
+
+test("a pack is listed with how many of its prompts each kind of play asks", async () => {
+  const id = await account();
+  const answers = (known: number, rare: number) => [
+    ...Array.from({ length: known }, (_, i) => ({ text: `known ${i}`, tier: "familiar" })),
+    ...Array.from({ length: rare }, (_, i) => ({ text: `rare ${i}`, tier: "gem" })),
+  ];
+  const prompts = [
+    { id: "fit", text: "Q", answers: answers(10, 10) },
+    { id: "obscure", text: "Q", answers: answers(9, 100) },
+    { id: "swarm", text: "Q", play: ["swarm"], answers: answers(1, 1) },
+    { id: "both", text: "Q", play: ["normal", "swarm"], answers: answers(1, 1) },
+  ];
+  expect(await savePack(id, JSON.stringify({ id: "mixed", name: "Mixed", prompts }))).toEqual([]);
+  expect(await listPacks(id)).toEqual([{ id: "mixed", name: "Mixed", prompts: 4, plays: { normal: 3, swarm: 3 } }]);
 });
 
 test("uploading a pack again replaces it", async () => {
   const id = await account();
   await savePack(id, file());
   expect(await savePack(id, file("rivers", "Great rivers"))).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Great rivers", prompts: 1 }]);
+  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Great rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
 });
 
 test("a file that is not a valid pack is refused, with the reasons", async () => {

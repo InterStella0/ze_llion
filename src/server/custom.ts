@@ -2,15 +2,15 @@ import { MAX_PACK_BYTES, type Pack, type PackSummary } from "../shared/types";
 import { en, type Words } from "../shared/words/en";
 import { sql } from "./db";
 import { validatePack } from "./packs";
+import { PROMPT_COUNTS, summaries } from "./summaries";
 
 export const MAX_PACKS = 25;
 
 export async function listPacks(accountId: string): Promise<PackSummary[]> {
-  const rows = await sql`
-    select id, data->>'name' as name, jsonb_array_length(data->'prompts') as prompts
-    from packs where account_id = ${accountId}
-    order by lower(data->>'name'), id`;
-  return [...rows];
+  return summaries(await sql`
+    select id, data->>'name' as name, ${PROMPT_COUNTS}
+    from packs, jsonb_array_elements(data->'prompts') as prompt where account_id = ${accountId}
+    order by lower(data->>'name'), id`);
 }
 
 /** A pack with the id of one the account already has takes its place: that is how a pack is edited. */

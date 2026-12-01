@@ -928,6 +928,7 @@ export class MultiplayerPanel {
       own: this.packs,
       chosen: { builtIn: settings.builtIn, own: settings.ownPacks },
       signedIn: !!this.account.account,
+      play: settings.mode === "swarm" ? "swarm" : "normal",
       choose: ({ builtIn, own }) => this.change({ builtIn, ownPacks: own }),
     };
   }
