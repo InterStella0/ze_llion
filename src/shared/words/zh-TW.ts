@@ -18,7 +18,6 @@ export const zhTW: Words = {
     packs: "題庫",
     signIn: "登入",
     account: "帳號",
-    about: "關於",
   },
   single: {
     daily: (number: number | null) => (number ? `每日下潛 #${number}` : "每日下潛"),
@@ -50,6 +49,7 @@ export const zhTW: Words = {
     levels: { master: "總音量", music: "音樂", effects: "音效", ambient: "環境音" },
     glow: "光暈",
     glows: { auto: "自動", high: "高", mid: "中", low: "低", autoAt: (level: string) => `自動 ~ ${level}` },
+    credits: "製作團隊",
   },
 
   dive: {

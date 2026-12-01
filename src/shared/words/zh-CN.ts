@@ -18,7 +18,6 @@ export const zhCN: Words = {
     packs: "题库",
     signIn: "登录",
     account: "账号",
-    about: "关于",
   },
   single: {
     daily: (number: number | null) => (number ? `每日下潜 #${number}` : "每日下潜"),
@@ -50,6 +49,7 @@ export const zhCN: Words = {
     levels: { master: "总音量", music: "音乐", effects: "音效", ambient: "环境音" },
     glow: "光晕",
     glows: { auto: "自动", high: "高", mid: "中", low: "低", autoAt: (level: string) => `自动 ~ ${level}` },
+    credits: "制作人员",
   },
 
   dive: {

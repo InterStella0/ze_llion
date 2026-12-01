@@ -48,7 +48,7 @@ const display = new Display(canvas, document.querySelector<HTMLCanvasElement>(".
 const sound = new Sound();
 const glitch = new Glitch();
 const ui = new Ui(form, () => takeKeys());
-const settings = () => settingsStep(sound, display);
+const settings = () => settingsStep(sound, display, () => ui.go(credits));
 const account: AccountPanel = new AccountPanel(ui, () => void packs.load());
 const packs = new PacksPanel(ui, account, sound, (pack) => void dive("descend", { builtIn: [], own: [pack] }));
 const multiplayer = new MultiplayerPanel(ui, account, sound);
@@ -124,8 +124,8 @@ const single = (): Step => ({
     { kind: "note", text: t().single.customHow },
   ],
 });
-const about = (): Step => ({
-  title: t().title.about,
+const credits = (): Step => ({
+  title: t().settings.credits,
   rows: [
     { kind: "note", text: t().about.madeBy },
     { kind: "note", text: t().about.creatures },
@@ -137,7 +137,7 @@ let version = "";
 let newer = false;
 const menuItems = () => {
   const words = t().title;
-  return [words.single, words.multiplayer, words.packs, account.account ? words.account : words.signIn, words.about];
+  return [words.single, words.multiplayer, words.packs, account.account ? words.account : words.signIn];
 };
 const menu: Menu = { items: menuItems(), choice: 0 };
 /** Whether the pointer chose the menu's line, and which line it took away when it moved off: Up or Down gives it back. */
@@ -147,8 +147,7 @@ const choose = (line: number) => {
   if (line === 0) openSingle();
   else if (line === 1) multiplayer.show();
   else if (line === 2) packs.show();
-  else if (line === 3) account.show();
-  else ui.go(about);
+  else account.show();
 };
 /** Only at the title, where reloading loses no dive. */
 const offersUpdate = () => newer && shown.phase === "title" && !ui.open;

@@ -23,7 +23,6 @@ export const en = {
     packs: "Packs",
     signIn: "Sign in",
     account: "Account",
-    about: "About",
   },
   single: {
     /** The number is not known until the server has said. */
@@ -57,6 +56,7 @@ export const en = {
     levels: { master: "Master", music: "Music", effects: "Effects", ambient: "Ambient" },
     glow: "Glow",
     glows: { auto: "Auto", high: "High", mid: "Medium", low: "Low", autoAt: (level: string) => `Auto ~ ${level}` },
+    credits: "Credits",
   },
 
   dive: {

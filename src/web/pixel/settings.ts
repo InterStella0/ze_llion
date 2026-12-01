@@ -4,7 +4,7 @@ import { LEVELS, type Sound } from "../sound";
 import { GLOWS, type Display } from "./frame";
 import type { Part, Step } from "./ui";
 
-export function settingsStep(sound: Sound, display: Display): Step {
+export function settingsStep(sound: Sound, display: Display, credits: () => void): Step {
   const shift = (way: -1 | 1) => setLanguage(LANGUAGES[(LANGUAGES.indexOf(currentLanguage()) + way + LANGUAGES.length) % LANGUAGES.length]!);
   const shiftGlow = (way: -1 | 1) => display.setGlow(GLOWS[(GLOWS.indexOf(display.setting) + way + GLOWS.length) % GLOWS.length]!);
   const glows = t().settings.glows;
@@ -32,6 +32,7 @@ export function settingsStep(sound: Sound, display: Display): Step {
         press: () => shiftGlow(1),
         shift: shiftGlow,
       },
+      { kind: "press", id: "credits", label: t().settings.credits, press: credits },
     ],
   };
 }
