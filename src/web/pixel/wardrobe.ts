@@ -1,4 +1,4 @@
-import { COLOR_SUITS, SUITS, earned, type DiveRecord } from "../../shared/suits";
+import { COLOR_SUITS, SUIT, SUITS, earned, type DiveRecord } from "../../shared/suits";
 import { TIERS, type Account, type GuestSuits } from "../../shared/types";
 import { t } from "../language";
 import type { AccountPanel } from "./account";
@@ -13,6 +13,14 @@ const isColor = (suit: number) => Number.isInteger(suit) && suit >= 0 && suit < 
 
 /** A guest's suits, kept in this browser until an account is made, which takes them. */
 const guest: GuestSuits = { suit: 0, suits: (JSON.parse(localStorage.getItem(OWNED) ?? "[]") as number[]).filter((suit) => !isColor(suit) && ALL.includes(suit)) };
+// Hadal and Challenger could be earned in a swarm until 2026-12-01, so a guest's are taken back, once. Accounts lost
+// theirs by hand in the database.
+const RETAKEN = "hadal.depthSuitsRetaken";
+if (localStorage.getItem(RETAKEN) === null) {
+  guest.suits = guest.suits.filter((suit) => suit !== SUIT.hadal && suit !== SUIT.challenger);
+  localStorage.setItem(OWNED, JSON.stringify(guest.suits));
+  localStorage.setItem(RETAKEN, "1");
+}
 const stored = Number(localStorage.getItem(WORN));
 if (isColor(stored) || guest.suits.includes(stored)) guest.suit = stored;
 
