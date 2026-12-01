@@ -1074,7 +1074,9 @@ export class Scene {
     const { width: W, height: H } = frame;
     const crew = this.crew;
     const places = lobbyPlaces(W);
-    this.spread = approach(this.spread, this.lobby ? 1 : 0, 1 - Math.exp(-dt * 5), 2 * dt);
+    // At the end of a room's dive every diver is hauled up in view, spread along the boat as before it.
+    const everyPlace = this.lobby || !!crew?.some((diver) => diver.hauled);
+    this.spread = approach(this.spread, everyPlace ? 1 : 0, 1 - Math.exp(-dt * 5), 2 * dt);
     this.gap = LINE_GAP + (places.gap - LINE_GAP) * this.spread;
     let diving: boolean;
     if (crew) diving = this.follow(crew, dt);
@@ -1153,7 +1155,7 @@ export class Scene {
     const staggered = (slot: number) => Math.round(this.spread * (LONGER + (wide ? 0 : (STAGGER * (1 - Math.cos(Math.PI * slot))) / 2)));
     const near = (slot: number, to: number) => Math.round(slot) === Math.round(to);
     const lines = members
-      .filter((diver) => (this.lobby || wide || !this.turn ? lineX(diver.slot) > -22 && lineX(diver.slot) + 21 <= (wide && !this.lobby ? 172 : W) : near(diver.slot, focus.slot) || near(diver.slot, focus.slot - 1)))
+      .filter((diver) => (this.lobby || wide || !this.turn ? lineX(diver.slot) > -22 && lineX(diver.slot) + 21 <= (wide && !everyPlace ? 172 : W) : near(diver.slot, focus.slot) || near(diver.slot, focus.slot - 1)))
       .map((diver) => {
         const depth = crew ? this.shown.get(diver.name)! : this.depth;
         const settled = diver.focus ? !diving : Math.abs(diver.depth - depth) <= 4;
@@ -1550,7 +1552,7 @@ export class Scene {
 
     // In a room, their names over them, and over another player's their depth.
     const { tiny, large } = FONTS;
-    const right = wide && !this.lobby ? 180 : W - 2;
+    const right = wide && !everyPlace ? 180 : W - 2;
     // In a room a name has its own place, or two on a narrow screen where its neighbours hang lower.
     const room = Math.round(this.gap) * (wide ? 1 : 2) - 6;
     // Where the depth at the bottom right begins: a name at the bottom edge goes above it rather than into it.
@@ -1610,7 +1612,7 @@ export class Scene {
       const under = (line.y < (tag ? 18 : 10) && line.dying === undefined) || !!sub;
       const y = under ? line.y + 29 : line.y - 9;
       frame.emit = line.lit ? 70 : 0;
-      const name = this.lobby ? clip(line.name, room - crown) : line.name;
+      const name = everyPlace ? clip(line.name, room - crown) : line.name;
       // The diver in focus has the mark before the name, which moves over only if the screen's edge leaves it no room.
       const chosen = this.lobby && this.chosen === line.name;
       const x = Math.max(chosen ? 8 : 2, at(crown + measure(tiny, name) + hearts));
