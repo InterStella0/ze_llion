@@ -9,7 +9,8 @@ import { FRY, LAMP_DEAD, LAMP_LIT, SUIT_COLORS, suitRows } from "./scene";
 import { drawMark } from "./ui";
 import type { Wardrobe } from "./wardrobe";
 
-export type RoomLog = { mode: Mode; divers: (Finish & { name: string; suit: number })[] };
+/** `host` is the id of the room's host as the dive ended. */
+export type RoomLog = { mode: Mode; host?: number; divers: (Finish & { name: string; suit: number })[] };
 export type Log = Game | RoomLog;
 export const isRoom = (log: Log): log is RoomLog => "divers" in log;
 

@@ -1,5 +1,5 @@
 import { COLOR_SUITS, SUITS, earned, type DiveRecord } from "../../shared/suits";
-import type { Account, GuestSuits } from "../../shared/types";
+import { TIERS, type Account, type GuestSuits } from "../../shared/types";
 import { t } from "../language";
 import type { AccountPanel } from "./account";
 import { isRoom, type Log } from "./ending";
@@ -25,15 +25,18 @@ export function forgetGuest() {
   Object.assign(guest, { suit: 0, suits: [] });
 }
 
+/** In a swarm `rarity` is the points of all a prompt's answers, so none of them is told for a gem. */
+const gem = ({ rarity, answers }: { rarity: number; answers?: string[] }) => !answers && rarity === TIERS.gem;
+
 /** A dive as the player `you` of a room saw it end, or as a single player did. */
 export function recordOf(log: Log, you?: number): DiveRecord {
   if (!isRoom(log)) {
-    const said = log.results.map((result) => ({ lit: result.correct, right: result.answers?.length ?? Number(result.correct), suits: result.suits ?? [] }));
-    return { chaos: log.chaos, divers: 1, ghost: false, depth: log.depth, said, streak: log.daily?.streak ?? 0 };
+    const said = log.results.map((result) => ({ lit: result.correct, right: result.answers?.length ?? Number(result.correct), gem: gem(result), suits: result.suits ?? [] }));
+    return { chaos: log.chaos, divers: 1, ghost: false, host: false, depth: log.depth, said, streak: log.daily?.streak ?? 0 };
   }
   const me = log.divers.find((diver) => diver.id === you);
-  const said = (me?.said ?? []).map((one) => ({ lit: one.answer !== null, right: one.answers?.length ?? Number(one.answer !== null), suits: one.suits ?? [] }));
-  return { chaos: log.mode === "chaos", divers: log.divers.length, ghost: !me, depth: me?.depth ?? 0, said, streak: 0 };
+  const said = (me?.said ?? []).map((one) => ({ lit: one.answer !== null, right: one.answers?.length ?? Number(one.answer !== null), gem: gem(one), suits: one.suits ?? [] }));
+  return { chaos: log.mode === "chaos", divers: log.divers.length, ghost: !me, host: log.host === you, depth: me?.depth ?? 0, said, streak: 0 };
 }
 
 /** The suits of the account signed in, or else of the guest. */

@@ -653,7 +653,7 @@ export class MultiplayerPanel {
     const rise = ascentSeconds(Math.max(...divers.map((diver) => diver.depth)));
     // One whose chaos dive has just been lost hears their last words out before the haul up begins.
     const at = Math.max(performance.now() / 1000, this.lost ? this.lost.at + LOST_SECONDS : 0);
-    return { log: { mode: last!.mode, divers }, follow, you, at, rise };
+    return { log: { mode: last!.mode, host: players.find((player) => player.host)?.id, divers }, follow, you, at, rise };
   }
 
   /** A heart won in "longest" (a full bar) rings high, after the lamp that filled it. */

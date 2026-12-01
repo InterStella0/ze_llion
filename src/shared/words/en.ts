@@ -51,7 +51,7 @@ export const en = {
     /** The name of a suit the player has not unlocked. */
     unknown: "???",
     /** By the suit's number. */
-    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Diver"],
+    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Diver", "Jellyfish", "Pirate", "Narwhal", "Gilded", "Lamplighter", "Captain", "Candy"],
     /** How each curated suit is unlocked, from the first after the colour suits. */
     ways: [
       'Give a right answer with "Christmas" in it',
@@ -62,6 +62,13 @@ export const en = {
       "Watch a multiplayer dive as a ghost",
       'Give a right answer with "Octopus" in it',
       "Dive the daily dive 7 days in a row",
+      'Give a right answer with "Jellyfish" in it',
+      'Give a right answer with "Pirate" in it',
+      'Give a right answer with "Narwhal" in it',
+      "Give 3 answers worth 100 points each in one dive",
+      "Light all 10 lamps in one dive",
+      "Host a multiplayer dive with at least 3 divers",
+      'Give a right answer with "Candy" in it',
     ],
     says: (name: string, worn: boolean) => (worn ? `${name}, worn` : `Wear ${name}`),
     lockedSays: (way: string) => `A locked suit: ${way}`,
