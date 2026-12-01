@@ -1,7 +1,14 @@
 import type { Language } from "./language";
 
 export type Pack = { id: string; name: string; prompts: Prompt[] };
-export type Prompt = { id: string; text: string; answers: Answer[] };
+export type Prompt = { id: string; text: string; play?: Play[]; answers: Answer[] };
+/**
+ * The kinds of play a prompt can be asked in, its `play` naming those it is: "normal" is every mode with one answer to a
+ * prompt (single dives, rooms' deepest, longest and chaos, the daily dive), "swarm" is swarm. A prompt without `play` is
+ * asked in normal play, and in swarm too when its answers pass `unmarkedPlay` in game.ts.
+ */
+export const PLAYS = ["normal", "swarm"] as const;
+export type Play = (typeof PLAYS)[number];
 /**
  * How rare an answer is, from what nearly everyone says first to what almost nobody thinks of, and the
  * points each scores. Every prompt has at least one gem: the most satisfying of its rarest answers.

@@ -741,9 +741,9 @@ test("only the divers dive: ghosts are not waited for and only watch, and a room
 
 const DESSERTS = ["Cake", "Pudding", "Pavlova", "Baklava", "Tiramisu", "Mochi", "Flan", "Brownie", "Cheesecake", "Gelato", "Macaron", "Eclair", "Churro",
   "Crepe", "Trifle", "Sorbet", "Strudel", "Cannoli", "Halva", "Kulfi"];
-const dessert: Prompt = { id: "any", text: "Name a dessert", answers: DESSERTS.map((text, i) => ({ text, tier: i ? "rare" : "common" })) };
+const dessert: Prompt = { id: "any", text: "Name a dessert", answers: DESSERTS.map((text, i) => ({ text, tier: i < 10 ? "familiar" : "rare" })) };
 
-test("a swarm has more air to choose from, and asks only prompts with answers enough", async () => {
+test("a swarm has more air to choose from, and asks only prompts fit for one", async () => {
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "desserts", name: "Desserts", prompts: [dessert] }]));
   const { host } = await room();
   await say(host, { type: "settings", settings: { mode: "swarm" } });
@@ -764,6 +764,18 @@ test("a swarm has more air to choose from, and asks only prompts with answers en
   await say(host, { type: "start" });
   expect(seen(host).swarm).toMatchObject({ prompt: { text: "Name a dessert" }, rounds: 1, phase: "typing" });
   expect(seen(host).dive).toBeNull();
+  leave(host);
+});
+
+test("a prompt asked only in swarms is not asked in a dive of another mode", async () => {
+  usePrompts(inEnglish([{ id: "desserts", name: "Desserts", prompts: [{ ...dessert, play: ["swarm"] }] }]));
+  const { host } = await room();
+  await say(host, { type: "settings", settings: { builtIn: ["desserts"] } });
+  await say(host, { type: "start" });
+  expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "no-prompts" });
+  await say(host, { type: "settings", settings: { mode: "swarm" } });
+  await say(host, { type: "start" });
+  expect(seen(host).swarm).toMatchObject({ prompt: { text: "Name a dessert" } });
   leave(host);
 });
 

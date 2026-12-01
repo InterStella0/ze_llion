@@ -35,6 +35,17 @@ test("the daily dive asks one prompt from each of ten packs, the same all day an
   expect(pickDaily(packs, "2026-11-25", "en")).not.toEqual(today);
 });
 
+test("the daily dive never asks a prompt asked only in swarms", () => {
+  const swarmOnly = (pack: Pack, all: boolean): Pack => ({ ...pack, prompts: pack.prompts.map((prompt, q) => (all || q ? { ...prompt, play: ["swarm" as const] } : prompt)) });
+  // Three packs ask nothing outside a swarm, and the rest only their first prompt.
+  const marked = packs.map((pack, p) => swarmOnly(pack, p < 3));
+  for (const day of ["2026-11-24", "2026-11-25", "2026-11-26"]) {
+    const asked = pickDaily(marked, day, "en");
+    expect(asked).toHaveLength(10);
+    expect(asked.every((id) => id.endsWith("/q0") && !["pack0/", "pack1/", "pack2/"].some((pack) => id.startsWith(pack)))).toBe(true);
+  }
+});
+
 test("the day's prompts are kept once picked, so a pack changed during the day changes nothing", async () => {
   const first = await dailyPrompts("en", packs, buildIndex(packs), DAY);
   const grown = packs.map((pack) => ({ ...pack, prompts: [...pack.prompts, ...pack.prompts.map((prompt) => ({ ...prompt, id: `${prompt.id}x` }))] }));

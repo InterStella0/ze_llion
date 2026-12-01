@@ -5,6 +5,7 @@
     {
       "id": "europe-countries",
       "text": "Name a country in Europe",
+      "play": ["normal", "swarm"],
       "answers": [
         { "text": "France", "tier": "common" },
         { "text": "Germany", "tier": "common" },

@@ -19,6 +19,9 @@ owner decides which prompts stay and has the last word on tiers.
   closed by a stated cut-off).
 - Try to break each survivor: name five answers a player might argue for, and either list them or
   reword the prompt to rule them out.
+- Give every prompt its `play` by "A good swarm prompt": `["normal", "swarm"]` for one that passes
+  it, `["normal"]` for the rest, `["swarm"]` for one asked only in swarms. A built-in prompt left unmarked falls back
+  to a count of its answers, which lets in long lists nobody knows.
 - Show the owner the list with the reasons, and let them choose.
 
 ## 2. Build each answer list
@@ -90,6 +93,8 @@ the English name among its aliases.
 - `bun tools/names.ts packs/en/<id>.json` gives each answer's names in Simplified Chinese and in
   Taiwan's Traditional Chinese (`zhCN`, `zhTW`). Where it has none, use the usual Chinese name.
 - The Taiwan pack uses Taiwan's names and takes the mainland's as aliases.
+- A prompt has the same `play` in every language. Leave "swarm" out of it in the Chinese packs only
+  where Chinese players could not type ten answers to it.
 - Where a prompt is about something English speakers seldom know and Chinese players do (or the
   reverse), the packs may ask different prompts: where the Chinese packs ask about the classic
   novels, the English pack asks another prompt instead.

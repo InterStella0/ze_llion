@@ -51,6 +51,33 @@ A prompt asks for one item of a set. It works when every one of these holds:
 - Sets of ordinary words anyone can guess (colours, numbers, shapes): naming colours at random
   lands Among Us's Coral without knowing the game, so no answer is rare.
 
+## A good swarm prompt
+
+In a swarm every diver types as many answers as they can while the air lasts, a wrong one costs
+nothing, and divers who give the same answer split its points. A prompt says whether it is asked
+there with `play` (see "Pack format"). A swarm prompt is a good prompt that also passes these:
+
+1. **Its middle is deep.** An ordinary player can type ten answers in thirty seconds without
+   running dry, and a well-read one keeps going. Time yourself. Twenty listed answers are not the
+   bar; twenty that players know are. "Name a comet" lists thousands, and players know two.
+2. **There is room to differ.** Where every player's ten are the same ten (a recited sequence, a
+   set of 25), the divers have nothing but shared answers.
+3. **It cannot be listed without knowing it.** A numbered series (the First to the Ninth
+   Crusade) or a pattern to run through is typed by anyone in seconds.
+4. **It is quick to read and to type.** A short prompt, and answers of a word or two where the
+   set allows: a long title costs seconds, more of them through a Chinese input method.
+
+Patterns that work: a familiar set cut by a property ("a country that starts with B"), a large
+fan set (the original 151 Pokémon), and word play over a dictionary ("a word that rhymes with
+blue", "a word that starts with kn"), whose dictionary lists the whole set and whose word
+frequencies stand in for pageviews.
+
+**Swarm-only prompts are an experiment.** A prompt asked only in swarms may ask for an everyday
+set that no source lists whole: "a cleaning product", "a room in a house". Build its list from as
+many sources as you can and be generous at its edges. The wrong answers players give to it are
+counted, and the review page shows them, so its list grows from what players typed. Every other
+prompt still needs a source for its whole set.
+
 ## A good answer list
 
 - **List every answer, not a selection.** Bigger is better as long as each entry is checked: a
@@ -117,7 +144,8 @@ Wikipedia and suggests tiers from how often its article is read. Use it as a che
   article at all is likely rare for Chinese players.
 
 The best data is the players' own. The game counts every answer typed to a built-in prompt, right
-or wrong (`answer_counts`). The review page shows those counts, the answers players typed that
+or wrong (`answer_counts`), except in swarms, where only the wrong answers to swarm-only prompts
+are counted. The review page shows those counts, the answers players typed that
 the pack does not list, and tiers the counts disagree with.
 
 ## How a built-in pack is made
@@ -168,6 +196,10 @@ own pack, and a built-in pack an admin uploads.
   working copy it is the file's name: the packs of a language are in `packs/<language>/`
   (`packs/en/`, `packs/zh-CN/`, `packs/zh-TW/`).
 - The name is at most 24 characters and a prompt's text at most 80.
+- `play`, if given, lists where the prompt is asked: "normal" (every mode with one answer to a
+  prompt, the daily dive among them) and "swarm", each at most once: `["normal", "swarm"]`. A
+  prompt without it is asked in normal play, and in swarm too when it has at least 20 answers, 10
+  of them common or familiar.
 - A prompt has at least two answers. An answer's tier is "common" (what nearly everyone says
   first), "familiar", "uncommon", "rare" or "gem", and every prompt has at least one gem.
 - Every spelling (the text and each alias) is at most 40 characters, has at least one letter

@@ -1,4 +1,3 @@
-import { SWARM_LEAST_ANSWERS } from "../../shared/room";
 import type { PackSummary } from "../../shared/types";
 import { t } from "../language";
 import type { Chosen, Kind } from "../state";
@@ -66,7 +65,7 @@ export class CustomPanel {
   private builtInIds: string[] | null = null;
   private ownIds: string[] = [];
   private refused = false;
-  /** A swarm was asked of packs with no prompt that has answers enough for one. */
+  /** A swarm was asked of packs with no prompt asked in one. */
   private short = false;
 
   constructor(
@@ -121,7 +120,7 @@ export class CustomPanel {
           { kind: "press", id: "custom:chaos", label: words.chaos, press: () => this.start("chaos") },
         ],
         ...(this.refused ? [{ kind: "note", text: words.noPacks, bad: true } as Part] : []),
-        ...(this.short ? [{ kind: "note", text: words.noSwarm(SWARM_LEAST_ANSWERS), bad: true } as Part] : []),
+        ...(this.short ? [{ kind: "note", text: words.noSwarm, bad: true } as Part] : []),
       ],
     };
   };

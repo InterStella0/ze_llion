@@ -7,10 +7,10 @@ import { NICKNAME, type GamePrompt, type Pack } from "../shared/types";
 import { heard } from "./counts";
 import { listPacks, loadPack } from "./custom";
 import { Dive, enoughFor, realClock, type Clock } from "./dive";
-import { OWN, buildIndex, pickPrompts, shuffle, type PromptIndex } from "./game";
+import { OWN, buildIndex, pickPrompts, playable, shuffle, type PromptIndex } from "./game";
 import { loadKey } from "./keys";
 import { judgeLive } from "./live";
-import { Swarm, plentiful } from "./swarm";
+import { Swarm } from "./swarm";
 
 /**
  * One connection. `accountId` is who was signed in when it was opened, not now; `browser` is the id the browser keeps in a
@@ -208,7 +208,7 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
   room.settings = { ...room.settings, ownPacks: own.map((pack) => pack.id), judging: judgeAs !== null };
   const chosen = new Map([...[...builtIn].filter(([id]) => room.settings.builtIn.includes(packOf(id))), ...buildIndex(own, OWN)]);
   const { mode } = room.settings;
-  const index = mode === "swarm" ? plentiful(chosen) : enoughFor(chosen, diversOf(room).length);
+  const index = mode === "swarm" ? playable(chosen, "swarm") : enoughFor(playable(chosen, "normal"), diversOf(room).length);
   if (!index.size) return "no-prompts";
   room.last = null;
   const order = shuffle(diversOf(room).map((player) => player.id));
@@ -218,9 +218,9 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
     for (const player of room.players) player.ready = false;
     tell(room);
   };
-  // A swarm is judged by the packs alone, and its answers are not counted: those of a player listing all they can think of say little of how rare an answer is.
+  // A swarm is judged by the packs alone.
   if (mode === "swarm") {
-    room.dive = new Swarm({ index, prompts: unasked(room, index, DIVE_PROMPTS), order, air: room.settings.air, clock, changed: () => tell(room), ended });
+    room.dive = new Swarm({ index, prompts: unasked(room, index, DIVE_PROMPTS), order, air: room.settings.air, clock, heard, changed: () => tell(room), ended });
     return room.dive.start();
   }
   room.dive = new Dive({

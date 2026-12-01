@@ -1,7 +1,7 @@
 import { LANGUAGES, type Language } from "../shared/language";
 import type { DailyStanding, GamePrompt, Pack, Prompt } from "../shared/types";
 import { sql } from "./db";
-import { shuffle, type PromptIndex } from "./game";
+import { playOf, shuffle, type PromptIndex } from "./game";
 
 /** A day of the daily dive runs from midnight to midnight in UTC+8 (owner, 2026-11-24). */
 const DAY_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -29,7 +29,10 @@ export function seeded(seed: string): () => number {
 /** One prompt from each of ten packs, in an order: the same for the same packs, day and language. */
 export function pickDaily(packs: Pack[], day: string, language: Language): string[] {
   const random = seeded(`${day}/${language}`);
-  return shuffle(packs, random)
+  const asked = packs
+    .map((pack) => ({ ...pack, prompts: pack.prompts.filter((prompt) => playOf(prompt).includes("normal")) }))
+    .filter((pack) => pack.prompts.length);
+  return shuffle(asked, random)
     .slice(0, DAILY_PROMPTS)
     .map((pack) => `${pack.id}/${pack.prompts[Math.floor(random() * pack.prompts.length)]!.id}`);
 }

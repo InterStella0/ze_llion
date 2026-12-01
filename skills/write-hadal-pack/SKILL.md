@@ -35,13 +35,16 @@ for. Give back one JSON file named after the pack's id, such as `rivers-of-europ
 
 Hadal refuses a pack that breaks any of these:
 
-- No fields other than the ones above. `aliases` may be left out when there are none.
+- No fields other than the ones above, and `play` (see "Swarm" below). `aliases` and `play` may
+  be left out.
 - `id` (the pack's and each prompt's) is lower-case letters and digits joined by single hyphens,
   at most 40 characters. Prompt ids are unique within the pack.
 - `name` is at most 24 characters; a prompt's `text` at most 80.
 - At least one prompt, and at least two answers per prompt.
 - `tier` is one of `"common"`, `"familiar"`, `"uncommon"`, `"rare"` and `"gem"`, and every prompt
   has at least one gem.
+- `play`, if given, is a list of one or both of `"normal"` and `"swarm"`, each once, such as
+  `["normal", "swarm"]`. It goes after `text`.
 - Every spelling (an answer's `text` and each alias) is at most 40 characters, has at least one
   letter or digit, and matches no other spelling in the same prompt. Spellings that differ only in
   capitals, accents, punctuation, spaces, a leading "the", or simplified against traditional
@@ -91,6 +94,21 @@ Answers
 - `gem` goes to the rarest answers that are a pleasure to land on: ones a player could reason
   their way to and would know at once to be right, not merely the most obscure. Every prompt has
   at least one, and seldom more than three.
+
+Swarm
+- In Hadal's swarm mode everyone gets the same prompt at once and types as many answers as they
+  can before the air runs out. A wrong answer costs nothing, and players who give the same answer
+  split its points. Each prompt's `play` lists where it is asked: `"normal"` is every other mode,
+  `"swarm"` is swarm. A prompt without it is asked in every mode but swarm, and in swarm too only
+  when it has at least 20 answers, 10 of them common or familiar.
+- Give a prompt `["normal", "swarm"]` when an ordinary player could type ten answers to it in thirty seconds
+  without running dry, players would not all give the same ten, and it cannot be filled without
+  knowing the topic (a numbered series can be: First, Second, Third…). Short answers help: a long
+  title takes seconds to type. Give the rest `["normal"]`.
+- A prompt that suits only swarm, such as an everyday set whose list can never be quite complete
+  ("Name a room in a house"), may have `["swarm"]`. List every answer you can find and be
+  generous at the edges.
+- When the player asks for a pack for swarm, give every prompt `"swarm"` in its `play`.
 
 ## Before handing it over
 

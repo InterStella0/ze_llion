@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Pack } from "../shared/types";
-import { buildIndex, judge, named, nearestAnswer, normalize, pickPrompts, typos } from "./game";
+import { buildIndex, judge, named, nearestAnswer, normalize, pickPrompts, playable, typos } from "./game";
 import { loadBuiltIn } from "./packs";
 
 // A few prompts cut from the built-in packs, which are not kept in git.
@@ -98,6 +98,27 @@ test("pickPrompts gives every pack a place, the big ones most, and a tiny pack s
 
   const tiny = dives([pack("big1", 30), pack("big2", 30), pack("big3", 30), pack("tiny", 3)]);
   expect(average(tiny, "tiny")).toBeLessThan(1.4);
+});
+
+test("a swarm asks prompts marked for it, and an unmarked one with answers enough that players know; other modes, the rest", () => {
+  const answers = (known: number, rare: number) => [
+    ...Array.from({ length: known }, (_, i) => ({ text: `known ${i}`, tier: "familiar" as const })),
+    ...Array.from({ length: rare }, (_, i) => ({ text: `rare ${i}`, tier: "gem" as const })),
+  ];
+  const marked = buildIndex([{
+    id: "p",
+    name: "P",
+    prompts: [
+      { id: "unmarked-fit", text: "Q", answers: answers(10, 10) },
+      { id: "unmarked-short", text: "Q", answers: answers(10, 9) },
+      { id: "unmarked-obscure", text: "Q", answers: answers(9, 100) },
+      { id: "normal", text: "Q", play: ["normal"], answers: answers(10, 10) },
+      { id: "swarm", text: "Q", play: ["swarm"], answers: answers(1, 1) },
+      { id: "both", text: "Q", play: ["swarm", "normal"], answers: answers(1, 1) },
+    ],
+  }]);
+  expect([...playable(marked, "swarm").keys()]).toEqual(["p/unmarked-fit", "p/swarm", "p/both"]);
+  expect([...playable(marked, "normal").keys()]).toEqual(["p/unmarked-fit", "p/unmarked-short", "p/unmarked-obscure", "p/normal", "p/both"]);
 });
 
 test("typos counts letters added, dropped, changed and swapped", () => {

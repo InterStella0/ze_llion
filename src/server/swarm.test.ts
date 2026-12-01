@@ -3,7 +3,7 @@ import { GRACE_SECONDS, SWARM_LEAD, SWARM_MOST, SWARM_PAUSE, playbackSeconds as 
 import { METERS_PER_POINT, type Pack } from "../shared/types";
 import type { Clock } from "./dive";
 import { buildIndex } from "./game";
-import { Swarm, plentiful, score } from "./swarm";
+import { Swarm, score } from "./swarm";
 
 const PACK: Pack = {
   id: "food",
@@ -52,18 +52,25 @@ function handClock() {
 }
 
 /** A swarm of the divers named by id, in that order, over both prompts. */
-function swarm(order: number[]) {
+function swarm(order: number[], over = index) {
   const clock = handClock();
   const ended: Finish[][] = [];
-  const prompts = [index.get("food/dessert")!.prompt, index.get("food/fruit")!.prompt];
-  const running = new Swarm({ index, prompts, order, air: AIR, clock, changed: () => {}, ended: (finish) => ended.push(finish) });
+  const heard: string[] = [];
+  const prompts = [over.get("food/dessert")!.prompt, over.get("food/fruit")!.prompt];
+  const running = new Swarm({
+    index: over, prompts, order, air: AIR, clock, heard: (_, typed) => heard.push(typed), changed: () => {}, ended: (finish) => ended.push(finish),
+  });
   running.start();
-  return { swarm: running, clock, ended, view: (you: number) => running.view(you) };
+  return { swarm: running, clock, ended, heard, view: (you: number) => running.view(you) };
 }
 
-test("only prompts with answers enough are asked in a swarm", () => {
-  expect([...plentiful(index, 3).keys()]).toEqual(["food/dessert"]);
-  expect(plentiful(index, 2).size).toBe(2);
+test("of a swarm's answers only the wrong ones to a prompt asked only in swarms are counted, each once", () => {
+  const { swarm: running, heard } = swarm([1, 2]);
+  running.answer(1, "custard");
+  expect(heard).toEqual([]);
+  const swarmOnly = swarm([1, 2], buildIndex([{ ...PACK, prompts: PACK.prompts.map((prompt) => ({ ...prompt, play: ["swarm" as const] })) }]));
+  for (const [id, text] of [[1, "custard"], [1, "Custard"], [2, "custard"], [1, "cake"]] as const) swarmOnly.swarm.answer(id, text);
+  expect(swarmOnly.heard).toEqual(["custard", "custard"]);
 });
 
 test("an answer given by more than one diver is shared, and each diver's answers come the least first", () => {

@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
 import { LANGUAGES, type Language } from "../shared/language";
-import { MAX_ANSWER_LENGTH, TIERS, type Answer, type Pack } from "../shared/types";
+import { MAX_ANSWER_LENGTH, PLAYS, TIERS, type Answer, type Pack } from "../shared/types";
 import { en, type Words } from "../shared/words/en";
 import { normalize } from "./game";
 
@@ -48,13 +48,16 @@ export function validatePack(data: unknown, words: Words = en): string[] {
   const promptIds = new Set<string>();
   list(data.prompts, 1, say.prompts).forEach((prompt, i) => {
     let where = say.prompt(i + 1);
-    if (!fields(prompt, ["id", "text", "answers"], where)) return;
+    if (!fields(prompt, ["id", "text", "play", "answers"], where)) return;
     if (slug(prompt.id, say.field(where, "id"))) {
       where = say.promptNamed(prompt.id);
       if (promptIds.has(prompt.id)) problems.push(say.sameId(where));
       promptIds.add(prompt.id);
     }
     text(prompt.text, MAX_PROMPT_LENGTH, say.field(where, "text"));
+    const { play } = prompt;
+    const plays = Array.isArray(play) && play.length > 0 && play.every((one, i) => PLAYS.includes(one) && play.indexOf(one) === i);
+    if (play !== undefined && !plays) problems.push(say.play(where, PLAYS));
 
     const spellings = new Set<string>();
     let gems = 0;
@@ -93,6 +96,7 @@ export function formatPack(pack: Pack): string {
       "    {",
       `      "id": ${JSON.stringify(prompt.id)},`,
       `      "text": ${JSON.stringify(prompt.text)},`,
+      ...(prompt.play ? [`      "play": [${prompt.play.map((one) => JSON.stringify(one)).join(", ")}],`] : []),
       '      "answers": [',
       prompt.answers.map(answer).join(",\n"),
       "      ]",

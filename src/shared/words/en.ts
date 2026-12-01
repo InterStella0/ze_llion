@@ -40,7 +40,7 @@ export const en = {
     custom: "Custom",
     customHow: "10 random prompts from the packs you choose, your own packs included",
     noPacks: "no pack is chosen: choose some above",
-    noSwarm: (least: number) => `a swarm needs prompts with ${least} answers or more, and these packs have none: choose others`,
+    noSwarm: "these packs have no prompt asked in a swarm: choose others",
   },
   /** Under the description of chaos mode, in rose. */
   horror: "Warning: minor horror elements",
@@ -256,6 +256,7 @@ export const en = {
     list: (where: string, min: number) => `${where} must be a list${min ? ` of at least ${min}` : ""}`,
     sameId: (where: string) => `${where}: another prompt already has this id`,
     tier: (where: string, tiers: string[]) => `${where}: tier must be one of ${tiers.map((tier) => `"${tier}"`).join(", ")}`,
+    play: (where: string, plays: readonly string[]) => `${where}: play, if given, must list one or more of ${plays.map((play) => `"${play}"`).join(", ")}, each once`,
     noLetters: (where: string, spelling: string) => `${where}: "${spelling}" has no letters or digits`,
     twice: (where: string, spelling: string) => `${where}: "${spelling}" is already an answer to this prompt`,
     gem: (where: string) => `${where}: at least one answer must have the tier "gem"`,

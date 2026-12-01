@@ -39,6 +39,10 @@ test("the shape of a pack is checked", () => {
   expect(validatePack(pack({}, { author: "me" }))).toEqual(['the pack has an unknown field "author"']);
   expect(validatePack(pack({ text: "x".repeat(81) }))).toEqual([expect.stringContaining('prompt "q": text')]);
   expect(validatePack(pack({ answers: answers.slice(1) }))).toEqual([expect.stringContaining("at least 2")]);
+  expect(validatePack(pack({ play: ["swarm"] }))).toEqual([]);
+  for (const play of ["swarm", [], ["chaos"], ["swarm", "swarm"]]) {
+    expect(validatePack(pack({ play }))).toEqual([expect.stringContaining('play, if given, must list one or more of "normal", "swarm"')]);
+  }
 });
 
 test("prompt ids must be unique within a pack", () => {

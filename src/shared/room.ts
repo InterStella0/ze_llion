@@ -57,10 +57,12 @@ export const MAX_HEARTS = 5;
 export const BAR_FULL: Record<Hearts, number> = { easy: 175, medium: 275, hard: 400 };
 
 /**
- * "Swarm" asks only prompts with at least this many answers: a short list would call many right answers wrong, and leave
- * too few for the divers to keep apart.
+ * A prompt not marked for swarm or not is asked in one only with at least this many answers, of which this many are
+ * common or familiar: a short list would call many right answers wrong and leave too few for the divers to keep apart,
+ * and a long one that players hardly know leaves them nothing to type.
  */
 export const SWARM_LEAST_ANSWERS = 20;
+export const SWARM_LEAST_KNOWN = 10;
 /** The most answers a diver may give to one prompt in "swarm". */
 export const SWARM_MOST = 100;
 /**

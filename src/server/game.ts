@@ -1,7 +1,9 @@
 import { Converter } from "opencc-js/t2cn";
-import { TIERS, type Answer, type GamePrompt, type Pack, type Verdict } from "../shared/types";
+import { SWARM_LEAST_ANSWERS, SWARM_LEAST_KNOWN } from "../shared/room";
+import { TIERS, type Answer, type GamePrompt, type Pack, type Play, type Prompt, type Verdict } from "../shared/types";
 
-export type PromptEntry = { prompt: GamePrompt; answers: Map<string, Answer> };
+/** `play` is the prompt's own, or for one without, what `unmarkedPlay` makes of it. */
+export type PromptEntry = { prompt: GamePrompt; play: Play[]; answers: Map<string, Answer> };
 export type PromptIndex = Map<string, PromptEntry>;
 const simplified = Converter({ from: "t", to: "cn" });
 /** Starts the prompt ids of a player's own pack. No built-in pack's id can hold a colon. */
@@ -53,10 +55,21 @@ export function buildIndex(packs: Pack[], prefix = ""): PromptIndex {
       for (const answer of prompt.answers) {
         for (const spelling of [answer.text, ...(answer.aliases ?? [])]) answers.set(normalize(spelling), answer);
       }
-      index.set(id, { prompt: { id, text: prompt.text, pack: pack.name }, answers });
+      index.set(id, { prompt: { id, text: prompt.text, pack: pack.name }, play: playOf(prompt), answers });
     }
   }
   return index;
+}
+
+export const playOf = (prompt: Prompt): Play[] =>
+  prompt.play ?? unmarkedPlay(prompt.answers.length, prompt.answers.filter((answer) => answer.tier === "common" || answer.tier === "familiar").length);
+
+/** A prompt with no `play` is asked in normal play, and in swarm too with answers enough for one, and enough that players know. */
+export const unmarkedPlay = (answers: number, known: number): Play[] =>
+  answers >= SWARM_LEAST_ANSWERS && known >= SWARM_LEAST_KNOWN ? ["normal", "swarm"] : ["normal"];
+
+export function playable(index: PromptIndex, play: Play): PromptIndex {
+  return new Map([...index].filter(([, entry]) => entry.play.includes(play)));
 }
 
 export function shuffle<T>(things: T[], random = Math.random): T[] {

@@ -9,7 +9,7 @@ import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { heard } from "./counts";
 import { claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, writtenPacks } from "./daily";
 import { migrate } from "./db";
-import { OWN, buildIndex, judge, nearestAnswer, pickPrompts, type PromptIndex } from "./game";
+import { OWN, buildIndex, judge, nearestAnswer, pickPrompts, playable, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
@@ -17,7 +17,7 @@ import { formatPack } from "./packs";
 import { review, reviewList, saveReviewed } from "./review";
 import { lost, receive, usePrompts, type Member } from "./rooms";
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack, seedSystemPacks } from "./system";
-import { plentiful } from "./swarm";
+import { countedInSwarm } from "./swarm";
 import { lastUpdate, saveSources, seedSources } from "./updates";
 import { startWriting } from "./writer";
 
@@ -182,8 +182,7 @@ const server = Bun.serve({
           const built = [...prompts].filter(([id]) => builtInIds.includes(id.slice(0, id.indexOf("/"))));
           index = new Map([...built, ...(await ownIndex(req, ids("own")))]);
         }
-        // A swarm (`swarm` given) asks only prompts with answers enough for one.
-        if (query.has("swarm")) index = plentiful(index);
+        index = playable(index, query.has("swarm") ? "swarm" : "normal");
         if (!index.size) return new Response("Unknown pack", { status: 404 });
         return Response.json({ prompts: pickPrompts(index, PROMPTS_PER_GAME) });
       },
@@ -221,8 +220,11 @@ const server = Bun.serve({
         const typed = String(answer ?? "");
         let verdict = judge(index, promptId, typed);
         if (!verdict) return new Response("Unknown prompt", { status: 404 });
-        // A swarm is judged by the packs alone and not counted, as a room's is (see `start` in rooms.ts).
-        if (swarm === true) return Response.json(verdict);
+        // A swarm is judged by the packs alone, as a room's is (see `start` in rooms.ts).
+        if (swarm === true) {
+          if (countedInSwarm(index.get(promptId)!, verdict)) heard(promptId, typed, verdict);
+          return Response.json(verdict);
+        }
         if (verdict.answer === null) verdict = await judgeLive(index.get(promptId)!, typed, await accountIdOf(req.cookies.get(SESSION)));
         heard(promptId, typed, verdict);
         return Response.json(verdict);

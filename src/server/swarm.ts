@@ -1,10 +1,10 @@
 import {
-  GRACE_SECONDS, SWARM_LEAD, SWARM_LEAST_ANSWERS, SWARM_MOST, SWARM_PAUSE, playbackSeconds,
+  GRACE_SECONDS, SWARM_LEAD, SWARM_MOST, SWARM_PAUSE, playbackSeconds,
   type DiverView, type Finish, type Said, type Scored, type SwarmView,
 } from "../shared/room";
 import { MAX_ANSWER_LENGTH, METERS_PER_POINT, type GamePrompt, type Verdict } from "../shared/types";
 import type { Clock } from "./dive";
-import { judge, named, normalize, type PromptIndex } from "./game";
+import { judge, named, normalize, type PromptEntry, type PromptIndex } from "./game";
 
 export type SwarmSetup = {
   index: PromptIndex;
@@ -13,6 +13,8 @@ export type SwarmSetup = {
   /** Seconds everyone has to answer each prompt. */
   air: number;
   clock: Clock;
+  /** Counts an answer (see `countedInSwarm`). */
+  heard: (promptId: string, typed: string, verdict: Verdict) => void;
   changed: () => void;
   ended: (finish: Finish[]) => void;
 };
@@ -21,10 +23,12 @@ export type SwarmSetup = {
 type Given = { text: string; verdict: Verdict };
 type Diver = { id: number; depth: number; lamps: DiverView["lamps"]; points: number };
 
-/** The prompts with answers enough for a swarm. */
-export function plentiful(index: PromptIndex, least = SWARM_LEAST_ANSWERS): PromptIndex {
-  return new Map([...index].filter(([, entry]) => new Set(entry.answers.values()).size >= least));
-}
+/**
+ * Whether an answer given in a swarm is counted. Of a player listing all they can think of, a right answer says little of
+ * how rare it is; but a prompt normal play does not ask may have no source that lists its answers whole, and the wrong
+ * ones players give show what its list is missing.
+ */
+export const countedInSwarm = (entry: PromptEntry, verdict: Verdict) => !entry.play.includes("normal") && verdict.answer === null;
 
 /**
  * What each diver's right answers score once the air is out. An answer given by more than one diver is shared: each
@@ -48,7 +52,7 @@ export function score(given: Map<number, Verdict[]>): Map<number, Scored[]> {
 /**
  * One prompt for everyone at once: while the air lasts each diver gives as many answers as they can, and is told only
  * whether each is right. Then the answers are scored, and each diver's are played back in turn, the shallowest first
- * so that the leader comes last, the diver going deeper by what they scored. Answers are judged by the pack alone, and nobody's are counted.
+ * so that the leader comes last, the diver going deeper by what they scored. Answers are judged by the pack alone.
  */
 export class Swarm {
   private round = 0;
@@ -130,7 +134,10 @@ export class Swarm {
     const same = (one: Given) =>
       verdict.answer !== null ? one.verdict.answer === verdict.answer : one.verdict.answer === null && normalize(one.text) === normalize(typed);
     if (given.some(same)) this.again.set(id, { text: typed, count: ++this.agains });
-    else this.given.set(id, [...given, { text: typed, verdict }]);
+    else {
+      this.given.set(id, [...given, { text: typed, verdict }]);
+      if (countedInSwarm(this.setup.index.get(this.prompt.id)!, verdict)) this.setup.heard(this.prompt.id, typed, verdict);
+    }
     this.setup.changed();
   }
 
