@@ -7,7 +7,7 @@ import { TIERS, type Pack, type Prompt } from "../shared/types";
 import { absorbDays } from "./absorb";
 import { DAY_MS, PACK_PREFIX, dailyThemes, dayOf, seeded, withWritten, type Written } from "./daily";
 import { sql } from "./db";
-import { normalize } from "./game";
+import { normalize, playOf } from "./game";
 import { tidy } from "./generate";
 import { MAX_PROMPT_LENGTH, validatePack } from "./packs";
 import { INSTANCE_KEY, SOURCE_SCHEMA, askOnce, guides, keyFailed, promptList, research, sourceProblems, text, toSources, type DraftedSource, type Spend } from "./research";
@@ -262,7 +262,8 @@ export async function finish(day: string, themes: string[], packs: Record<Langua
   for (const language of LANGUAGES) {
     const ids = themes.map((theme) => {
       const pack = packs[language].find((one) => one.id === PACK_PREFIX[language] + theme)!;
-      const prompt = written.get(theme)?.[language] ?? pack.prompts[Math.floor(seeded(`${day}/${theme}`)() * pack.prompts.length)]!;
+      const asked = pack.prompts.filter((one) => playOf(one).includes("normal"));
+      const prompt = written.get(theme)?.[language] ?? asked[Math.floor(seeded(`${day}/${theme}`)() * asked.length)]!;
       return `${pack.id}/${prompt.id}`;
     });
     await sql`insert into daily_sets (day, language, prompts) values (${day}, ${language}, ${ids}::jsonb) on conflict do nothing`;

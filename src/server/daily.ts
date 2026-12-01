@@ -40,9 +40,13 @@ export function pickDaily(packs: Pack[], day: string, language: Language): strin
 /** A theme of a written daily dive is an English pack; its Chinese packs have its id after these. */
 export const PACK_PREFIX: Record<Language, string> = { en: "", "zh-CN": "zh-", "zh-TW": "tw-" };
 
-/** The day's themes, in the order they are asked: ten English packs that have both Chinese packs. */
+/**
+ * The day's themes, in the order they are asked: ten English packs that have both Chinese packs, each pack with prompts
+ * normal play asks. A pack asked only in swarms is no theme: its prompt would be written for, and asked in, normal play.
+ */
 export function dailyThemes(packs: Record<Language, Pack[]>, day: string): string[] {
-  const has = (language: Language, theme: string) => packs[language].some((pack) => pack.id === PACK_PREFIX[language] + theme);
+  const has = (language: Language, theme: string) =>
+    packs[language].some((pack) => pack.id === PACK_PREFIX[language] + theme && pack.prompts.some((prompt) => playOf(prompt).includes("normal")));
   const themes = packs.en.map((pack) => pack.id).filter((theme) => has("zh-CN", theme) && has("zh-TW", theme));
   return shuffle(themes, seeded(`${day}/themes`)).slice(0, DAILY_PROMPTS);
 }

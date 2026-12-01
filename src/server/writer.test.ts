@@ -31,6 +31,12 @@ test("a day's themes are ten English packs that have both Chinese packs, the sam
   expect(dailyThemes(packs, DAY)).toEqual(themes);
 });
 
+test("a pack asked only in swarms is never a day's theme", () => {
+  const packs = packsOf(11);
+  for (const language of ["en", "zh-CN", "zh-TW"] as const) packs[language][0]!.prompts = packs[language][0]!.prompts.map((one) => ({ ...one, play: ["swarm" as const] }));
+  for (const day of ["1999-01-02", "1999-01-03", "1999-01-04"]) expect(dailyThemes(packs, day)).not.toContain("theme0");
+});
+
 /** A client that answers each request with the next of `answers`, and keeps what it was sent. */
 function fake(answers: Partial<Anthropic.Beta.BetaMessage>[]) {
   const sent: Anthropic.Beta.BetaMessageParam[][] = [];
@@ -125,6 +131,10 @@ test("a long prompt's id ends at a whole word", async () => {
 
 test("the day's set asks the written prompts in the themes' order, and a pack's own prompt where none was written", async () => {
   const packs = packsOf(10);
+  // A prompt asked only in swarms is never the one a theme falls back on.
+  for (const language of ["en", "zh-CN", "zh-TW"] as const) {
+    packs[language][1]!.prompts.push(...Array.from({ length: 20 }, (_, i) => ({ ...prompt(`swarm${i}`, `Name a swarm thing ${i}`), play: ["swarm" as const] })));
+  }
   const written: Written = { en: prompt("new-one", "Name a new thing"), "zh-CN": prompt("new-one", "说出新的"), "zh-TW": prompt("new-one", "說出新的") };
   await sql`update daily_prompts set prompts = ${written} where day = ${DAY} and theme = 'theme0'`;
   await finish(DAY, ["theme1", "theme0"], packs);
