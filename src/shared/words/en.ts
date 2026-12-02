@@ -51,7 +51,7 @@ export const en = {
     /** The name of a suit the player has not unlocked. */
     unknown: "???",
     /** By the suit's number. */
-    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Diver", "Jellyfish", "Pirate", "Narwhal", "Gilded", "Lamplighter", "Captain", "Candy", "Challenger"],
+    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Diver", "Jellyfish", "Pirate", "Narwhal", "Gilded", "Lamplighter", "Captain", "Candy", "Challenger", "Shark", "Mermaid", "Pumpkin", "Dragon", "Sailfish", "Last Breath", "Nautilus"],
     /** How each curated suit is unlocked, from the first after the colour suits. */
     ways: [
       'Give a right answer with "Christmas" in it',
@@ -70,6 +70,13 @@ export const en = {
       "Host a multiplayer dive with at least 3 divers",
       'Give a right answer with "Candy" in it',
       "Reach the bottom of the Challenger Deep, 10,935 m (not in a swarm)",
+      'Give a right answer with "Shark" in it',
+      'Give a right answer with "Mermaid" in it',
+      'Give a right answer with "Pumpkin" in it',
+      'Give a right answer with "Dragon" in it',
+      "Give 5 right answers in one dive, each within 3 seconds (not in a swarm)",
+      "Give a right answer with less than 1 second of air left (not in a swarm)",
+      'Light 20 lamps in one "Longest" multiplayer dive',
     ],
     says: (name: string, worn: boolean) => (worn ? `${name}, worn` : `Wear ${name}`),
     lockedSays: (way: string) => `A locked suit: ${way}`,
