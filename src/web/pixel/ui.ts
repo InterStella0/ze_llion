@@ -1018,9 +1018,14 @@ export class Ui {
     control.setPointerCapture(event.pointerId);
     const x = this.along(control, event);
     // A counter waits for the finger to be lifted, which it may not be if the step is scrolled instead.
-    if ("first" in grip && x >= grip.label && x < grip.end) this.level(id, Math.floor((x - grip.first) / grip.pitch) + grip.lift);
-    const now = this.parts.get(id) as Slider;
-    this.gripped = { id, x, level: Math.round(now.value * (now.steps ?? STEPS)), label: x < grip.label, dragged: false };
+    if (!("first" in grip && x >= grip.label && x < grip.end)) {
+      this.gripped = { id, x, level: Math.round(part.value * (part.steps ?? STEPS)), label: x < grip.label, dragged: false };
+      return;
+    }
+    const pip = Math.floor((x - grip.first) / grip.pitch);
+    this.level(id, pip + grip.lift);
+    // `part.value` stays old until the step is built again. Measured from the middle of the pressed pip, a drag follows the pointer.
+    this.gripped = { id, x: grip.first + (pip + 0.5) * grip.pitch, level: pip + grip.lift, label: false, dragged: false };
   }
 
   private drag(control: HTMLElement, id: string, event: PointerEvent) {
