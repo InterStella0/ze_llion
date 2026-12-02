@@ -32,7 +32,7 @@ export const en = {
     dailyDived: (depth: string) => `You scored ${depth} today: newer dives are not scored`,
     dailyLeft: "You have dived today: newer dives are not scored",
     descend: "Descend",
-    descendHow: "The classic: answer 10 prompts from the curated packs",
+    descendHow: "Answer 10 prompts from the curated packs",
     swarm: "Swarm",
     swarmHow: "Answer as many as you can",
     chaos: "Chaos",

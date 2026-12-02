@@ -26,7 +26,7 @@ export const zhTW: Words = {
     dailyDived: (depth: string) => `你今天的成績是 ${depth}：之後的下潛不計分`,
     dailyLeft: "你今天已經下潛過：之後的下潛不計分",
     descend: "下潛",
-    descendHow: "經典模式：回答精選題庫中的 10 道題",
+    descendHow: "回答精選題庫中的 10 道題",
     swarm: "魚群",
     swarmHow: "能答幾個就答幾個",
     chaos: "混亂",
