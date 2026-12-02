@@ -221,12 +221,12 @@ test("after the last prompt the dive ends with every diver's depth, place, point
       {
         id: 1, depth: 110 + 935, won: false, place: 2, points: 95, outAt: null,
         lamps: [{ depth: 110, lit: true }, { depth: 1045, lit: true }],
-        said: [{ prompt: flag, answer: "Red", rarity: 10 }, { prompt: sky, answer: "Grey", rarity: 85 }],
+        said: [{ prompt: flag, answer: "Red", rarity: 10, took: 0, left: AIR }, { prompt: sky, answer: "Grey", rarity: 85, took: 0, left: AIR }],
       },
       {
         id: 2, depth: 330 + 1100, won: true, place: 1, points: 130, outAt: null,
         lamps: [{ depth: 330, lit: true }, { depth: 1430, lit: true }],
-        said: [{ prompt: flag, answer: "Blue", rarity: 30 }, { prompt: sky, answer: "Azure", rarity: 100 }],
+        said: [{ prompt: flag, answer: "Blue", rarity: 30, took: 0, left: AIR }, { prompt: sky, answer: "Azure", rarity: 100, took: 0, left: AIR }],
       },
     ],
   ]);

@@ -143,9 +143,10 @@ export type SwarmView = {
 };
 /**
  * `answer` is the pack's answer, null when the air ran out. In "swarm" there is one for each prompt: `answers` are the
- * diver's right answers to it, the rarest first, `answer` the rarest of them, and `rarity` the points they scored in all.
+ * diver's right answers to it, the rarest first, `answer` the rarest of them, and `rarity` the points they scored in all. Elsewhere a right answer has the seconds of air it
+ * `took` and those `left`.
  */
-export type Said = { prompt: string; answer: string | null; rarity: number; answers?: string[]; suits?: number[] };
+export type Said = { prompt: string; answer: string | null; rarity: number; answers?: string[]; suits?: number[]; took?: number; left?: number };
 export type Finish = {
   id: number;
   depth: number;

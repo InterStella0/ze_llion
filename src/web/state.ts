@@ -13,9 +13,9 @@ export const LOST_SECONDS = 7.5;
 export type Lamp = { depth: number; lit: boolean };
 /**
  * In a swarm, `answers` are all the right answers to the prompt, the rarest first, `answer` the rarest, and `rarity` their
- * points in all. `suits` are those its right answers unlock.
+ * points in all. `suits` are those its right answers unlock. A right answer outside a swarm has the seconds of air it `took` and those `left`.
  */
-export type Result = { answer: string; rarity: number; correct: boolean; answers?: string[]; suits?: number[] };
+export type Result = { answer: string; rarity: number; correct: boolean; answers?: string[]; suits?: number[]; took?: number; left?: number };
 /**
  * A chaos dive opens with the diver being dropped off ("drop"). After the last verdict the diver is hauled up ("ascent");
  * at the surface the end screen opens ("done"). A chaos dive ends at the first prompt whose air runs out: the signal is
@@ -147,7 +147,8 @@ async function attempt(game: Game) {
   if (verdict.answer !== null) {
     game.depth += verdict.rarity * METERS_PER_POINT;
     game.lamps.push({ depth: game.depth, lit: true });
-    finish(game, { answer: verdict.answer, rarity: verdict.rarity, correct: true, ...(verdict.suit === undefined ? {} : { suits: [verdict.suit] }) });
+    const air = { took: fullAir(game) - game.air, left: game.air };
+    finish(game, { answer: verdict.answer, rarity: verdict.rarity, correct: true, ...(verdict.suit === undefined ? {} : { suits: [verdict.suit] }), ...air });
   } else if (game.air <= 0) {
     fail(game);
   } else {

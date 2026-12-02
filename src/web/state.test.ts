@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { SWARM_HOLD, SWARM_PAUSE, SWARM_STEP } from "../shared/room";
-import { CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
+import { AIR_SECONDS, CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
 
 // Every test file runs in one process: the server's tests need the real `fetch` back.
 const realFetch = globalThis.fetch;
@@ -32,7 +32,7 @@ test("a finished dive keeps how every round ended, then leads back to the title"
   tick(game, 5);
   pressEnter(game);
   expect(game.phase).toBe("done");
-  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true }, { answer: "", rarity: 0, correct: false }]);
+  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: 0, left: AIR_SECONDS }, { answer: "", rarity: 0, correct: false }]);
   expect(game.lamps).toEqual([{ depth: 440, lit: true }, { depth: 440, lit: false }]);
 
   tick(game, 2);
@@ -111,7 +111,7 @@ test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the 
   expect(game.phase).toBe("lost");
   tick(game, LOST_SECONDS);
   expect(game.phase).toBe("done");
-  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true }, { answer: "", rarity: 0, correct: false }]);
+  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: expect.closeTo(0.2), left: expect.closeTo(CHAOS_AIR_SECONDS - 0.2) }, { answer: "", rarity: 0, correct: false }]);
 });
 
 test("a scored daily dive tells the server how deep it went when it ends, and an unscored one does not", async () => {

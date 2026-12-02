@@ -241,7 +241,8 @@ export class Dive {
     diver.lamps.push({ depth: diver.depth, lit: verdict !== null });
     const said = this.said.get(diver.id) ?? [];
     const suit = verdict?.suit;
-    said.push({ prompt: this.setup.prompts[this.round]!.text, answer: verdict?.answer ?? null, rarity: verdict?.rarity ?? 0, ...(suit === undefined ? {} : { suits: [suit] }) });
+    const air = verdict ? { took: this.setup.air - this.left, left: this.left } : {};
+    said.push({ prompt: this.setup.prompts[this.round]!.text, answer: verdict?.answer ?? null, rarity: verdict?.rarity ?? 0, ...(suit === undefined ? {} : { suits: [suit] }), ...air });
     this.said.set(diver.id, said);
     this.verdict = verdict ?? WRONG;
     const turn = this.turns;
