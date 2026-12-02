@@ -74,7 +74,7 @@ export const SWARM_PAUSE = 2;
  * seconds held after the last.
  */
 export const SWARM_LEAD = 0.75;
-export const SWARM_STEP = 0.2;
+export const SWARM_STEP = 0.35;
 export const SWARM_HOLD = 1.5;
 /** Seconds the playback of a diver with this many right answers takes. */
 export const playbackSeconds = (right: number, lead = SWARM_LEAD) => lead + right * SWARM_STEP + SWARM_HOLD;
