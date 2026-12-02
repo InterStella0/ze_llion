@@ -23,8 +23,8 @@ export const zhCN: Words = {
   single: {
     daily: (number: number | null) => (number ? `每日下潜 #${number}` : "每日下潜"),
     dailyHow: "每天都有新题",
-    dailyDived: (depth: string) => `你今天的成绩是 ${depth}：之后的下潜不计分`,
-    dailyLeft: "你今天已经下潜过：之后的下潜不计分",
+    dailyDived: (depth: string) => `你今天的成绩是 ${depth}`,
+    dailyLeft: "你今天已经下潜过",
     descend: "下潜",
     descendHow: "回答精选题库中的 10 道题",
     swarm: "鱼群",

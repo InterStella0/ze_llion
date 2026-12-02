@@ -29,8 +29,8 @@ export const en = {
     /** The number is not known until the server has said. */
     daily: (number: number | null) => (number ? `Daily dive #${number}` : "Daily dive"),
     dailyHow: "New prompts every day",
-    dailyDived: (depth: string) => `You scored ${depth} today: newer dives are not scored`,
-    dailyLeft: "You have dived today: newer dives are not scored",
+    dailyDived: (depth: string) => `You scored ${depth} today`,
+    dailyLeft: "You have dived today",
     descend: "Descend",
     descendHow: "Answer 10 prompts from the curated packs",
     swarm: "Swarm",
