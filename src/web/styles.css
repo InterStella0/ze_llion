@@ -70,7 +70,7 @@ body {
 /* The form of whatever panel is open: invisible, each control laid over where the game draws it. */
 .panel {
   position: fixed;
-  opacity: 0;
+  outline: none;
   overflow-x: hidden;
   overflow-y: auto;
   overflow-anchor: none;
@@ -82,6 +82,7 @@ body {
 }
 
 .panel > * {
+  filter: opacity(0);
   position: absolute;
   margin: 0;
   padding: 0;
