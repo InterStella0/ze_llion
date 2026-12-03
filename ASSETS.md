@@ -1,0 +1,41 @@
+# Art and sound
+
+Hadal's code is free software under the GNU Affero General Public License, version 3
+([LICENSE](LICENSE)). Its art and sound are not. They are a separate work, the AGPL does not apply
+to them, and all rights to them are reserved: you may not copy, change or use them elsewhere, in
+whole or in part, without written permission from their owner.
+
+This applies to versions of Hadal published from 3 December 2026 on. Earlier versions were
+published entirely under the AGPL and stay that way.
+
+## What is art and sound
+
+Copyright © 2026 seria:
+
+- `src/web/pixel/suits.ts`: the diver and every suit
+- `src/web/pixel/creatures.ts`: the sea creatures drawn in code
+- `src/web/pixel/icons.ts`: the icons
+- `src/web/sound.ts`: every sound and the music
+- `design/brand/helmet.ts`: the logo
+- `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-2.png`
+- in every other file, the sprites: the lists of pixel rows, such as `LAMP_LIT` in
+  `src/web/pixel/scene.ts`. The code around them is under the AGPL.
+
+Copyright © 2026 NekuMeow:
+
+- `src/web/pixel/drawn.ts`: the sea creatures NekuMeow drew
+
+## Name and logo
+
+The name "Hadal" and its logo are not licensed to anyone. A modified version must use its own
+name and logo.
+
+## Forks
+
+You may fork and run the code under the AGPL. Before you publish a fork or run it for others,
+replace everything listed above with your own art and sound.
+
+GNU Unifont, which the game loads from `@fontsource/unifont`, is not part of Hadal and keeps its
+own license.
+
+To ask for permission, open an issue on GitHub.

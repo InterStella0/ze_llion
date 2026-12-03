@@ -1,3 +1,4 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
 import type { Frame } from "./frame";
 
 const COG = [

@@ -1,3 +1,4 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
 const DIVER = [
   ".......rRRRoo........",
   ".....rrRRRRooam......",

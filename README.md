@@ -12,3 +12,7 @@ You can play Hadal for free at [hadal.seria.moe](https://hadal.seria.moe).
 - Custom packs support, and create packs using LLMs.
 - Real-time answer judgement using jev.
 - More game modes.
+
+## License
+
+The code is under the [GNU AGPL v3](LICENSE). The art and sound (the diver, suits, sea creatures, icons, sounds and logo) and the name "Hadal" are not: all rights are reserved. [ASSETS.md](ASSETS.md) lists them.

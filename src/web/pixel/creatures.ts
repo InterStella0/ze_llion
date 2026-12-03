@@ -1,3 +1,4 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
 import { DRAWN, type DrawnKind } from "./drawn";
 import { dither, hash, type Frame, type Light } from "./frame";
 

@@ -1,3 +1,4 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
 import type { Light } from "./frame";
 
 export type DrawnKind = "nautilus" | "squid" | "dumbo" | "angel" | "dragon";

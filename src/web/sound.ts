@@ -1,3 +1,4 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
 import { SCARE, type CreatureKind } from "./pixel/creatures";
 import { DARK_AT, OFF_AT, type Glitch } from "./pixel/glitch";
 import type { Scene } from "./pixel/scene";

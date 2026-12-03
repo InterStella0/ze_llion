@@ -1,3 +1,4 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
 /** In the sprite rows of `Frame.sprite`. */
 export const HELMET = [
   ".....000000.....",
