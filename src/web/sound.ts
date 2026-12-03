@@ -251,8 +251,9 @@ export class Sound {
       if (game.chaos) this.bell(311, 0.22, 3);
     }
     this.phase = game.phase;
-    // In a room or a swarm the prompt changes by itself: two rising pings say so.
-    if ((scene.turn || game.swarm) && game.round > this.round) {
+    // In a room or a swarm the prompt changes by itself: two rising pings say so. A swarm's prompt ends as its lamp is
+    // lit, whose bell says so already; the pings struck over it clash into a shrill noise.
+    if ((scene.turn || game.swarm) && game.round > this.round && scene.lit <= this.lit) {
       this.note("effects", "sine", 740, 720, 0.16, 0.5);
       this.note("effects", "sine", 988, 960, 0.16, 0.7, 0.005, 0.12);
     }
