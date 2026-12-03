@@ -548,8 +548,10 @@ export class Scene {
     if (lead) this.focus = { x: lead.x + 10, y: lead.y + 12 };
     const sub = vessel(game);
 
-    // In the last third of the air the lantern sputters and the dark begins to pulse red.
-    const starved = game.phase === "ask" ? Math.max(0, 1 - game.air / (this.full(game) / 3)) : 0;
+    // In the last third of the air the lantern sputters and the dark begins to pulse red. A swarm's air running out only
+    // means time is up, so the alarm stops with it.
+    const timeUp = (game.swarm || this.turn?.swarm) && game.air <= 0;
+    const starved = game.phase === "ask" && !timeUp ? Math.max(0, 1 - game.air / (this.full(game) / 3)) : 0;
     this.panic += (starved - this.panic) * Math.min(1, dt * 5);
     this.pulse += dt * (1.2 + this.panic * 1.6) * Math.PI * 2;
     const beat = Math.max(0, Math.sin(this.pulse)) ** 2;
