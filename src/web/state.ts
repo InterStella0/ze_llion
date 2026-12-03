@@ -6,7 +6,7 @@ export const AIR_SECONDS = 18;
 export const CHAOS_AIR_SECONDS = 8;
 export const SWARM_AIR_SECONDS = DEFAULT_AIR.swarm;
 export { DROP_SECONDS };
-/** How long a lost chaos dive takes to die (its signal, then its last words), before the end screen. */
+/** How long a lost chaos dive takes to die, before the end screen. */
 export const LOST_SECONDS = 7.5;
 
 /** Unlit when the air ran out before a correct answer. */

@@ -42,7 +42,7 @@ export const en = {
     noPacks: "no pack is chosen: choose some above",
     noSwarm: "these packs have no prompt asked in a swarm: choose others",
   },
-  /** Under the description of chaos mode, in rose. */
+  /** Under the description of chaos mode. */
   horror: "Warning: minor horror elements",
   suits: {
     title: "Suits",

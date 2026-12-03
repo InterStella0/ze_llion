@@ -46,13 +46,12 @@ const REFUSALS: Record<Refusal, Where> = {
   muted: "said",
 };
 
-/** A lantern that is out, as the line that lights it shows it: a little paler than in the sea, so it reads on the dark. */
+/** A lantern that is out, a little paler than in the sea so it reads on the dark. */
 const COLD_LANTERN = LANTERN_OUT.map((row) => row.replace(/[rR34]/g, (char) => ({ r: "5", R: "6", "3": "4", "4": "5" })[char]!));
-/** Two marks pointing down, the lower one brighter, before "Start the dive"; as dim as its words while it cannot start. */
 const DESCEND = ["oo.oo", ".ooo.", "..o..", ".....", "aa.aa", ".aaa.", "..a.."];
 const DESCEND_DIM = DESCEND.map((row) => row.replace(/[oa]/g, "5"));
 
-/** How long, in seconds, what the host has just changed glows in the room's line; and the least time between two of the pings that say so. */
+/** How long, in seconds, what the host has just changed is hot; and the least time between two of the pings that say so. */
 const HOT_SECONDS = 3;
 const RESET_SECONDS = 1;
 
@@ -215,7 +214,6 @@ export class MultiplayerPanel {
     if (this.dying) return this.lost!.crew;
     const view = this.client.view;
     if (this.ending) {
-      // Every diver still in is hauled up their line, all of them reaching the surface together.
       const { log, follow, you } = this.ending;
       const left = 1 - this.risen();
       return log.divers.map((diver, slot) => {
@@ -229,10 +227,9 @@ export class MultiplayerPanel {
       const focus = this.swarmFocus(view);
       const divers = swarm.divers.flatMap((diver, slot): Crew[] => {
         const player = view.players.find((one) => one.id === diver.id);
-        // While the air lasts every diver answers, lantern burning; then only the one whose answers are played back.
+        // While the air lasts every diver answers; then only the one whose answers are played back.
         const lit = swarm.phase === "typing" || diver.id === swarm.showing;
         const { lamps } = diver;
-        // The one whose answers are being played back goes down by each as it comes out.
         const played = diver.id === swarm.showing ? this.swarm.played : null;
         const depth = diver.depth + (played?.scored.slice(0, played.out).reduce((sum, one) => sum + one.points, 0) ?? 0) * METERS_PER_POINT;
         const crowned = this.crownedOf(diver.id);
@@ -247,7 +244,6 @@ export class MultiplayerPanel {
         const player = view.players.find((one) => one.id === diver.id);
         const turn = diver.id === dive.turn;
         const { depth, lamps } = diver;
-        // One who has just gone out is seen dying through the verdict, and is out of sight when the turn passes.
         const out = diver.out && !turn;
         // Before the first update of the verdict the game's time is still that of the turn.
         const dying = diver.out && turn && dive.verdict ? (this.dive.game.phase === "verdict" ? this.dive.game.phaseTime : 0) : undefined;
@@ -278,7 +274,7 @@ export class MultiplayerPanel {
     return swarm.order.includes(view.you) && !out ? view.you : (swarm.order[0] ?? view.you);
   }
 
-  /** Each diver's place along the boat: one going keeps theirs until they are gone, and those after them then slide over. */
+  /** Each diver's place along the boat: one going keeps theirs until they are gone. */
   private place(crew: Crew[]): Crew[] {
     const now = performance.now() / 1000;
     this.departing = this.departing.filter((one) => now - one.at < GOING_SECONDS[one.how]);
@@ -289,14 +285,13 @@ export class MultiplayerPanel {
     return (this.shown = order.map((diver, slot) => ({ ...diver, slot })));
   }
 
-  /** Another player went out of the room: their diver is seen going. */
+  /** Another player went out of the room. */
   private seeOff(id: number, how: Going) {
     const name = this.client.view?.players.find((player) => player.id === id)?.nickname;
     const diver = this.shown.find((one) => one.name === name && !one.going);
     if (diver) this.departing.push({ crew: { ...diver, focus: false, depthLabel: false, host: false, crowned: undefined, called: undefined }, how, at: performance.now() / 1000 });
   }
 
-  /** One still not ready blinks red for a while after the host calls; lighting their lantern stops it. */
   private calledOf(player: RoomPlayer): Crew["called"] {
     const t = performance.now() / 1000 - this.called;
     return !player.host && !player.ready && t < CALL_SECONDS ? t : undefined;
@@ -323,7 +318,7 @@ export class MultiplayerPanel {
     this.ui.go(step);
   }
 
-  /** How far the haul up at the end of a dive has come, from 0 to 1, gently at both ends. */
+  /** How far the haul up at the end of a dive has come, from 0 to 1. */
   private risen(): number {
     const t = Math.max(0, Math.min(1, (performance.now() / 1000 - this.ending!.at) / this.ending!.rise));
     return t * t * (3 - 2 * t);
@@ -381,7 +376,7 @@ export class MultiplayerPanel {
     }
     // The player's own diver has just gone out of a chaos dive: their screen dies as a single player's does.
     if (chaos && !this.lost && dive.verdict && dive.divers.find((diver) => diver.id === view.you)?.out) {
-      // It is their turn, so theirs is the diver in focus; their lantern goes out.
+      // It is their turn, so theirs is the diver in focus.
       const crew = this.crew()!.map((diver) => (diver.focus ? { ...diver, lit: false, dying: undefined } : diver));
       this.lost = { at: now, game: { ...game, phase: "lost", phaseTime: 0, lamps: [...game.lamps], results: [...game.results] }, crew };
       return this.lost.game;
@@ -583,7 +578,7 @@ export class MultiplayerPanel {
     }
   }
 
-  /** What each diver last said, for the scene to show over them, in the room and in its dive. */
+  /** What each diver last said, for the scene to show, in the room and in its dive. */
   chat(): Chat[] {
     const view = this.client.view;
     if (!view || !(this.lobby || this.diving)) return [];
@@ -663,7 +658,6 @@ export class MultiplayerPanel {
     this.hearts = new Map(dive?.divers.map((diver) => [diver.id, diver.hearts]));
   }
 
-  /** A diver who has just become a ghost is seen letting go of their line and fading away. */
   private hearGhosts({ code, players }: RoomView) {
     for (const player of players) if (player.ghost && this.ghostly.get(`${code}:${player.id}`) === false) this.seeOff(player.id, "ghost");
     this.ghostly = new Map(players.map((player) => [`${code}:${player.id}`, player.ghost]));
@@ -796,7 +790,7 @@ export class MultiplayerPanel {
       { kind: "gap" },
     ];
     if (you.host) {
-      // While some are not ready, a press calls them: the sea shows who, and a bell rings.
+      // While some are not ready, a press calls them, and a bell rings.
       const says = waiting.length ? words.callSays(t().list(waiting)) : undefined;
       const dim = waiting.length > 0 || this.client.offline;
       rows.push({ kind: "action", id: "act", label: words.start, says, icon: dim ? { rows: DESCEND_DIM } : { rows: DESCEND, glow: "a" }, dim, press: () => this.start() });

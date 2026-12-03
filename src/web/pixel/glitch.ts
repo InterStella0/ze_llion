@@ -6,7 +6,7 @@ import { hash, type Frame } from "./frame";
 // A chaos dive is seen as if on an old tape that is failing.
 
 const DARKER = [0, 0, 1, 2, 3, 4, 5, 6, 2, 8, 9, 10, 1, 12, 13, 14, 15, 2, 12, 1, 19, 20];
-/** The colours of a band gone wrong: the sea in the reds of a warning lamp. */
+/** The colours of a band gone wrong. */
 const WRONG = [12, 12, 12, 12, 13, 13, 18, 14, 12, 13, 14, 15, 1, 4, 9, 10, 7, 3, 9, 12, 13, 14];
 /** Colours bright enough for the tape's colours to slip off them. */
 const BRIGHT = new Set([7, 10, 11, 14, 15, 16, 18]);
@@ -40,7 +40,7 @@ type Fault = { kind: Kind; top: number; rows: number; left: number; width: numbe
 type Point = { x: number; y: number };
 type Layers = [Uint8Array, Uint8Array, Uint8Array, Uint8Array];
 
-/** How badly the tape fails under the screen that ends a chaos dive: it plays on, with small faults, and now and then loses its signal. */
+/** How badly the tape fails under the screen that ends a chaos dive. */
 const AT_THE_END = 0.3;
 
 /**
@@ -178,7 +178,6 @@ export class Glitch {
       frame.shade[i] = 0;
     };
 
-    // A frozen picture.
     if (!this.faults.some((fault) => fault.kind === "stick")) this.still = null;
     else if (!this.still) this.still = layers.map((layer) => layer.slice()) as Layers;
     else for (let i = 0; i < W * H; i++) if (free(i % W, Math.floor(i / W))) copy(i, this.still, i);
@@ -200,7 +199,6 @@ export class Glitch {
           }
         }
       } else if (fault.kind === "roll") {
-        // The picture loses its hold and rolls up, a black bar between one frame and the next.
         const offset = Math.round(Math.sin(Math.PI * t) * H * 0.12 * (fault.shift > 0 ? 1 : 0.6));
         for (let y = 0; y < H; y++) {
           const from = (y + offset) % H;
@@ -220,7 +218,6 @@ export class Glitch {
           }
         }
       } else if (fault.kind === "shatter") {
-        // The picture breaks into blocks that fall away, leaving the dark behind them.
         const size = 6 + (fault.seed % 7);
         for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) if (free(x, y)) blank(y * W + x);
         for (let by = top; by < bottom; by += size) {
@@ -239,7 +236,6 @@ export class Glitch {
           }
         }
       } else {
-        // A thin line in the wrong colours, or a patch of static.
         for (let y = top; y < bottom; y++) {
           for (let x = left; x < right; x++) {
             if (!free(x, y)) continue;
@@ -251,7 +247,6 @@ export class Glitch {
       }
     }
 
-    // The signal lost: the picture drowns in static, and sometimes something looks out of it.
     const at = this.lostFor;
     if (this.lost > 0) {
       const thick = at >= 0 ? Math.min(1, (at - STATIC_AT) / 1) : 0.85;
@@ -265,7 +260,6 @@ export class Glitch {
     }
 
     const level = this.level;
-    // The tape's colours slip off whatever is bright: red to the left, teal to the right.
     const slip = level > 0.55 ? 2 : 1;
     for (let y = 0; y < H; y++) {
       for (let x = slip; x < W - slip; x++) {
@@ -295,7 +289,6 @@ export class Glitch {
 
     if (caption && at < OFF_AT) this.caption(frame, time);
 
-    // A lost dive: the set switches off, the picture squeezed to a line, then to nothing.
     if (at >= OFF_AT && at < DARK_AT) {
       const t = (at - OFF_AT) / (DARK_AT - OFF_AT);
       const keep = Math.max(0, Math.round((H / 2) * (1 - t * 2)));
@@ -342,10 +335,7 @@ export class Glitch {
     drawText(frame, tiny, clock, 6, 14, 6);
   }
 
-  /**
-   * A pair of eyes, far too large, looking out of the static just above the diver (`focus`), clear of the words; or, as
-   * the last thing of a lost dive (`close`), out of the dark in the middle of the screen, larger still.
-   */
+  /** A pair of eyes above the diver (`focus`), clear of the words; or, as the last thing of a lost dive (`close`), in the middle of the screen. */
   private stare(frame: Frame, free: (x: number, y: number) => boolean, time: number, focus: Point, close: boolean) {
     const { width: W, height: H } = frame;
     const r = Math.max(6, Math.round(Math.min(W, H) * (close ? 0.17 : 0.07)));
@@ -359,7 +349,7 @@ export class Glitch {
           const u = (x - ex) / (r * 1.6);
           const v = (y - cy) / r;
           if (u * u + v * v > 1 || x < 0 || y < 0 || x >= W || y >= H || !free(x, y)) continue;
-          if (Math.random() < 0.25) continue; // the static shows through
+          if (Math.random() < 0.25) continue;
           const d = Math.hypot(x - ex, y - cy);
           const vein = hash(Math.round(Math.atan2(y - cy, x - ex) * 6), 7) < 0.3 && d > r * 0.55;
           const i = y * W + x;

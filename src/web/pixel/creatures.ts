@@ -21,7 +21,7 @@ export type CreatureKind = Creature["kind"];
 
 /** How far each kind sits behind the diver: 1 moves with the wall, 0 would not move at all. */
 const PARALLAX = { eyes: 0.6, serpent: 0.35, angler: 0.5, fish: 0.8, whale: 0.3, leviathan: 0, nautilus: 0.7, squid: 0.6, dumbo: 0.5, angel: 0.7, dragon: 0.75 };
-/** The depth in metres above which the life of the upper sea can appear: shoals in the sunlit water, a whale down to the twilight. */
+/** The depth in metres above which the life of the upper sea can appear. */
 const SHALLOW = { fish: 500, whale: 1100 };
 /** The depth in metres below which each kind can appear. */
 const HOME = { angler: 1000, eyes: 1500, serpent: 2500 };
@@ -92,7 +92,6 @@ export class Ambient {
       const drawn = kind as DrawnKind;
       const [w, h] = drawnSize(drawn);
       const y = water + 8 + Math.random() * Math.max(0, height - water - h - 16);
-      // The nautilus comes in shell first from the left; the squid and the sea angel rise from below; the rest drift in from the right.
       if (drawn === "nautilus") this.creatures.push({ kind: drawn, x: -w, y, age: 0, turned: false, flick: 0 });
       else if (drawn === "squid" || drawn === "angel") this.creatures.push({ kind: drawn, x: width * 0.45 + Math.random() * Math.max(0, width * 0.5 - w), y: height + 2, age: 0, turned: false, flick: 0 });
       else if (drawn === "dumbo") this.creatures.push({ kind: drawn, x: width + 2, y, age: 0, rest: width - w - 8 - Math.random() * 24, life: 10 + Math.random() * 6, turned: false, flick: 0 });
@@ -140,17 +139,14 @@ export class Ambient {
       } else if (creature.kind === "fish") {
         creature.x += creature.way * creature.speed * dt;
       } else if (creature.kind === "whale") {
-        // It surges a little with each downstroke of its flukes, and glides between them.
         creature.x -= (10 + 3 * Math.max(0, Math.sin(creature.age * WHALE_STROKE - 0.6))) * dt;
       } else if (creature.kind === "nautilus") {
-        // It swims backwards, shell first, in pulses of its jet.
         creature.x += (6 + 8 * Math.max(0, Math.sin(creature.age * 1.3)) ** 2) * dt;
       } else if (creature.kind === "squid") {
         creature.y -= 9 * dt;
       } else if (creature.kind === "angel") {
         creature.y -= 8 * dt;
       } else if (creature.kind === "dumbo") {
-        // Like the anglerfish, it only looks in for a while, then backs away the way it came.
         if (creature.age > creature.life!) creature.x += 10 * dt;
         else creature.x = Math.max(creature.rest!, creature.x - 8 * dt);
       } else if (creature.kind === "dragon") {
@@ -228,7 +224,6 @@ export class Ambient {
   /** `water` is the water colour of each row of the frame. */
   draw(frame: Frame, water: Uint8Array, time: number, lights: Light[], behindWords: (x: number, y: number) => boolean) {
     for (const creature of this.creatures) {
-      // While it turns it flickers between what it was and what it is becoming.
       const worse = creature.turned || (creature.flick > 0 && Math.floor(creature.flick * 18) % 2 === 0);
       if (creature.kind === "eyes") (worse ? drawBloodyEyes : drawEyes)(frame, creature);
       else if (creature.kind === "serpent") drawSerpent(frame, creature, water, time, worse);
@@ -240,7 +235,7 @@ export class Ambient {
     }
   }
 
-  /** What covers the diver: the dark of the giant anglerfish, and its face. Drawn over the world, under the words. */
+  /** Drawn over the world, under the words. */
   drawNear(frame: Frame, water: Uint8Array, lights: Light[], behindWords: (x: number, y: number) => boolean) {
     for (const creature of this.creatures) {
       if (creature.kind === "leviathan" && creature.age >= WIDE) drawLeviathan(frame, creature, this.focus, water, lights, behindWords);
@@ -248,11 +243,9 @@ export class Ambient {
   }
 }
 
-/** A creature NekuMeow drew, its tentacles swaying frame by frame, and never drawn in the sky. */
 function drawDrawn(frame: Frame, creature: Drawn, top: number, lights: Light[]) {
   const { frames, glow, strength, lights: own } = DRAWN[creature.kind];
   const rows = frames[Math.floor(creature.age * SWAY) % frames.length]!;
-  // The sea angel sways from side to side as it rises.
   const sway = creature.kind === "angel" ? Math.sin(creature.age * 0.9) * 3 : 0;
   const x = Math.round(creature.x + sway);
   const y = Math.round(creature.y);
@@ -262,7 +255,6 @@ function drawDrawn(frame: Frame, creature: Drawn, top: number, lights: Light[]) 
   frame.sprite(rows, x, y, glow);
   frame.emit = 0;
   frame.clipTop = clip;
-  // Their light swells and fades, slower and softer than the anglerfish's lure.
   const swell = 1 + 0.25 * Math.sin(creature.age * 2);
   for (const light of own) {
     // No glow in the sky: a light above the surface is not cast.
@@ -270,7 +262,6 @@ function drawDrawn(frame: Frame, creature: Drawn, top: number, lights: Light[]) 
   }
 }
 
-/** Faces left. */
 const FISH = [".bb.b", "ebbbb", ".bb.b"];
 
 function drawShoal(frame: Frame, shoal: Shoal, water: Uint8Array, top: number) {
@@ -278,7 +269,7 @@ function drawShoal(frame: Frame, shoal: Shoal, water: Uint8Array, top: number) {
     const x = Math.round(shoal.x + fish.dx + Math.sin(shoal.age * 1.3 + fish.phase) * 2);
     const y = Math.round(shoal.y + fish.dy + Math.sin(shoal.age * 2.1 + fish.phase) * 1.2);
     if (y < top || y + 3 > frame.height) continue;
-    // A step or two lighter than the water, so they show in the dim of the upper sea.
+    // Lighter than the water, so they show in the dim of the upper sea.
     const body = Math.min(6, (water[y] ?? 0) + 2);
     const glint = hash(i, Math.floor(shoal.age * 3 + fish.phase)) < 0.08;
     FISH.forEach((row, j) => {
@@ -293,7 +284,7 @@ function drawShoal(frame: Frame, shoal: Shoal, water: Uint8Array, top: number) {
 
 /** How fast a whale's stroke goes, in radians a second: about one beat of the flukes every eight seconds. */
 const WHALE_STROKE = 0.8;
-/** How long and how tall a whale is in its own space, nose to fluke tips and fin tip to back. */
+/** How long and how tall a whale is in its own space. */
 const WHALE_LENGTH = 100;
 const WHALE_HEIGHT = 44;
 
@@ -311,28 +302,20 @@ function curve(points: [number, number][]) {
   };
 }
 
-/** A humpback seen from the side, facing left: its back and its belly, from the tip of the jaw to the narrow stock of the tail. */
 const WHALE_BACK = curve([[0, 19], [2, 16.5], [8, 13.5], [18, 11.5], [32, 10.5], [48, 11], [60, 12.5], [72, 15], [82, 17.3], [90, 18.6]]);
 const WHALE_BELLY = curve([[0, 20.5], [3, 23.5], [10, 26.5], [22, 28.5], [36, 28.6], [50, 27.2], [64, 25], [76, 23], [84, 21.8], [90, 21.4]]);
-/** The jaw line, running back from the tip and rising to just under the eye. */
 const WHALE_JAW = curve([[1, 20], [8, 21], [16, 21.6], [22, 21], [25, 20.2]]);
 
-/**
- * A humpback seen from the side. Its back is darker than the water and its belly lighter, so it stands out.
- * The flukes beat slowly, and the back half of it bends with them.
- */
+/** Its back is darker than the water and its belly lighter, so it stands out. */
 function drawWhale(frame: Frame, whale: Whale, water: Uint8Array, top: number, behindWords: (x: number, y: number) => boolean) {
   const s = whale.scale;
   const left = Math.round(whale.x);
   const phase = whale.age * WHALE_STROKE;
-  // A slow wave runs down the body from head to tail: the head hardly moves, the tail swings the most.
   const bend = (u: number) => (0.5 + 4 * Math.max(0, (u - 30) / 70) ** 2) * Math.sin(phase - u * 0.03);
-  // The flukes flex behind the sweep of the tail, and their lobes open and close a little.
   const flex = Math.cos(phase - 3);
   const spread = Math.sin(phase - 2.4);
   /** A colour some steps lighter (or darker, below 0) than the water at row `y`. */
   const shade = (y: number, steps: number) => Math.max(0, Math.min(7, (water[y] ?? 0) + steps));
-  // The long fins rise and fall a beat behind the stroke, bending most towards their tips.
   const flap = Math.sin(phase - 1.2) * 2.4;
   const finRoot = bend(23);
   const top0 = Math.round(whale.y);
@@ -347,12 +330,9 @@ function drawWhale(frame: Frame, whale: Whale, water: Uint8Array, top: number, b
     const belly = u < 90 ? WHALE_BELLY(u) : 0;
     const jaw = u < 90 ? WHALE_JAW(u) : 0;
     const pale = 0.55 + 0.5 * Math.max(0, Math.min(1, (u - 34) / 30));
-    // The flukes, a little turned to the light: two swept-back lobes forked from the stock, the lower one shorter.
     const k = (u - 90) / 10;
     const flukeLead = (1 + 9 * k ** 0.9) * (1 + 0.12 * spread * k);
-    // The trailing edge meets the leading one at the tip, so each lobe ends in a point.
     const trail = k < 0.45 ? 0 : ((k - 0.45) / 0.55) ** 1.3 * flukeLead;
-    // The long pale fin, swept back and down from under the throat, with bumps along its leading edge.
     const t = (u - 23) / 28;
     const fin = t >= 0 && t <= 1;
     const finV = 27 + t * 11 - Math.sin(t * Math.PI) * 1.5 + flap * t ** 1.6 + finRoot - sway;
@@ -364,19 +344,14 @@ function drawWhale(frame: Frame, whale: Whale, water: Uint8Array, top: number, b
       const v = (py + 0.5) / s - sway;
       let color = -1;
       if (u < 90) {
-        // The small dorsal fin on the hump, leaning back.
         const dorsal = u > 60 && u < 67 && v < back && v > back - 2.6 * Math.min((u - 60) / 4, (67 - u) / 3);
         if ((v >= back && v <= belly) || dorsal) {
           const depth = (v - back) / (belly - back);
           if (u > 0.5 && u < 25 && Math.abs(v - jaw) < 0.55 / s + 0.35) color = 0;
-          else if (Math.floor(u) === 26 && Math.floor(v) === 19) color = shade(y, 3); // the eye
-          // The grooves of the throat run back along the belly.
+          else if (Math.floor(u) === 26 && Math.floor(v) === 19) color = shade(y, 3);
           else if (u > 4 && u < 40 && v > jaw + 1 && depth > 0.62 && Math.round((belly - v) * 1.1) % 2 === 0) color = shade(y, 0);
-          // Dark above, the throat pale below, dithered between, and the paleness fading out along the belly; the light
-          // from above catches the line of the back.
           else if (depth > pale + 0.15 || (depth > pale && dither(x, y, (depth - pale) / 0.15))) color = shade(y, 1);
           else if (v - back < 0.9 && u > 3) color = shade(y, -1);
-          // Knobs on the head, and a few barnacles on the chin.
           else if (u < 22 && v - back < 1.6 && hash(Math.floor(u * 1.4), 3) < 0.35) color = shade(y, -1);
           else color = shade(y, -2);
           if (u < 14 && depth > 0.5 && hash(Math.floor(u * 2), Math.floor(v * 2)) < 0.12) color = shade(y, 3);
@@ -417,7 +392,6 @@ function drawBloodyEyes(frame: Frame, eyes: Eyes) {
     frame.sprite(open < 0.5 ? [BLOODY_EYE[1]!] : BLOODY_EYE, x, open < 0.5 ? top + 1 : top, "x");
     frame.emit = 0;
   }
-  // The blood runs down from the first eye.
   const run = Math.min(9, Math.floor(eyes.age * 2.5));
   for (let j = 0; j < run; j++) frame.put(left + 1, top + 3 + j, j === run - 1 ? 18 : 12);
 }
@@ -445,20 +419,17 @@ function drawSerpent(frame: Frame, serpent: Serpent, water: Uint8Array, time: nu
       }
     }
   }
-  // A low crest along the back.
   for (let k = 10; k < 200; k += 7) {
     const [x, y, girth] = spine[k]!;
     const height = (k < 60 ? 3 : 2) * s;
     for (let h = 0; h < height; h++) frame.put(Math.round(x) + h, Math.round(y - girth) - 1 - h, body(x, y));
   }
-  // Photophores down its side; turned, they all burn red.
   frame.emit = worse ? 140 : 60;
   for (let k = 22; k < 250; k += 11) {
     const [x, y, girth] = spine[k]!;
     frame.put(Math.round(x), Math.round(y + girth * 0.2), worse ? 18 : Math.floor(k / 11) % 4 === 1 ? 8 : 17);
   }
   frame.emit = 0;
-  // Jaw and eye. Turned, the jaw hangs open on a row of teeth, and the eye is red.
   const [headX, headY] = spine[0]!;
   for (let i = -3 * s; i < 5 * s; i++) frame.put(Math.round(headX + i), Math.round(headY + 2 * s), worse ? 12 : body(headX, headY) - 1);
   if (worse) for (let i = -2 * s; i < 5 * s; i += 2) frame.put(Math.round(headX + i), Math.round(headY + 2 * s) - 1, 16);
@@ -471,19 +442,18 @@ function drawSerpent(frame: Frame, serpent: Serpent, water: Uint8Array, time: nu
 const inEllipse = (u: number, v: number, cx: number, cy: number, rx: number, ry: number) =>
   ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 <= 1;
 
-/** The anglerfish's shape, in its own 46x30 space, facing left. */
+/** The anglerfish's shape, in its own 46x30 space. */
 const angler = {
   lure: { x: 6, y: 2 },
   body: (u: number, v: number) =>
-    inEllipse(u, v, 27, 14, 13, 10.5) || // belly
-    inEllipse(u, v, 18, 10, 8, 5.5) || // upper jaw
-    inEllipse(u, v, 17, 20, 11, 5) || // lower jaw, jutting out
-    (u >= 38 && u <= 45 && Math.abs(v - 14) <= (u - 38) * 0.9 + 1), // tail
+    inEllipse(u, v, 27, 14, 13, 10.5) ||
+    inEllipse(u, v, 18, 10, 8, 5.5) ||
+    inEllipse(u, v, 17, 20, 11, 5) ||
+    (u >= 38 && u <= 45 && Math.abs(v - 14) <= (u - 38) * 0.9 + 1),
   upperLip: (u: number) => 15 - (22 - u) * 0.22,
   lowerLip: (u: number) => 15 + (22 - u) * 0.3,
 };
 
-/** A lure first, then, when it is close enough, the teeth behind it. */
 function drawAngler(frame: Frame, fish: Angler, water: Uint8Array, time: number, lights: Light[], worse: boolean) {
   const s = fish.scale * (worse ? GROWN : 1);
   const left = Math.round(fish.x);
@@ -492,7 +462,7 @@ function drawAngler(frame: Frame, fish: Angler, water: Uint8Array, time: number,
     const y = top + py;
     if (y < 0 || y >= frame.height) continue;
     const row = water[y]!;
-    const hide = row === 0 ? 1 : row - 1; // the body: one shade off the water
+    const hide = row === 0 ? 1 : row - 1;
     for (let px = Math.max(0, -left); px < Math.min(46 * s, frame.width - left); px++) {
       const u = (px + 0.5) / s;
       const v = (py + 0.5) / s;
@@ -500,28 +470,25 @@ function drawAngler(frame: Frame, fish: Angler, water: Uint8Array, time: number,
       const inside = angler.body(u, v);
       const column = Math.floor(u);
       if (u > 4 && u < 22 && v > angler.upperLip(u) && v < angler.lowerLip(u)) {
-        // The open mouth: needle teeth on every other column, and a dim red throat.
         const upper = angler.upperLip(column + 0.5);
         const lower = angler.lowerLip(column + 0.5);
         const upperTooth = angler.body(column + 0.5, upper - 0.5) && v - upper < 2 + Math.floor(hash(column, 1) * 2) + (column < 12 ? 1 : 0);
         const lowerTooth = angler.body(column + 0.5, lower + 0.5) && lower - v < 3 + Math.floor(hash(column, 2) * 2) + (column < 10 ? 1 : 0);
-        // Turned, the teeth are long and pale, blood runs from them, and the throat glows red.
         if (column % 2 === 1 && (upperTooth || lowerTooth)) frame.put(left + px, y, worse ? 16 : near < 16 ? 7 : 6);
         else if (worse && column % 4 === 1 && v - upper < 6 + hash(column, 3) * 4) frame.put(left + px, y, 12);
         else if (inside) frame.put(left + px, y, dither(left + px, y, 0.5) ? (worse ? 18 : 12) : worse ? 12 : 0);
       } else if (worse && (column === 20 || column === 21) && (Math.floor(v) === 8 || Math.floor(v) === 9)) {
         frame.emit = 200;
-        frame.put(left + px, y, column === 21 && Math.floor(v) === 8 ? 0 : 18); // the eye, red round a black pupil
+        frame.put(left + px, y, column === 21 && Math.floor(v) === 8 ? 0 : 18);
         frame.emit = 0;
       } else if (column === 21 && Math.floor(v) === 8) {
-        frame.put(left + px, y, 7); // the eye
+        frame.put(left + px, y, 7);
       } else if (inside) {
         const rim = !angler.body(u - 1, v) || !angler.body(u, v - 1);
         frame.put(left + px, y, rim ? (worse || near < 18 ? 12 : Math.min(3, row + 1)) : hide);
       }
     }
   }
-  // The stalk, arching forward from the top of the head to the lure.
   for (let k = 0; k <= 40; k++) {
     const t = k / 40;
     const u = (1 - t) ** 2 * 22 + 2 * t * (1 - t) * 13 + t * t * angler.lure.x;
@@ -557,10 +524,6 @@ function distance(age: number): number {
 type Pose = { cx: number; cy: number; away: number; open: number; reveal: number; eyes: number; near: boolean };
 type Behind = (x: number, y: number) => boolean;
 
-/**
- * The giant anglerfish, face on, coming at the diver, bloodied. Far off it is only its red lure; nearer, the lure lights
- * its face, then its eyes, and its mouth opens round the diver. Then the screen goes dark.
- */
 function drawLeviathan(frame: Frame, fish: Leviathan, focus: { x: number; y: number }, water: Uint8Array, lights: Light[], behindWords: Behind) {
   const { width: W, height: H } = frame;
   if (fish.age >= WIDE) {
@@ -568,7 +531,6 @@ function drawLeviathan(frame: Frame, fish: Leviathan, focus: { x: number; y: num
     frame.block = 255;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dither(x, y, dark)) frame.put(x, y, 0);
     frame.block = -1;
-    // Its face slams back at the screen out of the dark, shaking, and its jaws shut on it.
     const k = (fish.age - SCARE) / SCARE_SECONDS;
     if (k >= 0 && k < 1) {
       const shake = (seed: number) => (hash(Math.floor(fish.age * 40), seed) - 0.5) * 8 * (1 - k);
@@ -606,7 +568,6 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
   const mouthH = 0.55 * open;
   const lip = (u: number) => mouthH * Math.sqrt(Math.max(0, 1 - (u / 0.92) ** 2));
 
-  // The head, and the mouth: dark, with the gums red where the lure reaches.
   if (reveal > 0) {
     const [left, right] = [Math.max(0, Math.floor(cx - 1.4 * s)), Math.min(W - 1, Math.ceil(cx + 1.4 * s))];
     const [top, bottom] = [Math.max(0, Math.floor(cy - 1.3 * s)), Math.min(H - 1, Math.ceil(cy + 1 * s))];
@@ -620,20 +581,18 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
         // The throat swallows the light that falls into it.
         if (mouth <= 1) {
           frame.block = 255;
-          // The gums are bloody and the throat glows a dark red.
           const gums = mouth > 0.75 && lit(x, y) > 0.12 && dither(x, y, 0.6);
           put(x, y, gums ? 18 : dither(x, y, (0.3 - mouth) * 1.3) ? 12 : 0);
           frame.block = near ? 224 : -1;
           continue;
         }
-        // A ragged outline: warts and flaps of skin, and a lower jaw that juts out wider than the head.
         const angle = Math.atan2(v, u);
         const rag = 1 + 0.07 * (hash(Math.floor((angle + 4) * 9), 21) - 0.5) + 0.04 * Math.sin(angle * 13);
         const head = ((u / (1.25 * rag)) ** 2 + ((v + 0.15) / (1.05 * rag)) ** 2) <= 1;
         const jaw = ((u / (1.12 * rag)) ** 2 + ((v - 0.32) / (0.58 * rag)) ** 2) <= 1;
         if (!head && !jaw) continue;
         if (near) frame.block = 224;
-        // Mottled skin, in specks that keep to the fish.
+        // Specks that keep to the fish.
         const mottled = hash(Math.floor((x - Math.round(cx)) / 2), Math.floor((y - Math.round(cy)) / 2)) < 0.2;
         const light = lit(x, y) * (mottled ? 0.55 : 1);
         put(x, y, light > 0.38 || (light > 0.18 && dither(x, y, (light - 0.18) / 0.2)) ? 12 : light > 0.08 ? 3 : hide);
@@ -641,7 +600,6 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
     }
   }
 
-  // Needle teeth: the upper ones hang in, the longer lower ones splay out.
   if (near) frame.block = 224;
   if (reveal > 0.3) {
     for (const upper of [true, false]) {
@@ -658,12 +616,10 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
           const x = cx + (u + lean * t * long) * s;
           const y = Math.round(cy + (rootV + (upper ? t : -t) * long) * s);
           const light = lit(x, y);
-          // Stained red from the gums.
           const color = t < 0.35 ? (light > 0.15 ? 18 : 12) : light > 0.35 ? 16 : light > 0.15 ? 7 : light > 0.05 ? 6 : 5;
           const half = wide * (1 - t);
           for (let px = Math.round(x - half); px <= Math.round(x + half); px++) if (shown(px, y)) put(px, y, color);
         }
-        // And blood drips from the tips of some of the upper ones, longer as it comes.
         if (upper && hash(i, 15) < 0.5) {
           const tipX = Math.round(cx + (u + lean * long) * s);
           const tipY = Math.round(cy + (rootV + long) * s);
@@ -674,7 +630,6 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
     }
   }
 
-  // Small bloodshot eyes, each slit by a black pupil, and blood running down from them: the last thing to show.
   if (eyes > 0) {
     const r = Math.max(1, 0.065 * s);
     for (const side of [-1, 1]) {
@@ -695,7 +650,6 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
     }
   }
 
-  // The stalk, rising from the top of the head and arching forward, down to the lure that hangs before the face.
   const steps = Math.ceil(2 * s) + 4;
   const thick = Math.round(0.02 * s);
   for (let k = 0; k <= steps; k++) {
@@ -709,7 +663,6 @@ function drawFace(frame: Frame, fish: Leviathan, { cx, cy, away, open, reveal, e
   }
   frame.block = -1;
 
-  // The lure: a spark far off that grows and brightens as it nears.
   const r = 0.07 * s;
   frame.emit = 255;
   for (let y = Math.floor(lure.y - r); y <= Math.ceil(lure.y + r); y++) {

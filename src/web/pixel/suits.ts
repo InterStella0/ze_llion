@@ -887,7 +887,6 @@ export const SUITS = [
   LAST_BREATH,
   NAUTILUS,
 ];
-/** The colour that stands for each suit in a list. */
 export const SUIT_COLORS = [5, 9, 7, 20, 17, 18, 15, 10, 21, 11, 18, 7, 6, 10, 20, 7, 17, 15, 18, 16, 7, 15, 20, 15, 16, 21, 7, 9, 14, 18, 6, 10, 16];
 /** With the lantern out the brass goes a step darker too. */
 const DIM: Record<string, string> = { a: "R", o: "R", R: "r", c: "o", m: "T", T: "t" };

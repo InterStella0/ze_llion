@@ -15,7 +15,6 @@ export function drawOg(frame: Frame): Light[] {
   let lights: Light[] = [];
   for (let i = 0; i < 4; i++) lights = scene.draw(frame, game, { items: [], choice: 0 }, 1, 10 + i, true);
 
-  // Level with the diver, in the amber of the title screen.
   frame.emit = 110;
   drawText(frame, FONTS.huge, "HADAL", 114, 43, (row) => (row < 8 ? 16 : row < 22 ? 15 : 14));
   frame.emit = 0;

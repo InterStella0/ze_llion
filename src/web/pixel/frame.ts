@@ -45,7 +45,7 @@ export function hash(a: number, b: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** A soft light, in frame pixels. Drawn as a smooth glow over the crisp pixels. */
+/** A soft light, in frame pixels. */
 export type Light = { x: number; y: number; radius: number; rgb: [number, number, number]; strength: number };
 
 /**
@@ -319,7 +319,6 @@ export class Display {
       g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
 
-    // Solid things block the light behind them, with crisp pixel edges.
     g.globalCompositeOperation = "source-over";
     g.imageSmoothingEnabled = false;
     g.drawImage(this.shadeCanvas, 0, 0, width, height);

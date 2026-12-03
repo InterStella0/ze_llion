@@ -44,7 +44,6 @@ function build() {
     return { filter, gain };
   };
 
-  // The swell sweeps the filter so the surface noise brightens and dulls like passing waves.
   const surface = noise("ambient", "lowpass", 500);
   const swell = new OscillatorNode(context, { frequency: 0.13 });
   swell.connect(new GainNode(context, { gain: 300 })).connect(surface.filter.frequency);
@@ -72,7 +71,7 @@ function build() {
   }
   const tapeHiss = noise("ambient", "highpass", 4500);
   const wash = noise("effects", "bandpass", 1100);
-  // A chaos dive's music runs through the tape: muffled, with wow and flutter in its pitch.
+  // A chaos dive's music runs through the tape.
   const tape = new BiquadFilterNode(context, { type: "lowpass", frequency: 20000 });
   const musicBus = new GainNode(context);
   musicBus.connect(tape).connect(gains.music);
@@ -106,7 +105,6 @@ export class Sound {
   private bubble = 0;
   private typed = "";
   private seen = new WeakSet<object>();
-  /** The giant anglerfish whose face has come back at the screen. */
   private scares = new WeakSet<object>();
   private faults = 0;
   private losses = 0;
@@ -147,14 +145,14 @@ export class Sound {
     else this.note("effects", "triangle", 320, 110, 0.35, 0.25);
   }
 
-  /** The host changed the room's settings and every lantern went out: a new prompt's two pings, falling and softer. */
+  /** The host changed the room's settings and every lantern went out. */
   reset() {
     if (!this.playing) return;
     this.note("effects", "sine", 988, 960, 0.09, 0.5);
     this.note("effects", "sine", 740, 720, 0.09, 0.8, 0.005, 0.14);
   }
 
-  /** The host called those not ready in the room: a ship's bell struck twice, with the first two red blinks. */
+  /** The host called those not ready in the room. */
   call() {
     if (!this.playing) return;
     this.bell(pitch(24), 0.16, 1.4);
@@ -173,20 +171,20 @@ export class Sound {
     }
   }
 
-  /** A right answer in a swarm, heard at once: a small glint, keeping the bell for when it is played back. */
+  /** A right answer in a swarm, heard at once, keeping the bell for when it is played back. */
   noted() {
     if (!this.playing) return;
     this.note("effects", "sine", pitch(CHIME[4]!) * 2, pitch(CHIME[4]!) * 2, 0.05, 0.3);
   }
 
-  /** The air of a swarm's prompt is out: a bell struck twice, falling, which says time and not a loss. */
+  /** The air of a swarm's prompt is out: a bell which says time and not a loss. */
   timeUp() {
     if (!this.playing) return;
     this.bell(pitch(12), 0.2, 1.8);
     this.bell(pitch(7), 0.16, 1.6, 0.2);
   }
 
-  /** A right answer played back in a swarm: a short bell, higher the rarer the answer, so a diver's run of them climbs. */
+  /** A right answer played back in a swarm. */
   chime(rarity: number) {
     if (!this.playing) return;
     this.bell(pitch(CHIME[Math.round(rarity / 20)]!), 0.18, 0.9 + rarity / 100);
@@ -251,7 +249,7 @@ export class Sound {
       if (game.chaos) this.bell(311, 0.22, 3);
     }
     this.phase = game.phase;
-    // In a room or a swarm the prompt changes by itself: two rising pings say so. A swarm's prompt ends as its lamp is
+    // In a room or a swarm the prompt changes by itself: pings say so. A swarm's prompt ends as its lamp is
     // lit, whose bell says so already; the pings struck over it clash into a shrill noise.
     if ((scene.turn || game.swarm) && game.round > this.round && scene.lit <= this.lit) {
       this.note("effects", "sine", 740, 720, 0.16, 0.5);
@@ -325,7 +323,6 @@ export class Sound {
         this.note("ambient", "sine", 140, 210, 0.12, 3, 1.5);
         this.note("ambient", "sine", 210, 110, 0.1, 5, 2, 3);
       } else if (kind === "leviathan") {
-        // A groan a semitone apart, swelling as it comes, and something calling far off.
         this.note("ambient", "triangle", 73, 69, 0.3, 13, 9);
         this.note("ambient", "triangle", 78, 73, 0.3, 13, 9);
         this.note("ambient", "sine", 180, 120, 0.08, 4, 1.5, 6);
@@ -337,14 +334,13 @@ export class Sound {
     this.leviathan(scene, hidden);
   }
 
-  /** The scream as the giant anglerfish's face comes back out of the silent dark. */
   private leviathan(scene: Scene, hidden: boolean) {
     for (const creature of scene.ambient.creatures) {
       if (creature.kind !== "leviathan" || creature.age < SCARE || this.scares.has(creature)) continue;
       this.scares.add(creature);
       if (hidden) continue;
       this.burst("highpass", 1000, 0.5, 0.45);
-      this.note("effects", "triangle", 160, 40, 0.4, 0.5, 0.005, 0.38); // the jaws shut
+      this.note("effects", "triangle", 160, 40, 0.4, 0.5, 0.005, 0.38);
       this.note("effects", "sawtooth", 330, 60, 0.08, 0.9, 0.005);
       this.note("effects", "sawtooth", 349, 63, 0.08, 0.9, 0.005);
       this.note("effects", "triangle", 90, 30, 0.45, 1.6);
@@ -414,11 +410,7 @@ export class Sound {
     this.scared = glitch.scared;
   }
 
-  /**
-   * The music is made up as it goes: slow chords that swell and fade into each other, and a tune
-   * of lone notes that wanders over them. `dark` runs from 0 at the surface to 1 in the hadal zone:
-   * the deeper, the hollower the chords, and the fewer, lower and less sure the notes.
-   */
+  /** `dark` runs from 0 at the surface to 1 in the hadal zone. */
   private music(dt: number, dark: number) {
     this.chordIn -= dt;
     if (this.chordIn <= 0) {
@@ -430,7 +422,6 @@ export class Sound {
     }
     this.noteIn -= dt;
     if (this.noteIn <= 0) {
-      // Now and then two notes come close together; otherwise the tune takes its time.
       this.noteIn = Math.random() < 0.35 ? 0.9 : (3 + Math.random() * 4) * (1 + 1.5 * dark);
       this.step = Math.max(0, Math.min(9, this.step + [-2, -1, 1, 2][Math.floor(Math.random() * 4)]!));
       let tone = SCALE[this.step % 5]! + 12 * Math.floor(this.step / 5);
@@ -441,7 +432,7 @@ export class Sound {
     }
   }
 
-  /** One voice: it swells for `attack` seconds, slides from one pitch to another, and has died away after `seconds`. */
+  /** One voice: it swells for `attack` seconds and has died away after `seconds`. */
   private note(kind: Kind, shape: OscillatorType, from: number, to: number, level: number, seconds: number, attack = 0.005, delay = 0) {
     const { context, gains } = this.rig!;
     const start = context.currentTime + delay;

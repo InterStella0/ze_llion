@@ -12,7 +12,6 @@ await $`google-chrome --headless=new --disable-gpu --hide-scrollbars --force-dev
 console.log("src/web/og-2.png");
 
 const COLORS: Record<string, number> = { "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, w: 11, r: 12, R: 13, o: 14, a: 15, c: 16 };
-// The browser tab's icon has no background; the phone's home-screen icon has the water of the game behind it.
 await Bun.write(`${web}/favicon.png`, png(HELMET, 2, 0, null));
 await Bun.write(`${web}/apple-touch-icon.png`, png(HELMET, 10, 10, 2));
 console.log("src/web/favicon.png\nsrc/web/apple-touch-icon.png");

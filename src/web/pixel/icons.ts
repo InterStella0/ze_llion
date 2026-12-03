@@ -11,20 +11,19 @@ const KEY = [
   "6...666666", "6...6..6.6", ".666...6.6", "..........", "..........",
 ];
 
-// A turning arrow, in amber so a new version is noticed.
+// In amber so a new version is noticed.
 const UPDATE = [
   "...aaaa..a", ".aa....a.a", ".a......aa", "a.....aaaa", "a.........",
   "a.........", "a........a", ".a......a.", ".aa....aa.", "...aaaa...",
 ];
 
-/** The icons at the top right stand in slots counted from the right edge, the cog always in the first, clear of the edges. */
 const SIZE = 10;
 const TOP = 4;
 const RIGHT = 5;
 const SLOT = SIZE + 5;
 const leftOf = (frame: Frame, slot: number) => frame.width - RIGHT - SIZE - slot * SLOT;
 
-/** Under the pointer an icon is lit as a line in focus is: cream, and glowing. */
+/** Under the pointer an icon is lit as a line in focus is. */
 const lit = (rows: string[]) => rows.map((row) => row.replace(/[^.]/g, "c"));
 
 function drawIcon(frame: Frame, rows: string[], slot: number, hover: boolean, glow?: string) {

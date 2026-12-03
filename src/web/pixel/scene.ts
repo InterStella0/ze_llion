@@ -26,16 +26,15 @@ const DIVER_X = 84;
 const SURFACE_ROW = -14;
 /** Rows of rock generated above row 0, so that array indices stay positive. */
 const PAD = 300;
-/** How far the water darkens towards an open panel. */
 const SOFT_EDGE = 44;
 const ROWS = PAD + rowOf(11000) + 300;
-/** Where a world row's rock is found. There is no floor: below the rock that was generated, the trench repeats. */
+/** There is no floor: below the rock that was generated, the trench repeats. */
 function rockAt(row: number): number {
   const r = row + PAD;
   return r < 1 ? 1 : r <= ROWS - 3 ? r : PAD + ((r - PAD) % (ROWS - 3 - PAD));
 }
 
-/** A `note` of something that went wrong is said in place of the line under the title. */
+/** A `note` says what went wrong. */
 export type Menu = { items: string[]; choice: number; note?: string };
 const MENU_ROW = 13;
 
@@ -43,21 +42,14 @@ export const LAMP_LIT = [".rRo.", "rRRRo", ".aca.", ".ccc.", ".aca.", "rRRRo"];
 export const LAMP_DEAD = [".555.", "56665", "5...5", "5.x..", "5...5", "56665"];
 export const LANTERN = [".rRo.", "rRRRo", ".aca.", "accca", ".aca.", "rRRRo", ".rRo."];
 export const LANTERN_OUT = [".rrR.", "rrrrR", ".434.", "43334", ".434.", "rrrrR", ".rrR."];
-/** A lantern that is out, blinking red like the submarine's warning lamps: the host has called its diver to get ready. */
 const LANTERN_CALLED = [".rrR.", "rrrrR", ".xxx.", "xxcxx", ".xxx.", "rrrrR", ".rrR."];
-/** A small light that stays with the lamp it woke at. */
 export const FRY = [".m.", "mwm", "T.T"];
 const ARROW = ["77777", ".777.", "..7.."];
 const UP = ["..6..", ".666.", "66666"];
 const DOWN = ["66666", ".666.", "..6.."];
 const HEART = ["xx.xx", "xxxxx", "xxxxx", ".xxx.", "..x.."];
 const SPENT = ["55.55", "5.5.5", "5...5", ".5.5.", "..5.."];
-/** The lantern of a diver who is out of a room's dive, after their name at the top of the screen. */
 const OUT = ["rrrrR", ".434.", "43334", ".434.", "rrrrR"];
-/**
- * The submarine of a chaos dive, bow to the right. Its warning lamps blink in two groups, "x" and "X"; the screw is
- * the first column. It holds the diver by the helmet in a clamp under its keel.
- */
 const SUB = [
   "..........................x",
   "..........................5",
@@ -78,48 +70,44 @@ const SUB = [
 ];
 const CLAMP_SHUT = ["...66...", "...67...", "67777776", "7......7", "7......7"];
 const CLAMP_OPEN = ["...66...", "...67...", "67777776", ".7....7."];
-/** The buoy the line hangs from in a chaos dive, once the submarine has gone. */
 const BUOY = ["..X..", "..5..", ".rRo.", "rRRRo", ".rrR."];
 const DARKER: Record<string, string> = { "6": "5", "5": "4", "4": "3", "3": "2", "2": "1", "1": "0", x: "r", r: "0", R: "r", o: "R", a: "o", c: "a" };
 /** The same, for every colour a suit is made of: a diver sinking out of sight goes all the way to black. */
 const DEEPER: Record<string, string> = { ...DARKER, "7": "6", w: "m", m: "T", T: "t", t: "1", l: "G", G: "g", g: "1", v: "2" };
-/** The drop-off, in seconds from its start: the clamp opens, and the submarine sets off. */
+/** In seconds from the start of the drop-off. */
 const RELEASE = 1.4;
 const LEAVE = 1.9;
-/** How far above its place on the line the clamp holds the diver. */
 const CLAMPED = 7;
 
 /** A diver of a room. */
 export type Crew = {
-  /** The line they hang on, counted from the left; the first hangs where the single-player diver does. */
+  /** The line they hang on, counted from the left. */
   slot: number;
   suit: number;
   name: string;
   lit: boolean;
-  /** The camera follows this one. */
   focus: boolean;
   /** Metres. */
   depth: number;
   lamps?: Lamp[];
-  /** Their depth stands over their name: another player's, in a dive. */
   depthLabel?: boolean;
   hearts?: number;
-  /** Hauled up in "longest": their line and lamps stay, and they are named at the top of the screen. */
+  /** Hauled up in "longest". */
   out?: boolean;
-  /** Their turn ended `dying` seconds ago and put them out of the dive: they are seen dying, then hauled up (see `dying`). */
+  /** Their turn ended `dying` seconds ago and put them out of the dive. */
   dying?: number;
   /** Their answers are being played back in a swarm: they sink faster, to keep up with the answers as they come out. */
   quick?: boolean;
   /** Being hauled up at the end of a dive: shown exactly at `depth`, which is given afresh every frame. */
   hauled?: boolean;
   host?: boolean;
-  /** The host has muted them: marked where a host's crown would be. A host is never muted. */
+  /** A host is never muted. */
   muted?: boolean;
-  /** They went out of the room `t` seconds ago, and are seen going: hauled up their line, yanked up it, cut loose, or let go of it as a ghost. */
+  /** They went out of the room `t` seconds ago. */
   going?: { how: Going; t: number };
   /** The crown came to them `t` seconds ago, from the diver named `from`. */
   crowned?: { from: string; t: number };
-  /** In a room before a dive: the player's own diver, marked over the name. */
+  /** In a room before a dive: the player's own diver. */
   you?: boolean;
   /** In a room before a dive: how deep they went in the last dive. */
   lastDepth?: number;
@@ -127,10 +115,10 @@ export type Crew = {
   called?: number;
   /**
    * In a room before a dive: how many times they have spoken there; in a swarm, how many answers they have given to the
-   * prompt. Each time, a few bubbles rise from their helmet.
+   * prompt.
    */
   spoken?: number;
-  /** The player's own diver: seconds since they made or joined the room, while how to talk is shown over them. */
+  /** The player's own diver: seconds since they made or joined the room, while how to talk is shown. */
   joined?: number;
 };
 /** What a diver of a room last said, `age` seconds ago, by the name they are hung by. */
@@ -152,7 +140,7 @@ const SNAP = 0.6;
 const JOLT = 0.25;
 /** How long the lantern of a diver the host called blinks red, in seconds. */
 export const CALL_SECONDS = 3;
-/** Whether a called diver's lantern is in a red blink: on for a third of a second, off for the next. */
+/** Whether a called diver's lantern is in a red blink. */
 const alarmed = ({ lit, called }: Pick<Crew, "lit" | "called">) => !lit && called !== undefined && Math.floor(called * 3) % 2 === 0;
 
 /** How long the crown flies from one host to the next, and how long it glints once it is there. */
@@ -162,9 +150,7 @@ export const GLINT_SECONDS = 0.6;
 /**
  * Where a diver who went out of the room is as they go: how far down (up, below 0) and across from their place, how
  * far they have faded (0 to 1), how far they are a ghost (0 to 1), and whether their lantern still burns. One who left
- * is hauled up gently, one removed is jolted and yanked up, both just out of sight (`hidden` pixels up) as their time
- * runs out; one banned has their lantern sputter out and their line snap, and sinks into the dark. One who becomes a
- * ghost lets go of their line, their lantern out, turns into one as they drift off it, and fades away.
+ * or was removed is just out of sight, `hidden` pixels up, as their time runs out.
  */
 function going({ how, t }: NonNullable<Crew["going"]>, hidden: number): { dy: number; dx: number; fade: number; lit: boolean; spirit: number } {
   if (how === "ghost") {
@@ -188,8 +174,8 @@ const SPUTTER_AT = 0.5;
 const LIGHTS_OUT = 1.5;
 /**
  * Where a diver who has gone out of a room's dive is, `t` seconds after their turn ended, and whether their lantern
- * still burns: it sputters out, they go limp and sag on the line, and once the verdict's pause is over they are hauled
- * slowly up, `hidden` pixels, out of sight just before the next turn. The camera stays on them throughout.
+ * still burns. Once the verdict's pause is over they are hauled up `hidden` pixels, out of sight just before the next
+ * turn.
  */
 function dying(t: number, hidden: number): { dy: number; lit: boolean; limp: boolean } {
   const lit = t < SPUTTER_AT || (t < LIGHTS_OUT && hash(Math.floor(t * 14), 11) > (t - SPUTTER_AT) / (LIGHTS_OUT - SPUTTER_AT));
@@ -199,7 +185,7 @@ function dying(t: number, hidden: number): { dy: number; lit: boolean; limp: boo
   return { dy: sag - Math.round((hidden + sag) * q * q), lit, limp: t >= LIGHTS_OUT };
 }
 
-/** A diver turning into a ghost, `amount` of the way (0 to 1): up to two steps darker, a third of their pixels gone and shimmering. */
+/** A diver turning into a ghost, `amount` of the way (0 to 1). */
 function spectral(rows: string[], time: number, amount: number): string[] {
   if (amount <= 0) return rows;
   const shift = Math.floor(time * 3);
@@ -214,7 +200,6 @@ function spectral(rows: string[], time: number, amount: number): string[] {
 }
 
 
-/** A diver fading into the dark: a few steps darker first, then a growing share of their pixels gone into the water. */
 function faded(rows: string[], fade: number): string[] {
   if (!fade) return rows;
   const steps = Math.min(3, Math.ceil(fade * 4));
@@ -235,7 +220,7 @@ export type Turn = {
   /** The answers already given to the prompt. */
   taken: string[];
   refusedTaken: boolean;
-  /** Shown while someone else's diver is on screen; null for one who only watches. */
+  /** Null for one who only watches. */
   ownDepth: number | null;
   /** How many in the room only watch. */
   watching: number;
@@ -255,25 +240,20 @@ export type Turn = {
   swarm?: { mine: SwarmAnswer[]; repeated: boolean; showing: string | null; played: { scored: Scored[]; out: number; started: boolean } | null };
 };
 const LINE_GAP = 64;
-/** How many of the player's latest answers to a swarm's prompt stand under what they type, and the seconds one takes to leave the row. */
+/** How many of the player's latest answers to a swarm's prompt are shown, and the seconds one takes to leave the row. */
 const SHOWN_ANSWERS = 5;
 const LEAVE_SECONDS = 0.35;
-/**
- * The mark over the player's own diver in a room; how much longer the lines are there, so the mark has room under
- * the hull; and how far a narrow screen hangs every other diver further down.
- */
 const CARET = ["aaaaa", ".aaa.", "..a.."];
-/** A speech mark: shown with "Tab" over the player's own diver for a moment after they join a room, and on a phone the button that opens what they say in a dive. */
 const SPEECH = [".#####.", "#.....#", "#.#.#.#", "#.....#", ".#####.", ".#....."];
-/** How long that is shown, and for how much of the end of that it is dim, in seconds. */
+/** How long the speech mark is shown after joining a room, and for how much of the end of that it is dim, in seconds. */
 const HINT_SECONDS = 5;
 const HINT_FADE = 1;
 const LONGER = 14;
 const STAGGER = 44;
 
 /**
- * In a room before a dive every place along the boat is in view: as far apart as the screen allows, up to the usual
- * gap, and centred. `across` is how far the camera has moved to the right for that.
+ * In a room before a dive every place along the boat is in view. `across` is how far the camera has moved to the right
+ * for that.
  */
 export function lobbyPlaces(width: number): { gap: number; across: number } {
   const gap = Math.min(LINE_GAP, Math.floor(width / MAX_PLAYERS));
@@ -296,7 +276,6 @@ export function approach(from: number, to: number, rate: number, least: number):
   return from + (Math.abs(eased) > Math.abs(step) ? eased : step);
 }
 
-/** A light as the pixel art sees it: it tints rock and snow in bands, without any blur. */
 type Lit = { x: number; y: number; r: number; i: number };
 
 function seeded(seed: number) {
@@ -360,11 +339,9 @@ export class Scene {
   /** The screen row the diver hangs at, and the row under the prompt and the air: a panel is set out from these. */
   base = 0;
   hudBottom = 0;
-  /** Where the words of a dive (the prompt, the air, the answer) begin, from the left. */
   private hudLeft = 0;
   /** Where the diver is on their way to hang, while `base` moves: -1 before the first frame. */
   private place = -1;
-  /** Whether the screen is worked by touch: what is drawn to press says so. */
   touch = false;
   /** The screen rows a panel lies over, where it lies over the rock: no zone is named there. */
   hush: [top: number, bottom: number] | null = null;
@@ -381,7 +358,7 @@ export class Scene {
   private travel: { name: string; depth: number; across: number; time: number } | null = null;
   /** The depth of the diver in focus, as shown: theirs even while the camera is still on its way. */
   private held = 0;
-  /** Where each diver of a room is along the boat, as shown: they slide over when one before them has gone. */
+  /** Where each diver of a room is along the boat, as shown. */
   private slots = new Map<string, number>();
   /** Where the crown set out from, by the name of the diver it is flying to. */
   private flights = new Map<string, { x: number; y: number }>();
@@ -390,12 +367,12 @@ export class Scene {
   /** The player's own suit, out of a room. */
   suit = 0;
   /**
-   * The player is in a room and no dive is on: every place along the boat is shown, and the words lie in a dock at the
-   * foot of the screen. `floor` is the row under the lowest diver, which the dock does not climb over.
+   * The player is in a room and no dive is on. `floor` is the row under the lowest diver, which the dock does not climb
+   * over.
    */
   lobby = false;
   floor = 0;
-  /** What each diver of a room last said, and what the player is typing to say (null while they are not): over the divers before a dive. */
+  /** What each diver of a room last said, and what the player is typing to say (null while they are not). */
   chat: Chat[] = [];
   draft: Draft | null = null;
   /** The letters selected in what the player types (from `selection` in ui.ts): of the draft while there is one, else of the answer. */
@@ -403,12 +380,12 @@ export class Scene {
   /** Where what the player is typing was drawn, for the field that takes it to be laid over. */
   speaking: { x: number; y: number; w: number; h: number } | null = null;
   /**
-   * On a phone in a dive, while the player may talk: the button that opens what they say, lit while it is open; and
-   * where it was drawn, for the page's own button to be laid over.
+   * On a phone in a dive, while the player may talk: the button that opens what they say; and where it was drawn, for
+   * the page's own button to be laid over.
    */
   talkButton: "closed" | "open" | null = null;
   talkBox: { x: number; y: number; w: number; h: number } | null = null;
-  /** The box behind an open panel's words, out to the right edge of the screen, where the sea is darker (see `draw`). */
+  /** The box behind an open panel's words, out to the right edge of the screen (see `draw`). */
   shade: { left: number; top: number; bottom: number } | null = null;
   /** Where each diver of a room stands on the frame, by name, as last drawn, and the one whose control has the focus. */
   places = new Map<string, { x: number; y: number; w: number; h: number }>();
@@ -432,7 +409,7 @@ export class Scene {
   /** How starved of air the diver is, from 0 (fine) to 1 (out). */
   panic = 0;
 
-  /** The red at the edges of the screen, and the heartbeat: for the player whose air it is, not for those who watch. */
+  /** For the player whose air it is, not for those who watch. */
   get alarm(): number {
     return !this.turn || this.turn.yours ? this.panic : 0;
   }
@@ -459,7 +436,6 @@ export class Scene {
       this.across = 0;
       const gap = game.depth - this.depth;
       if (game.phase === "ascent") {
-        // The dive is over: the diver is hauled back up the line, gently at both ends.
         const t = Math.min(1, game.phaseTime / ascentSeconds(game.depth));
         this.depth = game.depth * (1 - t * t * (3 - 2 * t));
       } else if (game.phase === "done") {
@@ -479,7 +455,6 @@ export class Scene {
     this.shifted = across;
 
     const wide = W >= 300;
-    // On a narrow screen the prompt runs across the top, and the diver hangs under it with room below for the answer.
     const asked = !wide && (game.phase === "ask" || game.phase === "verdict") && !!game.prompts[game.round];
     // In a room the boat rises a little, to leave open water between the divers and the dock.
     const goal = asked ? Math.min(Math.max(H * 0.36, this.hudBottom + 12), H - 76) : H * (this.lobby ? (wide ? 0.28 : 0.2) : 0.36);
@@ -492,7 +467,7 @@ export class Scene {
       this.reached.clear();
       this.ambient.clear();
     }
-    /** The lamps of a line that are in view. A lit one shows once its diver has come down to it, and flares then. */
+    /** The lamps of a line that are in view. A lit one shows once its diver has come down to it. */
     const hang = (marks: Map<number, number>, list: Lamp[], depth: number, x: number) => {
       if (!list.length) marks.clear();
       return list.flatMap((lamp, i) => {
@@ -505,14 +480,12 @@ export class Scene {
         const stacked = list.slice(0, i).filter((other) => other.depth === lamp.depth).length;
         const y = screenY(rowOf(lamp.depth)) + 2 + stacked * 10;
         if (y < -70 || y > H + 70) return [];
-        // Older lamps burn lower; a lamp flares as it is lit.
         const newer = list.slice(i + 1).filter((other) => other.lit).length;
         const flare = Math.max(0, 1 - (time - (reachedAt ?? 0)) / 0.9);
         return [{ lit: lamp.lit, x: x - (CHAIN_X - LAMP_X), y, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
       });
     };
 
-    // On a wide screen as many as fit beside the words; in a dive on a narrow one, the diver in focus and the one before.
     // A chaos diver whose air ran out has a dead lantern.
     const members: Crew[] = crew?.map((diver) => ({ ...diver, slot: this.slots.get(diver.name) ?? diver.slot })) ?? [
       { slot: 0, suit: this.suit, name: "", lit: game.phase !== "lost", focus: true, depth: game.depth, lamps: game.lamps },
@@ -520,8 +493,7 @@ export class Scene {
     // In a room of ghosts alone nobody hangs on a line.
     const focus = members.find((diver) => diver.focus) ?? members[0] ?? { slot: 0 };
     const lineX = (slot: number) => Math.round(CHAIN_X + slot * this.gap - across);
-    // In a room the lines are longer, and on a narrow screen every other diver hangs lower still, so that names have
-    // room; sliding between places, smoothly.
+    // In a room the lines are longer, and on a narrow screen every other diver hangs lower still, so that names have room.
     const staggered = (slot: number) => Math.round(this.spread * (LONGER + (wide ? 0 : (STAGGER * (1 - Math.cos(Math.PI * slot))) / 2)));
     const near = (slot: number, to: number) => Math.round(slot) === Math.round(to);
     const lines = members
@@ -548,8 +520,7 @@ export class Scene {
     if (lead) this.focus = { x: lead.x + 10, y: lead.y + 12 };
     const sub = vessel(game);
 
-    // In the last third of the air the lantern sputters and the dark begins to pulse red. A swarm's air running out only
-    // means time is up, so the alarm stops with it.
+    // A swarm's air running out only means time is up, so the alarm stops with it.
     const timeUp = (game.swarm || this.turn?.swarm) && game.air <= 0;
     const starved = game.phase === "ask" && !timeUp ? Math.max(0, 1 - game.air / (this.full(game) / 3)) : 0;
     this.panic += (starved - this.panic) * Math.min(1, dt * 5);
@@ -577,11 +548,9 @@ export class Scene {
       if (W > H) edges.push([W + radius / 6, H / 2]);
       for (const [x, y] of edges) lights.push({ x: x!, y: y!, radius, rgb: [210, 40, 70], strength });
     }
-    // The warning lamps of the submarine, and of the buoy: they blink in turn.
     const blink = Math.floor(time * 3) % 2 === 0;
     const sunk = (name: "x" | "X", rows: string[], left: number, top: number, fade = 0) =>
       rows.flatMap((row, j) => [...row].flatMap((char, i) => (char === name && fade < 0.85 ? [{ x: left + i + 0.5, y: top + j + 0.5, radius: 20, rgb: [210, 40, 70] as Light["rgb"], strength: 0.55 * (1 - fade) }] : [])));
-    // Each holds a diver's helmet in its clamp, CLAMPED rows above their place on the line, and rides the waves with them.
     const subs = sub ? lines.map((line) => ({ x: line.x - 16 + sub.dx, y: screenY(0) - 19 - CLAMPED + sub.dy + (sub.dx ? 0 : Math.round(Math.sin(time * 1.3 + line.slot * 2))) })) : [];
     if (sub) for (const at of subs) lights.push(...sunk(blink ? "x" : "X", SUB, at.x, at.y, sub.fade));
     if (game.chaos && !sub && Math.floor(time * 1.2) % 2 === 0) for (const line of lines) lights.push(...sunk("X", BUOY, line.x - 2, screenY(SURFACE_ROW) - 3));
@@ -606,7 +575,6 @@ export class Scene {
       return value;
     };
 
-    // Water, darkening with depth, and a night sky above it.
     frame.clear();
     if (this.water.length !== H) {
       this.water = new Uint8Array(H);
@@ -638,7 +606,6 @@ export class Scene {
     }
 
     const surface = screenY(SURFACE_ROW);
-    // The boat the lines hang from: one hull, a wheelhouse over every line.
     const slots = members.map((diver) => diver.slot);
     if (!game.chaos && surface > -20 && surface < H + 20) {
       // In a room the hull runs under every place, taken or not.
@@ -655,8 +622,8 @@ export class Scene {
       frame.block = -1;
     }
 
-    // The far wall of the trench, at the right of the world. In a room the world goes on past the last line, and before
-    // a dive, with every place close together, the wall stands off the screen.
+    // In a room the world goes on past the last line, and before a dive, with every place close together, the far wall
+    // stands off the screen.
     const wall = W + Math.max(...slots) * this.gap - across + Math.round(this.spread * W);
     const end = Math.min(W, wall);
     for (let y = 0; y < H; y++) {
@@ -666,7 +633,6 @@ export class Scene {
       for (let x = wall - reach; x < end; x++) frame.put(x, y, Math.max(0, water[y]! - 1));
     }
 
-    // Far lights: other lives, a long way off.
     for (let cy = Math.floor(rowAt(0) / 24); cy <= Math.floor(rowAt(H) / 24); cy++) {
       if (depthOf(cy * 24) < 800) continue;
       for (let cx = Math.max(4, Math.floor(across / 24)); cx * 24 - across < W; cx++) {
@@ -707,8 +673,7 @@ export class Scene {
 
     const boundaries = ZONES.map((from, i) => ({ from, name: t().dive.zones[i]!.short, y: screenY(rowOf(from)) })).slice(1);
 
-    // The sea behind an open panel's words goes two shades darker, with all that swims in it, and darkens towards them
-    // around their box, so the two meet without an edge. As the box grows or shrinks, the darkening around it follows.
+    // The sea behind an open panel's words darkens towards them around their box, so the two meet without an edge.
     const box = this.shade;
     const ease = (from: number, to: number) => approach(from, to, 1 - Math.exp(-dt * 12), 60 * dt);
     const shaded = (this.shaded = box && this.shaded ? { left: ease(this.shaded.left, box.left), top: ease(this.shaded.top, box.top), bottom: ease(this.shaded.bottom, box.bottom) } : box);
@@ -730,7 +695,6 @@ export class Scene {
       }
     }
 
-    // The near wall: a silhouette, lit only where a lamp reaches. In a room it stands left of the first line.
     const shift = -across;
     frame.block = 224;
     for (let y = 0; y < H; y++) {
@@ -751,22 +715,19 @@ export class Scene {
         if (crack && !rim) level = Math.max(0, level - 1);
         frame.put(x, y, (rim ? [2, 12, 13, 14] : [0, 1, 12, 13])[level]!);
       }
-      // Snow settles on the ledges.
       for (let x = Math.max(0, above + 1); x <= Math.min(edge, W - 1); x++) {
         const lit = rockLight(x, y);
         frame.put(x, y, lit > 0.3 ? 15 : lit > 0.17 ? 14 : lit > 0.08 ? 13 : 3);
       }
     }
 
-    // Kelp grows from the ledges of the wall where the sun still reaches, tall near the surface and shorter below; lower
-    // down only tufts of grass, and then nothing. It sways, and a lamp nearby lights it.
     frame.block = -1;
     for (let y = 0; y < H; y++) {
       const row = rowAt(y);
       if (row < 1 || row > KELP_ROWS) continue;
       const r = row + PAD;
       const edge = this.rock.edge[r]! + shift;
-      // Only a ledge, where the wall steps out, holds anything: one or two stalks from its outer edge.
+      // Only a ledge, where the wall steps out, holds anything.
       if (edge <= this.rock.edge[r - 1]! + shift) continue;
       const deep = row / KELP_ROWS;
       for (const [k, x] of [edge, edge - 2].entries()) {
@@ -777,14 +738,12 @@ export class Scene {
         const sway = Math.sin(time * 0.8 + row * 0.9 + k * 2);
         for (let h = 1; h <= tall; h++) {
           const up = h / tall;
-          // It leans out from the wall into the water, more towards its tip, and sways there.
           const px = Math.round(x + 1 + h * (kelp ? 0.3 : 0.4) + sway * (kelp ? 2.5 : 1) * up ** 1.5);
           const py = y - h;
           if (py < 0 || rowAt(py) <= SURFACE_ROW || behindWords(px, py)) continue;
           if (px <= this.rock.edge[Math.max(1, rowAt(py) + PAD)]! + shift) continue;
           const lit = rockLight(px, py);
           frame.put(px, py, lit > 0.29 && up > 0.6 ? 21 : lit > 0.12 ? 20 : 19);
-          // Blades off the stalk, now on one side, now on the other.
           if (kelp && h % 5 === 3 && h < tall - 1) frame.put(px + (h % 10 === 3 ? 1 : -1), py - 1, lit > 0.12 ? 20 : 19);
         }
       }
@@ -821,7 +780,6 @@ export class Scene {
         frame.put(x, y, color);
       }
     }
-    // A place nobody has taken: a slack line with its hook.
     if (this.lobby) {
       for (let slot = 0; slot < MAX_PLAYERS; slot++) {
         if (members.some((diver) => Math.round(diver.slot) === slot)) continue;
@@ -842,7 +800,7 @@ export class Scene {
         frame.emit = 0;
       } else {
         frame.sprite(LAMP_DEAD, lamp.x, lamp.y);
-        frame.put(lamp.x + 5, lamp.y + 4, 5); // shards
+        frame.put(lamp.x + 5, lamp.y + 4, 5);
         frame.put(lamp.x + 3, lamp.y + 7, 5);
       }
     }
@@ -852,11 +810,9 @@ export class Scene {
       for (const line of lines) frame.sprite(lit(BUOY, "X", Math.floor(time * 1.2) % 2 === 0), line.x - 2, screenY(SURFACE_ROW) - 3, "x");
       if (sub) {
         let rows = lit(lit(SUB, "x", blink), "X", !blink);
-        // The screw turns while the submarine moves.
         if (sub.dx && Math.floor(time * 10) % 2) rows = rows.map((row, j) => (j === 11 || j === 13 ? `.${row.slice(1)}` : row));
         for (let k = 0; k < Math.floor(sub.fade * 4); k++) rows = rows.map((row) => row.replace(/[^.]/g, (char) => DARKER[char] ?? char));
         for (const at of subs) {
-          // Under the waterline it is a step darker.
           const shown = rows.map((row, j) => (at.y + j > screenY(SURFACE_ROW) ? row.replace(/[^.x]/g, (char) => DARKER[char] ?? char) : row));
           frame.sprite(shown, at.x, at.y, "x");
         }
@@ -864,7 +820,6 @@ export class Scene {
     }
     frame.block = -1;
 
-    // Bubbles climbing the line from the helmet of the diver in focus: a burst as the clamp lets go.
     if (game.phase !== "drop") this.freed = false;
     else if (!this.freed && game.phaseTime >= RELEASE && lead) {
       this.freed = true;
@@ -908,7 +863,6 @@ export class Scene {
     for (const { x, y, suit, lit, called, fade, going: away, dying: dead, spirit } of lines.filter((line) => !line.out).sort((a, b) => Number(a.focus) - Number(b.focus))) {
       // One hauled up goes into the boat, under its hull.
       const top = (away && away.how !== "banned") || dead !== undefined ? surface + 1 : -Infinity;
-      // One becoming a ghost is part ghost.
       const draw = (rows: string[], left: number, from: number, glow?: string) =>
         frame.sprite(spectral(faded(rows.slice(Math.max(0, top - from)), fade), time, spirit), left, Math.max(from, top), spirit ? undefined : glow);
       // They let go of the line once they are more ghost than diver.
@@ -922,14 +876,12 @@ export class Scene {
     if (sub && sub.fade < 0.5) for (const at of subs) frame.sprite(sub.open ? CLAMP_OPEN : CLAMP_SHUT, at.x + 22, at.y + 16);
     frame.block = -1;
 
-    // In a room, their names over them, and over another player's their depth.
     const { tiny, large } = FONTS;
     const right = wide && !everyPlace ? 180 : W - 2;
     // In a room a name has its own place, or two on a narrow screen where its neighbours hang lower.
     const room = Math.round(this.gap) * (wide ? 1 : 2) - 6;
     // Where the depth at the bottom right begins: a name at the bottom edge goes above it rather than into it.
     const depthLeft = game.phase === "title" ? W : W - 17 - measure(large, formatMeters(this.reading).toUpperCase()) - measure(tiny, t().dive.depth);
-    // And where the player's own hearts at the bottom left end.
     const heartsRight = this.turn?.hearts == null ? 0 : 8 + this.ownWidth(W);
     /** Where each name's crown is, or would be. */
     const crowns = new Map<string, { x: number; y: number }>();
@@ -941,7 +893,7 @@ export class Scene {
     const anchors = new Map<string, { cx: number; y: number; down: boolean }>();
     for (const line of lines) {
       if (!line.name) continue;
-      // One going is named on the way, fading with them, until they are in the boat or out of view.
+      // One going is named on the way, until they are in the boat or out of view.
       if (line.going) {
         if (line.y - 9 > surface && line.y < H) drawText(frame, tiny, line.name, Math.max(2, line.x + 10 - (measure(tiny, line.name) >> 1)), line.y - 9, 6 - Math.min(2, Math.floor(line.fade * 3)));
         crowns.set(line.name, { x: line.x + 10 - (measure(tiny, line.name) >> 1) - 7, y: line.y - 9 });
@@ -961,7 +913,6 @@ export class Scene {
       const above = line.out || line.y + 25 < 0;
       const below = !above && line.y > H - 6;
       if (above || below) {
-        // Out of view above or below, or out of the dive: named at that edge of the screen, on their line.
         const text = tag ? `${line.name} ${tag}` : line.name;
         const width = 7 + crown + measure(tiny, text) + hearts;
         const x = Math.max(2, Math.min(right - width, line.x + 10 - (width >> 1)));
@@ -1011,12 +962,12 @@ export class Scene {
       anchors.set(line.name, { cx: line.x + 10, y: (under ? line.y : tag ? y - 8 : y) - (line.you && !under ? 6 : 0) - 1, down: false });
       if (line.you) {
         frame.emit = 90;
-        // Over the middle of the crown and name, which stand centred over the diver; `end` is past the gap after the last letter.
+        // `end` is past the gap after the last letter.
         const middle = (x + end - tiny.gap - 1) >> 1;
         const bob = Math.round(Math.sin(time * 2.4));
         frame.sprite(CARET, middle - 2, y - 6 + bob, "a");
         frame.emit = 0;
-        // Just after joining, "Tab" and a speech mark over it say how to talk; a phone has no Tab, and shows the mark alone.
+        // Just after joining, "Tab" and a speech mark say how to talk; a phone has no Tab, and shows the mark alone.
         const talking = this.draft !== null || this.chat.some((chat) => chat.name === line.name && chat.age < speechSeconds(chat.text));
         if (line.joined !== undefined && line.joined < HINT_SECONDS && !talking) {
           const color = line.joined > HINT_SECONDS - HINT_FADE ? "5" : "7";
@@ -1036,7 +987,6 @@ export class Scene {
       }
     }
 
-    // What a diver says rises a little over them and stays a while; what the player types stands over their own diver.
     // One not in view says it at the bottom left, after their name, as does one in a dive whose words would reach up into
     // the prompt; in the room, where the words lie at the bottom, a ghost says it from the sky at the top left. The newest
     // is nearest its diver: an older one it would cover goes up above it.
@@ -1082,7 +1032,7 @@ export class Scene {
       this.talkBox = { x: 2, y: H - 30, w: 15, h: 14 };
     }
 
-    // The crown lifts off the old host's name and arcs over to the new host's; from above, if the old host is not in view.
+    // The crown comes from above if the old host is not in view.
     for (const line of lines) {
       const to = crowns.get(line.name);
       if (!line.crowned || line.crowned.t >= CROWN_SECONDS || !to) {
@@ -1103,10 +1053,7 @@ export class Scene {
     return lights;
   }
 
-  /**
-   * Ease every diver of a room towards their depth, and the camera towards the one in focus: quickly, across and
-   * up or down at once, when the focus passes on, then fixed on them as they go down. Says whether the camera moves.
-   */
+  /** Ease every diver of a room towards their depth, and the camera towards the one in focus. Says whether the camera moves. */
   private follow(crew: Crew[], dt: number): boolean {
     for (const diver of crew) {
       const at = this.slots.get(diver.name);
@@ -1126,7 +1073,7 @@ export class Scene {
       if (this.travel?.name !== focus.name) this.travel = { name: focus.name, depth: this.depth, across: this.across, time: 0 };
       const travel = this.travel;
       travel.time += dt;
-      // Gently at both ends; the diver it goes to may still be sinking, so the end moves with them.
+      // The diver it goes to may still be sinking, so the end moves with them.
       const t = Math.min(1, travel.time / TRAVEL_SECONDS);
       const k = t * t * (3 - 2 * t);
       this.depth = travel.depth + (depth - travel.depth) * k;
@@ -1140,12 +1087,12 @@ export class Scene {
     return this.locked !== focus.name || Math.abs(focus.depth - depth) > 4;
   }
 
-  /** The depth at the bottom right. In a room it is the player's own, whoever is on screen; one who only watches sees the depth of the diver in focus. */
+  /** The depth shown. In a room it is the player's own, whoever is on screen; one who only watches sees the depth of the diver in focus. */
   private get reading(): number {
     return this.turn ? (this.turn.ownDepth ?? this.held) : this.depth;
   }
 
-  /** How wide the player's own hearts and bar are at the bottom left. */
+  /** How wide the player's own hearts and bar are. */
   private ownWidth(W: number): number {
     const hearts = this.turn?.hearts ?? 0;
     return heartsWidth(hearts) + (hearts < MAX_HEARTS ? 4 + 10 * (W >= 300 ? 4 : 3) + 2 + 5 : 0);
@@ -1174,11 +1121,7 @@ export class Scene {
     }
   }
 
-  /**
-   * The player's latest answers to a swarm's prompt on one row, the newest first: a right one by the pack's name for it
-   * and lit, a wrong one as typed, dim and struck through. A new one glows as it comes and pushes the others to the
-   * right; the one pushed past the last place slides on, fades and is gone. Returns the row under it.
-   */
+  /** The player's latest answers to a swarm's prompt on one row. Returns the row under it. */
   private drawAnswers(frame: Frame, mine: SwarmAnswer[], round: number, left: number, top: number, room: number, time: number): number {
     const { tiny } = FONTS;
     const ease = 1 - Math.exp(-this.dt * 16);
@@ -1202,13 +1145,11 @@ export class Scene {
       if (rank === 1) opened = one.x - left;
       place += measure(tiny, word) + 6;
     });
-    // The ones leaving slide on past the last place.
     for (const one of this.row.values()) if (one.left !== undefined) one.x += (place + 12 - one.x) * ease;
     for (const [key, { x, word, right, came, left: leaving }] of this.row) {
       const at = Math.round(x);
       const end = at + measure(tiny, word);
       if (end > left + room || (key === newest && end + 3 > left + opened)) continue;
-      // Leaving, it dims in two steps; coming, a right one glows a moment.
       const gone = leaving === undefined ? 0 : (time - leaving) / LEAVE_SECONDS;
       const color = gone > 0.5 ? (right ? 4 : 3) : gone > 0 ? (right ? 6 : 4) : right ? 9 : 5;
       frame.emit = right && !gone ? (time - came < 0.3 ? 220 : 90) : 0;
@@ -1224,7 +1165,6 @@ export class Scene {
     const { width: W, height: H } = frame;
     const { tiny, medium, large, huge } = FONTS;
     const wide = W >= 300;
-    // On a narrow screen the words take the whole width: the prompt over the diver, the answer and the title under them.
     const x = wide ? (this.crew ? 184 : 170) : 10;
     this.hudLeft = x;
     const room = W - x - (wide ? 8 : 10);
@@ -1239,7 +1179,7 @@ export class Scene {
       cover(right ? tx - measure(font, text) : tx, right ? tx : end, ty, ty + font.height + 1);
       return end;
     };
-    // Text that may not fit on one line: it runs on to as many as it needs. Returns where the last line is and ends.
+    // Returns where the last line is and ends.
     const sayWrapped = (font: Font, text: string, ty: number, color: Parameters<typeof drawText>[5]) => {
       let end = x;
       let y = ty;
@@ -1252,7 +1192,6 @@ export class Scene {
       if (covered) return;
       const font = fit([huge, large], "HADAL", room);
       const tall = font.height;
-      // On a narrow screen the line under the title runs on to a second one.
       const note = menu.note ?? t().title.tagline;
       const under = wrap(tiny, note, room);
       const gap = pitch(tiny, note, 8);
@@ -1269,7 +1208,6 @@ export class Scene {
       menu.items.forEach((item, i) => {
         const y = this.menuTop + i * MENU_ROW;
         const chosen = i === menu.choice;
-        // A long line loses its end on a narrow screen.
         while (measure(tiny, item) > room) item = item.slice(0, -1);
         if (chosen) drawMark(frame, x - 6, y + 2);
         frame.emit = chosen ? 70 : 0;
@@ -1285,7 +1223,7 @@ export class Scene {
     say(large, depth, W - 8, H - 22, amber(14), true);
     frame.emit = 0;
     say(tiny, t().dive.depth, W - 8 - measure(large, depth) - 5, H - 13, 6, true);
-    // In "longest" the player's own hearts, then the bar that wins one more (none with the most hearts), opposite the depth.
+    // In "longest" the player's own hearts, then the bar that wins one more (none with the most hearts).
     const hearts = this.turn?.hearts;
     if (hearts != null) drawHearts(frame, hearts, 8, H - 13);
     if (hearts != null && hearts < MAX_HEARTS) {
@@ -1300,7 +1238,7 @@ export class Scene {
       frame.sprite(SPENT, start + 10 * pitch + 2, H - 13);
     }
 
-    // The prompt, and the air left to answer it. A finished dive has none, only the depth unwinding.
+    // A finished dive has no prompt.
     const prompt = game.prompts[game.round];
     // While the submarine lets the diver go, the first prompt is not yet asked.
     if (!prompt || game.phase === "drop") return;
@@ -1326,7 +1264,7 @@ export class Scene {
       const pitch = room >= 100 ? 4 : 3;
       const start = say(tiny, t().dive.air, x, y, low ? 18 : 6) + 4;
       for (let i = 0; i < 15; i++) {
-        // Spent pips go dark. The last one left blinks, so the count is seen to be running.
+        // The last one left blinks, so the count is seen to be running.
         const color = i >= left ? 3 : low ? (blink ? 18 : 12) : i === left - 1 && !blink ? 8 : 9;
         frame.emit = i < left ? 140 : 0;
         for (let j = 0; j < 3; j++) for (let k = 0; k < pitch - 1; k++) frame.put(start + i * pitch + k, y + 1 + j, color);
@@ -1342,10 +1280,9 @@ export class Scene {
     // In a room the answers taken can reach down to the typing: it then moves down out of their way.
     const typingY = turn || swarm ? Math.max(answerY, this.hudBottom + 13) : answerY;
     const result = game.result;
-    /** Where what the player types ahead of their turn goes: under the diver's own words and what is said of them. */
+    /** Where what the player types ahead of their turn goes. */
     let below: number;
     if (swarm && !asking) {
-      // In a swarm, once the air is out, whose answers are being played back, and the one out now, the least first.
       below = swarm.showing ? sayWrapped(tiny, t().dive.answersOf(plain(swarm.showing)), typingY - 9, 6).y + 9 : typingY;
       const played = swarm.played;
       const one = played?.out ? played.scored[played.out - 1]! : null;
@@ -1370,7 +1307,7 @@ export class Scene {
         below = last.y + 20;
       }
     } else if (swarm && game.air <= 0) {
-      // The last answers sent are waited on before the playback; the player's answers stay where they stood.
+      // The last answers sent are waited on before the playback.
       const words = t().dive.timesUp;
       sayWrapped(fit([large, medium, tiny], words, room), words, typingY, 18);
       below = this.drawAnswers(frame, swarm.mine, game.round, x, typingY + large.height + 20, room, time);
@@ -1445,10 +1382,7 @@ function speech(text: string, cx: number, edge: number, W: number, typing: boole
   return { x: Math.max(2, Math.min(W - w - 2, cx - (w >> 1))), y: down ? edge + 4 : edge - h - 4, w, h, cx, tail, down, said, lines, gap, above };
 }
 
-/**
- * A bubble of words, rounded at its corners, with two small bubbles between it and who says it (under it, or over it if
- * it hangs `down`). With `caret` true, a caret after the words; `selected` letters of them have the background of a selection.
- */
+/** With `caret` true, a caret after the words; `selected` letters of them have the background of a selection. */
 function drawSpeech(frame: Frame, { x, y, w, h, cx, tail, down, lines, gap, above, said }: Speech, edge: number, ink: number, caret?: boolean, selected?: [number, number] | null) {
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
@@ -1492,7 +1426,7 @@ function held(game: Game): number {
   return Math.round(CLAMPED * (1 - fall * fall));
 }
 
-/** A drawn Enter key, with what pressing it does; on a touch screen, a button to tap. Returns the x where it ends. */
+/** Returns the x where it ends. */
 function drawKey(frame: Frame, x: number, y: number, label: string, touch: boolean) {
   if (touch) {
     const end = drawText(frame, FONTS.tiny, label, x + 4, y + 3, 7);
@@ -1527,7 +1461,7 @@ function heartsWidth(hearts: number): number {
   return Math.max(hearts, START_HEARTS) * 6 - 1;
 }
 
-/** A row of hearts, the spent ones after the full. Returns the x where it ends. */
+/** Returns the x where it ends. */
 function drawHearts(frame: Frame, hearts: number, x: number, y: number): number {
   for (let i = 0; i < Math.max(hearts, START_HEARTS); i++) {
     frame.emit = i < hearts ? 80 : 0;

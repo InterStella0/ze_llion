@@ -22,7 +22,7 @@ export type Press = {
   right?: boolean;
   /** Called when the focus leaves it. */
   left?: () => void;
-  /** A setting it stands for, shown at the right of the line; `on`, if given, puts a pip before it. */
+  /** A setting it stands for. */
   value?: string;
   on?: boolean;
   /** Left and Right change the setting, as on a slider. */
@@ -30,21 +30,18 @@ export type Press = {
 };
 /** With `enter`, Enter in it calls that instead of going on. */
 export type Field = { kind: "field"; id: string; label: string; max: number; dots?: boolean; password?: boolean; autocomplete: string; start?: string; enter?: () => boolean | void };
-/**
- * A level from 0 to 1 in `steps` steps (20 if not given). With `colors` it is a choice among
- * them, one pip of each colour; otherwise a track of pips, with `text` at its right if given.
- */
+/** A level from 0 to 1 in `steps` steps (20 if not given). With `colors` it is a choice among them. */
 export type Slider = { kind: "slider"; id: string; label: string; value: number; set: (value: number) => void; steps?: number; colors?: number[]; text?: string };
-/** A `warm` note warns of what something will cost before it is done, in amber. */
+/** A `warm` note warns of what something will cost before it is done. */
 export type Note = { kind: "note"; text: string; bad?: boolean; warm?: boolean };
 export type Wait = { kind: "wait"; text: string; done: number; of: number };
-/** Facts read together, such as how a room is set up. They wrap only between facts, and a `hot` one glows. With `press` it is a line, `value` at its right. */
+/** Facts read together, such as how a room is set up. */
 export type Summary = { kind: "summary"; facts: { text: string; hot?: boolean }[]; id?: string; press?: () => void; says?: string; value?: string };
-/** The one thing a step is for, in large letters in the middle of its row, after its `icon`; `dim` while it cannot be done yet. */
+/** The one thing a step is for; `dim` while it cannot be done yet. */
 export type Action = { kind: "action"; id: string; label: string; press: () => void; says?: string; icon?: { rows: string[]; glow?: string }; dim?: boolean };
 /** One of the divers of a room, pressed where they hang in the sea; `name` is the one the scene knows them by. */
 export type Diver = { kind: "diver"; id: string; name: string; press: () => void; says: string };
-/** One suit of a wardrobe, the diver drawn whole; a `dark` one is its silhouette. A row of suits wraps into a grid. */
+/** One suit of a wardrobe. */
 export type Suit = { kind: "suit"; id: string; rows: string[]; dark?: boolean; worn?: boolean; press: () => void; says: string };
 /**
  * Where the parts of a slider were drawn, in pixels of the frame from the left of its row. The label is everything before
@@ -57,12 +54,10 @@ type Control = Press | Field | Slider | Action | Diver | Suit | (Summary & { id:
 /**
  * While `busy`, presses wait. `back` replaces going one step back when the player asks to (by
  * Escape, Left, the `‹` or a press outside; `head` when it was on the `‹`), and `escape` replaces it on Escape alone. `code`
- * follows the name in pale letters: a room's code, which has to be read out, and which a press copies; while `copied`
- * it says so.
+ * is a room's code, which has to be read out, and which a press copies; while `copied` it says so.
  * `foot` comes after the rows; when the step is too long for its room it stays at the bottom and only the rows scroll.
  * With `sure`, the name asks "Sure?" in its place, and `sure` is called when the focus leaves it.
- * With `exit`, going back leaves something (a room): the name has an exit mark in place of the `‹`, and the code stands
- * against the right edge. `world` are the divers pressed where they hang. `chat` is what the player says to a room: a
+ * With `exit`, going back leaves something (a room). `world` are the divers pressed where they hang. `chat` is what the player says to a room: a
  * line no key moves to, opened by Tab or by starting to type, and drawn by the scene where it is said (`Scene.speaking`).
  * Enter calls its `enter`, which closes it unless that says `false`; Escape and Tab close it; the focus then goes back.
  */
@@ -137,12 +132,11 @@ export function drawMark(frame: Frame, x: number, y: number) {
   frame.emit = 0;
 }
 
-/** The mark of a room's host, beside their name. */
+/** The mark of a room's host. */
 export function drawCrown(frame: Frame, x: number, y: number, color: number) {
   CROWN.forEach((row, j) => [...row].forEach((char, i) => char === "x" && frame.put(x + i, y + j, color)));
 }
 
-/** The mark of a diver the host has muted, where a host's crown would be. */
 export function drawMuted(frame: Frame, x: number, y: number, color: number) {
   MUTED.forEach((row, j) => [...row].forEach((char, i) => char !== "." && frame.put(x + i, y + j, char === "r" ? 18 : color)));
 }
@@ -217,7 +211,6 @@ export function lay(step: Step, width: number, line: number, kept?: Map<string, 
       let w = width - x;
       if (parts.length > 1) {
         const next = parts[i + 1];
-        // The parts set against the right edge stand side by side there, in their order.
         const after = (from: number) => parts.slice(from).reduce((sum, one) => sum + natural(one) + 8, -8);
         w = natural(part);
         if (part.kind === "press" && part.right) x = width - after(i);
@@ -279,13 +272,12 @@ export class Ui {
   private placed: Placed[] = [];
   /** Where the step on screen was last drawn: its top, and where each of its controls stood in it. */
   private held: { step: object; left: number; bottom: number; top: number; at: Map<string, number> } | null = null;
-  /** The control to give the focus as soon as it exists. */
   private wanted = "";
   /** The divers of the step, where they were last laid over the sea. */
   private world: Placed[] = [];
   /** The control that had the focus when the step's chat was opened, to have it back when the chat closes. */
   private chatFrom = "";
-  /** The step's name, which goes back, and the code after it, which copies it. */
+  /** The step's name, which goes back, and the code, which copies it. */
   private leave = document.createElement("button");
   private copier = document.createElement("button");
   /** The form is the box a long step scrolls in; this gives it the step's height. */
@@ -296,11 +288,10 @@ export class Ui {
   private parked: HTMLElement | null = null;
   /** The control that had the focus when the step was last drawn. */
   private seen = "";
-  /** The control last pressed: while the step is busy it keeps the look of the focus, and shows that it waits. */
+  /** The control last pressed. */
   private pressing = "";
   /** The step waits for work given to `wait`. */
   private waiting = false;
-  /** Where the parts of each slider were last drawn, by its id. */
   private grips = new Map<string, Grip>();
   /** A slider held down by the pointer: where and at what level, and whether it has been dragged since. */
   private gripped: { id: string; x: number; level: number; label: boolean; dragged: boolean } | null = null;
@@ -663,8 +654,6 @@ export class Ui {
     this.sync();
     const { tiny } = FONTS;
     const { width: W, height: H } = frame;
-    // On a wide screen the words take the column to the right of the diver, on a narrow one the room below. In a room
-    // before a dive they lie in a dock across the foot of the screen, under every diver, and grow upwards as they need.
     const wide = W >= 300;
     const docked = scene.lobby;
     const left = docked ? (wide ? 14 : 10) : wide ? (scene.crew ? 184 : 170) : 10;
@@ -722,7 +711,6 @@ export class Ui {
     if (scroll !== this.form.scrollTop / scale) this.form.scrollTop = scroll * scale;
     const shift = Math.round(scroll);
 
-    // The sea behind the words goes two shades darker, down to the bottom of the screen in the dock; the scene darkens it.
     scene.shade = { left: wide && !docked ? left - 12 : -99, top: top - 10, bottom: docked ? H + 99 : top + shown + 10 };
 
     const say = (text: string, x: number, y: number, color: number) => {
@@ -733,7 +721,6 @@ export class Ui {
     const cover = (control: HTMLElement, x: number, y: number, w: number, h: number) =>
       Object.assign(control.style, { left: `${x * scale}px`, top: `${y * scale}px`, width: `${w * scale}px`, height: `${h * scale}px` });
     const blink = Math.floor(time * 2.5) % 2 === 0;
-    // While the step is busy, the line that was pressed keeps the look of the focus, and dots after it fill one by one.
     const waitingOn = this.busy && this.parts.has(this.pressing) ? this.pressing : null;
     const dots = (x: number, y: number) => {
       frame.emit = 150;
@@ -773,7 +760,7 @@ export class Ui {
       if (control === document.activeElement) scene.chosen = spot.part.name;
     }
 
-    // The chat is laid over where the scene draws it. Closed, it lets the pointer through to the divers under it.
+    // Closed, the chat lets the pointer through to the divers under it.
     const chat = this.step.chat && this.controls.get(this.step.chat.id);
     if (chat) {
       const box = chat === document.activeElement ? scene.speaking : null;
@@ -806,7 +793,6 @@ export class Ui {
       };
       if (part.kind === "press") {
         const value = plain(part.value ?? "");
-        // The setting stands against the right edge, after its pip.
         const room = value ? measure(tiny, value) + (part.on === undefined ? 0 : 5) + 8 : 0;
         let label = plain(part.label);
         while (label.length > 1 && measure(tiny, label) > w - INDENT - room) label = label.slice(0, -1);
@@ -863,7 +849,6 @@ export class Ui {
         mark(ty);
         lit(part.label, 7);
         if (part.colors) {
-          // One pip of each colour; the chosen one stands in a frame, amber while the row has the focus.
           const track = px + w - part.colors.length * 9 + 2;
           part.colors.forEach((color, i) => {
             const x = track + i * 9;
@@ -920,7 +905,7 @@ export class Ui {
       } else if (part.kind === "summary") {
         const value = plain(part.value ?? "");
         const lines = factLines(part.facts, w - INDENT - valueRoom(part));
-        // Lines are 5 tall; the block stands in the middle of the row, and the value in the middle of the block.
+        // Lines are 5 tall.
         const gap = factGap(part);
         const first = py + ((h - (lines.length - 1) * gap - 5) >> 1);
         const middle = first + (((lines.length - 1) * gap) >> 1);
@@ -953,7 +938,7 @@ export class Ui {
         if (y + medium.height >= frame.clipTop && y < frame.clipBottom) scene.cover(x, end, y, y + medium.height);
         place(control!, x - 10, wide + 20);
       } else if (part.kind === "suit") {
-        // Feet on one line, whatever stands over the helmet. A silhouette lightens a shade in focus, as it cannot glow.
+        // A silhouette lightens a shade in focus, as it cannot glow.
         const rows = part.dark ? part.rows.map((row) => row.replace(/[^.]/g, on ? "4" : "3")) : part.rows;
         const feet = py + h - 6;
         const sx = tx + ((w - INDENT - rows[0]!.length) >> 1);
@@ -971,7 +956,7 @@ export class Ui {
         const first = py + 1 + rise(tiny, text);
         lines.forEach((line, i) => say(line, tx, first + i * gap, part.kind === "wait" ? 7 : part.bad ? 18 : part.kind === "note" && part.warm ? 15 : 6));
         if (part.kind === "note") continue;
-        // One pip for each piece of the work that is done, and the next one blinks. Past 10 pieces a pip stands for a tenth of the work.
+        // Past 10 pieces a pip stands for a tenth of the work.
         const pips = first - 1 + lines.length * gap + 5;
         const count = Math.min(part.of, 10);
         const done = Math.floor((part.done * count) / part.of);
@@ -984,7 +969,6 @@ export class Ui {
         say(t().packs.progress(Math.min(part.of, part.done + 1), part.of), tx + count * 6 + 4, pips - 1, 6);
       }
     }
-    // A step too long for its room has a bar at the right edge that shows how far it is scrolled.
     if (laid.height > fold - top) {
       const room = fold - top - INSET;
       const thumb = Math.max(4, Math.round((room * room) / (laid.height - INSET)));

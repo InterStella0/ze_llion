@@ -33,22 +33,20 @@ const RISE_SECONDS = 0.7;
 const RISE_FROM = 0.35;
 const STAGGER = 0.06;
 /**
- * Once the lamps have arrived the words come in through a dither, each part this many seconds after the lamps: the head,
- * what is under it, the names or numbers of the lamps, the details of the lamp in focus and the line back.
+ * Once the lamps have arrived the words come in, each part this many seconds after the lamps: the head, what is under
+ * it, the names or numbers of the lamps, the details of the lamp in focus and the line back.
  */
 const WORDS_AT = { head: 0, under: 0.1, names: 0.2, details: 0.3, back: 0.45 };
 const WORDS_SECONDS = 0.4;
 /** How far a part of the words that comes in at `at` has come, `after` seconds after the lamps arrived: 1 once it is whole. */
 const coming = (after: number, at: number) => (after - at) / WORDS_SECONDS;
-/** How many pixels a lamp's chain hangs from the rope; and the mark under the lamp in focus in a room. */
+/** How many pixels a lamp's chain hangs from the rope. */
 const CHAIN = 4;
 const UNDER = [".a.", "aaa"];
 /** The small lamps of a room's rows on a wide screen, where six rows of full lamps would not fit. */
 const PIP_LIT = [".R.", "aca", "aca", ".R."];
 const PIP_DEAD = [".5.", "5.5", "5.5", ".5."];
-/** A lit lamp of a chaos dive that sputters, for a moment nearly out. */
 const LAMP_SPUTTER = [".rRo.", "rRRRo", ".RoR.", ".ooo.", ".RoR.", "rRRRo"];
-/** The bloodshot eyes that watch a chaos dive's end: open, with the pupil to the left, middle or right; and shut. */
 const EYE = (look: number) => [".7x7.", ["x0x77", "7x0x7", "77x0x"][look + 1]!, ".777."];
 const EYE_SHUT = [".....", ".rrr.", "....."];
 /** Where the eyes open, as shares of the screen's width and height: in the dark the words and lamps leave free. */
@@ -60,7 +58,6 @@ const SUIT_STAGGER = 0.35;
 /** How long a new suit takes to rise into its place, and how far it rises. */
 const SUIT_RISE = 0.6;
 const SUIT_FROM = 14;
-/** How long the sparks thrown out as a suit arrives fly. */
 const BURST_SECONDS = 0.8;
 const SPARK = [".a.", "aca", ".a."];
 
@@ -78,10 +75,8 @@ const ease = (t: number) => 1 - (1 - t) ** 3;
 const glow = (hung: Hung) => Math.min(TIERS.gem, hung.rarity);
 
 /**
- * The screen that ends a dive: the sea fades to black, and the lamps that were hung rise out of it into a row on a
- * line, each burning as brightly as its answer was rare. The one in focus says what lit it. In a room every diver has
- * a row of their own, the winner's first. Left and Right move along a row, Up and Down between rows and to the line
- * that leads back.
+ * The screen that ends a dive. The lamp in focus says what lit it. In a room every diver has a row of their own, the
+ * winner's first. Left and Right move along a row, Up and Down between rows and to the line that leads back.
  */
 export class Ending {
   /** Every line of lamps: the player's own, or one for each diver of the room in the order they finished. */
@@ -213,7 +208,6 @@ export class Ending {
     return true;
   }
 
-  /** A single player's line breaks into rows of five on a narrow screen; a room has a row for each diver. */
   private rows(frame: Frame): Row[] {
     const { width: W, height: H } = frame;
     const wide = W >= 300;
@@ -228,10 +222,6 @@ export class Ending {
     return this.divers.map((_, line) => ({ line, from: this.offset, count: Math.max(0, Math.min(shown, this.lines[line]!.length - this.offset)), y: top + line * pitch, sag: 2 }));
   }
 
-  /**
-   * A room's screen from the top: who won, a row for each diver (as far apart as fits), and the words about the lamp in
-   * focus, halfway between the rows and the line back. On a wide screen the rows hang small lamps.
-   */
   private roomLayout(frame: Frame) {
     const { width: W, height: H } = frame;
     const wide = W >= 300;
@@ -270,7 +260,7 @@ export class Ending {
     return t().ending.won(t().list(won), won.length);
   }
 
-  /** Under the winners' names: what won it, and how deep they got. */
+  /** What won it, and how deep they got. */
   private whyWords(): string {
     if (!isRoom(this.log)) return "";
     const deepest = Math.max(0, ...this.divers.filter((diver) => diver.won).map((diver) => diver.depth));
@@ -279,8 +269,7 @@ export class Ending {
 
   /**
    * Draw the screen over the sea, `since` seconds after the divers surfaced. The sea already on the frame fades out,
-   * and with it the lights it gave (`sea`). Once unveiled, the lamps sink into the dark and the new suits follow.
-   * Returns the lights to lay over the frame.
+   * and with it the lights it gave (`sea`). Returns the lights to lay over the frame.
    */
   draw(frame: Frame, sea: Light[], since: number, time: number): Light[] {
     const { width: W, height: H } = frame;
@@ -301,14 +290,13 @@ export class Ending {
     const lights: Light[] = sea.map((light) => ({ ...light, strength: light.strength * (1 - fade) }));
     const shown = this.drawLamps(frame, lights, since, time);
     if (!swapped) return shown;
-    // The lamps sink into the dark before the suits come.
     this.dark(frame, swapped, time);
     this.wordsFrom.fill(W);
     this.wordsTo.fill(-1);
     return shown.map((light) => ({ ...light, strength: light.strength * (1 - swapped) }));
   }
 
-  /** The dark: the deepest water, and snow drifting through it, over `fade` of the frame's pixels. */
+  /** The dark, over `fade` of the frame's pixels. */
   private dark(frame: Frame, fade: number, time: number) {
     const { width: W, height: H } = frame;
     frame.block = 0;
@@ -353,9 +341,7 @@ export class Ending {
       const xs = Array.from({ length: row.count }, (_, k) => (room ? cols.left + k * gap + ((gap - 5) >> 1) : Math.round(W / 2 + (k - (row.count - 1) / 2) * gap) - 2));
       const left = room ? cols.left - 4 : 0;
       const ropeAt = (x: number) => row.y + Math.round(row.sag * (1 - ((x - (left + W) / 2) / ((W - left) / 2)) ** 2));
-      // The line of a lost chaos dive is cut just after its last lamp, and the cut end hangs down.
       const cut = lost && row.from + row.count === this.lines[0]!.length ? xs.at(-1)! + 9 : W;
-      // The rope shows as the sea goes; lamps that are lit warm it.
       if (since > RISE_FROM) {
         for (let x = left; x < cut; x++) {
           const near = since > arrived && xs.some((lx, k) => this.lines[row.line]![row.from + k]!.answer && Math.abs(lx + 2 - x) < 6);
@@ -383,7 +369,6 @@ export class Ending {
           frame.emit = 0;
           if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + rarity * 0.12, rgb: [255, 140, 60], strength: 0.06 + (rarity / 100) * 0.25 });
         } else if (hung.answer && chaos && hash(lamp * 13 + 5, Math.floor(time * 9)) < 0.06) {
-          // In chaos a lamp sputters now and then, as the diver's lantern did when the air ran low.
           frame.sprite(LAMP_SPUTTER, lx, y);
         } else if (hung.answer) {
           frame.emit = 100 + rarity * 1.5;
@@ -437,10 +422,7 @@ export class Ending {
     return lights;
   }
 
-  /**
-   * The suits the dive unlocked, `after` seconds after the lamps sank away: in the middle of the screen, each rising
-   * into its place in turn with a burst of sparks, then glowing and twinkling, over its name and a line that puts it on.
-   */
+  /** The suits the dive unlocked, `after` seconds after the lamps sank away. */
   private drawSuits(frame: Frame, after: number, time: number): Light[] {
     const { width: W, height: H } = frame;
     const words = t();
@@ -449,8 +431,6 @@ export class Ending {
     const cell = Math.min(72, Math.floor((W - 16) / per));
     const rowsOf = Math.ceil(this.fresh.length / per);
     const pitch = 80;
-    // The heading, then each row: a diver as tall as one with a hat on, its name and the line under it; then how the
-    // suit in focus was unlocked, in as many as two lines.
     const top = Math.max(8, Math.round(H / 2 - (rowsOf * pitch + 22 + 12) / 2));
     this.spots = [];
     this.reveal(frame, coming(after, 0));
@@ -509,7 +489,7 @@ export class Ending {
     return lights;
   }
 
-  /** The sparks a suit throws out as it arrives, `since` seconds ago, from around (`cx`, `cy`): flying out and fading. */
+  /** The sparks a suit throws out as it arrives, `since` seconds ago, from around (`cx`, `cy`). */
   private burst(frame: Frame, cx: number, cy: number, since: number, seed: number) {
     const t = (since - SUIT_RISE * 0.6) / BURST_SECONDS;
     if (t < 0 || t >= 1) return;
@@ -525,11 +505,9 @@ export class Ending {
     frame.emit = 0;
   }
 
-  /** A few small stars that come and go around a suit once it has arrived. */
   private twinkle(frame: Frame, cx: number, cy: number, time: number, seed: number, risen: number) {
     if (risen < 1) return;
     for (let k = 0; k < 4; k++) {
-      // Each star lights for a moment in its own beat, somewhere new each time.
       const beat = time * 0.9 + hash(seed, k + 20) * 4;
       const phase = beat % 1;
       if (phase > 0.35) continue;
@@ -545,10 +523,7 @@ export class Ending {
     }
   }
 
-  /**
-   * The bloodshot eyes of a chaos dive's end, `since` seconds after its lamps have arrived: they open one after another in
-   * the dark and follow the focus (more of them for a dive that was lost).
-   */
+  /** The bloodshot eyes of a chaos dive's end, `since` seconds after its lamps have arrived. */
   private drawEyes(frame: Frame, since: number, time: number, lost: boolean) {
     const { width: W, height: H } = frame;
     (W >= 300 ? EYES_WIDE : EYES_NARROW).slice(0, lost ? 6 : 3).forEach(([fx, fy], i) => {
@@ -614,10 +589,6 @@ export class Ending {
     }
   }
 
-  /**
-   * In a room, the head of each row: the diver's place, the colour of their suit and their name, amber for a winner and
-   * cream while in focus.
-   */
   private drawName(frame: Frame, row: Row, ready: boolean) {
     if (!ready) return;
     const diver = this.divers[row.line]!;

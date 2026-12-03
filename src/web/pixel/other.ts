@@ -51,8 +51,8 @@ export function drawable(text: string): boolean {
 }
 
 /**
- * What a letter shows while the font is on its way: a dim block as wide as the letter will be (Unifont draws these
- * scripts 16 half pixels wide and the rest 8, less the gap after each), so the text keeps its length and lines their breaks.
+ * While the font is on its way, a letter is held by a block as wide as it will be (Unifont draws these scripts 16 half
+ * pixels wide and the rest 8, less the gap after each), so the text keeps its length and lines their breaks.
  */
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const waiting = (width: number) =>

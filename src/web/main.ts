@@ -259,7 +259,6 @@ talk.addEventListener("keydown", (event) => {
   takeKeys();
 });
 // The cog and the title menu are drawn, not page controls, so the pointer is tested against them here.
-/** The icon at the top right under the mouse, which is lit. */
 let hovered: "cog" | "admin" | "update" | null = null;
 const onPointer = (event: PointerEvent) => {
   const at = canvas.getBoundingClientRect();
