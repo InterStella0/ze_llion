@@ -1103,12 +1103,12 @@ export class Scene {
     return this.turn?.air ?? fullAir(game);
   }
 
-  /** Which line of the title menu is at a point of the frame. No line has an index outside the menu. */
   nameAt(x: number, y: number): string | null {
     for (const [name, at] of this.names) if (x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h) return name;
     return null;
   }
 
+  /** Which line of the title menu is at a point of the frame. No line has an index outside the menu. */
   menuAt(x: number, y: number): number {
     return x < this.menuLeft - 8 ? -1 : Math.floor((y - this.menuTop + 2) / MENU_ROW);
   }
