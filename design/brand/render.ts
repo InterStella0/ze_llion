@@ -3,13 +3,21 @@ import { deflateSync } from "node:zlib";
 import { PALETTE } from "../../src/web/pixel/frame";
 import { HELMET } from "./helmet";
 
-// Run with `bun design/brand/render.ts`; the preview needs Google Chrome.
+// Run with `bun design/brand/render.ts`; the previews need Google Chrome.
 const here = import.meta.dir;
 const web = `${here}/../../src/web`;
 
 await $`bun build ${here}/page.ts --outfile=${here}/out/page.js --format=iife`.quiet();
-await $`google-chrome --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --virtual-time-budget=1000 --screenshot=${web}/og-2.png file://${here}/index.html`.quiet();
-console.log("src/web/og-2.png");
+/** The link preview, and the art of Discord's Activity, which is uploaded to its Developer Portal by hand. */
+const SHOTS = [
+  { image: "og", size: "1200,630", to: `${web}/og-2.png`, name: "src/web/og-2.png" },
+  { image: "cover", size: "1024,576", to: `${here}/discord/cover.png`, name: "design/brand/discord/cover.png" },
+  { image: "background", size: "1024,576", to: `${here}/discord/background.png`, name: "design/brand/discord/background.png" },
+];
+for (const { image, size, to, name } of SHOTS) {
+  await $`google-chrome --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=${size} --virtual-time-budget=1000 --screenshot=${to} ${`file://${here}/index.html?${image}`}`.quiet();
+  console.log(name);
+}
 
 const COLORS: Record<string, number> = { "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, w: 11, r: 12, R: 13, o: 14, a: 15, c: 16 };
 await Bun.write(`${web}/favicon.png`, png(HELMET, 2, 0, null));

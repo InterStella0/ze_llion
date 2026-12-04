@@ -18,6 +18,7 @@ Copyright © 2026 seria:
 - `src/web/sound.ts`: every sound and the music
 - `design/brand/helmet.ts`: the logo
 - `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-2.png`
+- `design/brand/discord/`: the Discord Activity's cover art, background and video
 - in every other file, the sprites: the lists of pixel rows, such as `LAMP_LIT` in
   `src/web/pixel/scene.ts`. The code around them is under the AGPL.
 
