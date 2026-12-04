@@ -127,3 +127,16 @@ export async function beaten(player: string, day: string): Promise<number | null
     where runs.day = ${day} and runs.player <> ${player} and runs.depth is not null`;
   return row && row.others ? Math.floor((100 * row.below) / row.others) : null;
 }
+
+/** Keeps what the end screen of the player's scored dive of `day` shares, if they dived it, in place of their last. */
+export async function keepCard(player: string, day: string, picture: Uint8Array, text: string) {
+  await sql`
+    insert into daily_cards (player, day, picture, text)
+    select ${player}, ${day}, ${picture}, ${text} where exists (select from daily_runs where day = ${day} and player = ${player})
+    on conflict (player) do update set day = excluded.day, picture = excluded.picture, text = excluded.text`;
+}
+
+export async function cardOf(player: string, day = dayOf()): Promise<{ picture: Uint8Array<ArrayBuffer>; text: string } | null> {
+  const [row] = await sql`select picture, text from daily_cards where player = ${player} and day = ${day}`;
+  return row ?? null;
+}

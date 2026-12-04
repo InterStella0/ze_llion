@@ -4,7 +4,7 @@ import { showDevMenu } from "./devmenu";
 import { connect, glancing, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
-import { createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
+import { createGame, keepCard, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
 import { AccountPanel } from "./pixel/account";
 import { AdminPanel } from "./pixel/admin";
 import { CustomPanel } from "./pixel/choice";
@@ -99,6 +99,8 @@ const custom = new CustomPanel(ui, account, (packs, kind) => dive(kind, packs));
  * (at the start and after every dive), so its note does not change length on the screen; and again as it opens, for a new day.
  */
 let offersDaily = false;
+/** Whether this instance has a Discord app, whose /share posts the result of the player's daily dive. */
+let hasDiscord = false;
 let daily: DailyStanding | null = null;
 const loadDaily = () => {
   if (!offersDaily) return;
@@ -207,6 +209,7 @@ const config = () => fetch("/api/config", { cache: "no-store" }).then((res) => r
 void config().then((config) => {
   version = config.version;
   offersDaily = config.daily;
+  hasDiscord = !!config.discord;
   loadDaily();
   account.discordSignIn = config.discordSignIn;
   useSite(config.site);
@@ -386,6 +389,7 @@ requestAnimationFrame(function loop(now) {
     // The suits a dive unlocks are the player's as it ends, and shown on its end screen.
     const fresh = log ? wardrobe.earn(recordOf(log, multiplayer.ending?.you)) : [];
     ending = log && new Ending(log, multiplayer.ending?.follow, fresh, wardrobe);
+    if (ending && hasDiscord) ending.keep = keepCard;
     if (log) ui.close(); // the settings, if the dive ended while they were open
   }
   const up = multiplayer.ending ? multiplayer.surfaced : game.phase === "done";

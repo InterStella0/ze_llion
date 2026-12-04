@@ -125,6 +125,8 @@ export class Ending {
   private pictured = false;
   /** Discord shows the game in its small floating window, where nothing can be pressed: only the result is drawn. */
   glance = false;
+  /** Given what a daily dive's result shares once it is made, for the server to keep for /share in Discord. */
+  keep?: (day: string, picture: Blob, text: string) => void;
 
   constructor(
     private log: Log,
@@ -376,7 +378,11 @@ export class Ending {
   draw(frame: Frame, sea: Light[], since: number, time: number): Light[] {
     const { width: W, height: H } = frame;
     // Made ahead, since the share sheet must be opened during the press, which would not wait for it.
-    if (this.shares && !this.picture && !isRoom(this.log) && this.log.daily?.beaten !== undefined) this.makePicture().catch(() => {});
+    const log = this.log;
+    if (this.shares && !this.picture && !isRoom(log) && log.daily?.beaten !== undefined) {
+      const day = log.daily.day;
+      this.makePicture().then((picture) => this.keep?.(day, picture, sharedText(log, siteHost())), () => {});
+    }
     if (this.wordsFrom.length !== H) {
       this.wordsFrom = new Int16Array(H);
       this.wordsTo = new Int16Array(H);

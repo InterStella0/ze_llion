@@ -130,6 +130,13 @@ function recordDaily(game: Game) {
     .then((recorded) => recorded && (daily.beaten = recorded.beaten), () => {});
 }
 
+export function keepCard(day: string, picture: Blob, text: string) {
+  const form = new FormData();
+  form.set("picture", picture);
+  form.set("text", text);
+  void fetch(`/api/daily/${day}/card`, { method: "PUT", body: form }).catch(() => {});
+}
+
 function fail(game: Game) {
   game.lamps.push({ depth: game.depth, lit: false, rarity: 0 });
   finish(game, { answer: "", rarity: 0, correct: false });

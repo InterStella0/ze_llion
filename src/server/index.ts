@@ -12,7 +12,7 @@ import {
 } from "./accounts";
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { heard } from "./counts";
-import { beaten, claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
+import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
 import { migrate } from "./db";
 import { DISCORD_CLIENT_ID, DISCORD_SIGN_IN, WAITING_MINUTES, authorizeUrl, stopWaiting, userFrom, wait, waitingUser } from "./discord";
 import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
@@ -45,6 +45,10 @@ const BROWSER_DAYS = 400;
 const WAITING = "discord-waiting";
 /** What the website sent to Discord's sign-in page, which must come back with the player, so that nobody else's code is taken for theirs. */
 const DISCORD_STATE = "discord-state";
+/** The end screen's picture of a daily dive is about 200 kB. */
+const MAX_CARD_BYTES = 1_000_000;
+const MAX_CARD_TEXT = 500;
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /**
  * httpOnly keeps the cookie out of reach of scripts in the page. Inside Discord the page is an iframe of another site,
  * where browsers keep only cookies that are SameSite=None and Partitioned.
@@ -250,6 +254,21 @@ const server = Bun.serve({
           if (!isDay(req.params.day) || !Number.isInteger(depth) || (depth as number) < 0) return new Response("Bad depth", { status: 400 });
           await record(player, req.params.day, depth as number);
           return Response.json({ beaten: await beaten(player, req.params.day) } satisfies DailyRecorded);
+        }),
+    },
+    // What the end screen of the scored dive of `day` shares, for /share in Discord, which finds the player by their account.
+    "/api/daily/:day/card": {
+      PUT: (req) =>
+        dailyPlayer(req, async (player) => {
+          const form = await req.formData().catch(() => null);
+          const picture = form?.get("picture");
+          const text = form?.get("text");
+          if (!isDay(req.params.day) || !(picture instanceof Blob) || picture.size > MAX_CARD_BYTES || typeof text !== "string" || text.length > MAX_CARD_TEXT) return new Response("Bad card", { status: 400 });
+          const bytes = new Uint8Array(await picture.arrayBuffer());
+          if (!PNG.every((byte, i) => bytes[i] === byte)) return new Response("Bad card", { status: 400 });
+          // A form sends its lines ended as \r\n.
+          if (player.startsWith("a")) await keepCard(player, req.params.day, bytes, text.replaceAll("\r\n", "\n"));
+          return new Response(null, { status: 204 });
         }),
     },
     "/api/answer": {
