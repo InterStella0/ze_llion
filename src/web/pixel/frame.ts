@@ -146,6 +146,11 @@ export class Frame {
 
 /** On a screen held upright, the frame is at least this many pixels wide. */
 const NARROWEST = 144;
+/**
+ * On a screen held sideways, the scale drops (down to 2) to keep the frame this wide, so that a window narrowed by a
+ * side panel such as Discord's chat keeps the wide layout. Matches the `W >= 300` of `scene.ts` and `ui.ts`.
+ */
+const WIDE_LAYOUT = 300;
 
 /** The part of the window that can be seen, in screen pixels from the top left of the page: a phone's keyboard hides the rest. */
 export function visible() {
@@ -215,7 +220,7 @@ export class Display {
     const full = this.tallest.height;
     const ratio = devicePixelRatio || 1;
     // Upright, in whole device pixels so that every pixel of the frame is as big as the next.
-    const scale = full > seen ? Math.max(2, Math.min(Math.floor((seen * ratio) / NARROWEST), Math.floor((full * ratio) / 216), Math.floor(3 * ratio)) / ratio) : Math.max(2, Math.floor(Math.min(seen / 240, full / 180)));
+    const scale = full > seen ? Math.max(2, Math.min(Math.floor((seen * ratio) / NARROWEST), Math.floor((full * ratio) / 216), Math.floor(3 * ratio)) / ratio) : Math.max(2, Math.floor(Math.min(seen / 240, full / 180, seen / WIDE_LAYOUT)));
     this.scale = scale;
     // A window with no size (as some phones report for a moment) keeps the frame of one pixel: an empty image cannot be made.
     const width = Math.max(1, Math.ceil(seen / scale));
