@@ -21,6 +21,7 @@ Copyright © 2026 seria:
 - `design/humans/`: the scripts that draw the humans, and their previews
 - `src/web/pixel/zombies.ts`: the zombies
 - `design/zombies/`: the scripts that draw the zombies, and their previews
+- `design/walk/`: the script that draws everyone's walk cycles, and their previews (the fan art's, as below, excepted)
 - `design/environments/`: the scripts that draw the backdrops (the Mars base), and their previews
 - `src/web/pixel/themes/mars.ts`: the Mars base as the game draws it
 - `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-2.png`
@@ -34,8 +35,9 @@ Copyright © 2026 NekuMeow:
 
 ## Fan art
 
-`src/web/pixel/fanart.ts` and `design/fanart/` draw characters that belong to other people: the
-trollface and Tifa Lockhart. Nothing above reserves them, and the rights to the characters stay with their owners.
+`src/web/pixel/fanart.ts`, `design/fanart/` and the troll and brawler previews in `design/walk/previews/` draw
+characters that belong to other people: the trollface and Tifa Lockhart. Nothing above reserves them, and the rights
+to the characters stay with their owners.
 
 ## Name and logo
 

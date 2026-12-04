@@ -6,6 +6,7 @@ import { SUITS } from "../../shared/suits";
 import { Scene, approach, lobbyPlaces, type Crew } from "./scene";
 import { tierOf } from "./tiers";
 import { SUIT_COLORS, suitRows } from "./suits";
+import { GATES, LEVEL } from "./themes/mars";
 
 test("easing takes a share of the way, but never less than the least step, and never overshoots", () => {
   expect(approach(0, 100, 0.5, 10)).toBe(50);
@@ -74,4 +75,30 @@ test("every suit the game knows has a diver drawn in it, of the diver's width, a
 test("a lamp burns as the tier its points reached, and a swarm's sum past a gem's burns as a gem", () => {
   expect([10, 30, 60, 85, 100].map(tierOf)).toEqual([0, 1, 2, 3, 4]);
   expect([40, 84, 115, 300].map(tierOf)).toEqual([1, 2, 4, 4]);
+});
+
+test("on a map the humans wait at the airlock's door until it opens after its switch, then go on, and climb with the floor", () => {
+  const frame = new Frame();
+  frame.resize(320, 180);
+  const scene = new Scene();
+  const game = { ...createGame(), phase: "ask" as const, air: 30, depth: 0 };
+  const menu = { items: [], choice: 0 };
+  // On a wide frame a human's middle is this far from the way in at a depth.
+  const middle = (depth: number) => Math.round(50 * (Math.sqrt(depth + 2000) - Math.sqrt(2000))) + 182;
+  const depthFor = (along: number) => ((along - 182) / 50 + Math.sqrt(2000)) ** 2 - 2000;
+  let time = 0;
+  const run = (seconds: number) => {
+    for (let k = 0; k < seconds * 60; k++, time += 1 / 60) scene.draw(frame, game, menu, 1 / 60, time, false);
+  };
+  run(0.2);
+  const door = GATES.find((gate) => gate.section === 4)!;
+  game.depth = depthFor(door.stop + 60);
+  run(door.wait);
+  // Past the switch, and held at the door while it waits and opens.
+  expect(middle(scene.depth)).toBe(door.stop);
+  run(door.open + 0.1);
+  run(2);
+  expect(middle(scene.depth)).toBeGreaterThan(door.stop + 40);
+  // The concrete tunnel and the airlock are a floor up, up the stairs.
+  expect(scene.rise).toBe(LEVEL);
 });

@@ -11,14 +11,51 @@ export type Theme = {
   id: "mars";
   /** Its colours, in order, as "#rrggbb": the first is the game's void, colour 0. */
   colors: string[];
+  /** Its name, as a ZE map's. */
+  name: string;
   section: number;
   sections: number;
-  draw: (i: number, height: number, floor: number) => mars.Drawn;
+  /**
+   * Section `i`, `height` rows high with the ground floor at row `ground`: `climb` rows taller than what is seen of it.
+   * `state` is how far the section's gate has gone, from 0 to 1.
+   */
+  draw: (i: number, height: number, ground: number, state: number) => mars.Drawn;
   /** The way down a round ends at, in columns from the way in, in the first run of the sections: see `mars.RAMP`. */
   ramp: { from: number; run: number; to: number };
+  /** How many rows a run of the sections climbs: the next run starts as high as the last ended. */
+  climb: number;
+  /** How many rows above the start of its run the floor is, `local` columns into it, with its gates as `state` says. */
+  rise: (local: number, state: (section: number) => number) => number;
+  /** What holds the humans back until it is done: see `mars.GATES`. At most one a section. */
+  gates: mars.Gate[];
 };
 
-export const THEMES: Theme[] = [{ id: "mars", colors: mars.COLORS.map(([, hex]) => hex), section: mars.SECTION, sections: mars.SECTIONS, draw: mars.drawSection, ramp: mars.RAMP }];
+export const THEMES: Theme[] = [
+  {
+    id: "mars",
+    name: "ze_mars_escape_p",
+    colors: mars.COLORS.map(([, hex]) => hex),
+    section: mars.SECTION,
+    sections: mars.SECTIONS,
+    draw: mars.drawSection,
+    ramp: mars.RAMP,
+    climb: mars.CLIMB,
+    rise: mars.riseAt,
+    gates: mars.GATES,
+  },
+];
+
+/** How far each gate has gone, by the run of the sections it is in and its section, from 0 to 1. */
+export type GateState = (run: number, section: number) => number;
+export const SHUT: GateState = () => 0;
+
+/** How many rows above the way in the floor is `along` columns from it: each run of the sections climbs on from the last. */
+export function riseAt(theme: Theme, along: number, state: GateState = SHUT): number {
+  if (along < 0) return 0;
+  const length = theme.section * theme.sections;
+  const run = Math.floor(along / length);
+  return run * theme.climb + theme.rise(along - run * length, (section) => state(run, section));
+}
 
 /** How many rows under the floor the ground is `along` columns from the way in: on the ramp it slopes down to its landing. */
 export function dropAt(theme: Theme, along: number): number {
@@ -52,17 +89,20 @@ export function todaysTheme(now = Date.now()): Theme | null {
 
 /** Sections drawn lately, by theme, section, height and floor: a frame keeps to the same few. */
 const drawn = new Map<string, mars.Drawn>();
-const KEPT = 24;
+const KEPT = 64;
+/** A gate is drawn in this many steps as it goes. */
+const GATE_STEPS = 32;
 
-function section(theme: Theme, i: number, height: number, floor: number): mars.Drawn {
-  const key = `${theme.id}:${i}:${height}:${floor}`;
+function section(theme: Theme, i: number, height: number, floor: number, gate: number): mars.Drawn {
+  const state = Math.round(Math.min(1, Math.max(0, gate)) * GATE_STEPS) / GATE_STEPS;
+  const key = `${theme.id}:${i}:${height}:${floor}:${state}`;
   let got = drawn.get(key);
   if (got) {
     drawn.delete(key);
     drawn.set(key, got);
     return got;
   }
-  const own = theme.draw(i, height, floor);
+  const own = theme.draw(i, height, floor, state);
   // From the theme's own colours to the palette's.
   const base = bases.get(theme)!;
   const at = (c: number) => (c === 0 ? 0 : base + c - 1);
@@ -74,13 +114,14 @@ function section(theme: Theme, i: number, height: number, floor: number): mars.D
 
 /**
  * The theme behind everything: `along(x)` is how far a column of the frame is from the way in, where the theme starts;
- * left of it there is nothing. `floor` is the row the divers' floor is on. The floor and what is under it block the
- * soft light, as the rock did. Where `behindWords` says words stood last frame, the map is dark, so they can be read
- * over its brightest parts.
+ * left of it there is nothing. `floor` is the row the divers' floor is on where the camera is, `rise` rows above the way
+ * in (see `riseAt`); `state` is how far its gates have gone. The floor and what is under it block the soft light, as
+ * the rock did. Where `behindWords` says words stood last frame, the map is dark, so they can be read over its
+ * brightest parts.
  */
-export function drawBackdrop(frame: Frame, theme: Theme, along: (x: number) => number, floor: number, behindWords: (x: number, y: number) => boolean) {
+export function drawBackdrop(frame: Frame, theme: Theme, along: (x: number) => number, floor: number, behindWords: (x: number, y: number) => boolean, rise = 0, state: GateState = SHUT) {
   const { width: W, height: H } = frame;
-  const height = Math.max(H, floor + 30);
+  const height = Math.max(H, floor + 30) + theme.climb;
   const length = theme.section * theme.sections;
   for (let x = 0; x < W; x++) {
     const a = along(x);
@@ -88,12 +129,16 @@ export function drawBackdrop(frame: Frame, theme: Theme, along: (x: number) => n
       for (let y = 0; y < H; y++) frame.put(x, y, 0);
       continue;
     }
-    const wrapped = a % length;
+    const run = Math.floor(a / length);
+    const wrapped = a - run * length;
     const i = Math.floor(wrapped / theme.section);
     const local = wrapped - i * theme.section;
-    const { color, glow } = section(theme, i, height, floor);
+    const { color, glow } = section(theme, i, height, floor + theme.climb, state(run, i));
+    // The drawing's rows, from the frame's: its ground floor is as far under the camera's floor as the camera is above it.
+    const shift = theme.climb - rise + run * theme.climb;
+    const solid = floor + rise - riseAt(theme, a, state);
     for (let y = 0; y < H; y++) {
-      const k = y * theme.section + local;
+      const k = Math.min(height - 1, Math.max(0, y + shift)) * theme.section + local;
       if (behindWords(x, y)) {
         frame.emit = 0;
         frame.block = -1;
@@ -102,7 +147,7 @@ export function drawBackdrop(frame: Frame, theme: Theme, along: (x: number) => n
       }
       const bloom = glow[k]!;
       frame.emit = bloom ? 200 : 0;
-      frame.block = y >= floor ? 224 : -1;
+      frame.block = y >= solid ? 224 : -1;
       frame.put(x, y, color[k]!);
       if (bloom && frame.glowColor[y * W + x]) frame.glowColor[y * W + x] = bloom;
     }

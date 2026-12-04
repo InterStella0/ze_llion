@@ -11,8 +11,8 @@ import { humansLeft, shown, stillHuman, type Crowd } from "../crowd";
 import { ZOMBIES } from "./zombies";
 import { drawFeed } from "./feed";
 import { tierGlow, tierInk, tierNote, tierOf } from "./tiers";
-import { drawBackdrop, dropAt, todaysTheme, type Theme } from "./themes";
-import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, beam, humanGlow, humanOf, humanRows, standing } from "./people";
+import { drawBackdrop, dropAt, riseAt, todaysTheme, type GateState, type Theme } from "./themes";
+import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, beam, humanGlow, humanOf, humanRows, humanWalk, standing, walkRows } from "./people";
 import { drawCrown, drawMark, drawMuted } from "./ui";
 
 /**
@@ -56,7 +56,8 @@ const ZOMBIE_SPEED = 40;
 
 /** The end of a dive on a map, `t` seconds in: see `RUN_ON`. `chase` is how long the zombies have been coming. */
 type Escape = { camera: number; dark: number; hold: number; chase: number; top: number };
-type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number };
+/** `walked` is how far one still coming has come, for its walk; one held back has none. */
+type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number; walked: number | null };
 
 /**
  * Where the camera is `t` seconds into the end of a dive that stopped at column `from`, how dark the cut makes the
@@ -531,6 +532,10 @@ export class Scene {
   private scored = Infinity;
   /** On a map, how the dive's end is going, from its last verdict until a new dive. */
   private escaping: Escape | null = null;
+  /** On a map, how many rows above the way in the camera's floor is, eased towards the floor of the human in focus. */
+  rise = 0;
+  /** On a map, the gates the humans have come to, by the run of the map they are in and their section: when, and where it was. */
+  private gates = new Map<string, { at: number; trigger: number }>();
   /** The middle of the diver in focus, on the frame, as last drawn. */
   focus = { x: 0, y: 0 };
   /** How starved of air the diver is, from 0 (fine) to 1 (out). */
@@ -560,7 +565,36 @@ export class Scene {
     const startCol = theme ? -diverX - 24 : START_COL;
     let diving: boolean;
     if (crew || !theme || (game.phase !== "ascent" && game.phase !== "done")) this.escaping = null;
-    if (crew) diving = this.follow(crew, dt);
+    if (!theme) this.gates.clear();
+    const loop = theme ? theme.section * theme.sections : 1;
+    /** How far a gate has gone, from 0 to 1. At the end of a dive they are all open. */
+    const gateState: GateState = (run, section) => {
+      if (!theme) return 0;
+      if (this.escaping) return 1;
+      const gate = theme.gates.find((one) => one.section === section);
+      const at = gate && this.gates.get(`${run}:${section}`)?.at;
+      return gate && at !== undefined ? Math.min(1, Math.max(0, (time - at - gate.wait) / gate.open)) : 0;
+    };
+    /** Where a human's middle, from the way in, may go from `from` towards `to`: gates are set off as they are come to, and hold them back till done. */
+    const keep = (from: number, to: number): number => {
+      if (!theme || to <= from) return to;
+      for (let run = Math.max(0, Math.floor(from / loop)); run <= Math.floor(to / loop); run++) {
+        for (const gate of theme.gates) {
+          const [trigger, stop] = [run * loop + gate.trigger, run * loop + gate.stop];
+          const key = `${run}:${gate.section}`;
+          if (to >= trigger && !this.gates.has(key)) this.gates.set(key, { at: time, trigger });
+          if (from <= stop && to > stop && gateState(run, gate.section) < 1) return stop;
+        }
+      }
+      return to;
+    };
+    const middle = (depth: number) => colOf(depth) + 10 - startCol;
+    const keepDepth = (from: number, to: number) => {
+      const want = middle(to);
+      const got = keep(middle(from), want);
+      return got < want ? depthAt(got - 10 + startCol) : to;
+    };
+    if (crew) diving = this.follow(crew, dt, theme ? keepDepth : undefined);
     else {
       this.shown.clear();
       this.marks.clear();
@@ -585,8 +619,10 @@ export class Scene {
         this.depth = 0;
       } else {
         // Ease towards the real depth, but never slower than 25 m/s, so the dive actually arrives; faster as a swarm's
-        // answers are played back, to keep up with them as they come out.
+        // answers are played back, to keep up with them as they come out. On a map a gate not yet done holds it back.
+        const was = this.depth;
         this.depth = approach(this.depth, game.depth, 1 - Math.exp(-dt * (game.swarm?.played ? 7 : 1.6)), 25 * dt);
+        if (theme) this.depth = keepDepth(was, this.depth);
       }
       diving = Math.abs(gap) > 4;
     }
@@ -595,6 +631,15 @@ export class Scene {
     const camera = colOf(this.depth);
     const scroll = camera - this.camera;
     this.camera = camera;
+    if (theme && !this.escaping) {
+      // A gate is set off again once every human is back before it, as at the start of a new dive.
+      const furthest = Math.max(middle(this.depth), ...(crew ?? []).map((diver) => middle(this.shown.get(diver.name) ?? 0)));
+      for (const [key, gate] of this.gates) if (furthest < gate.trigger) this.gates.delete(key);
+    }
+    // On a map the camera goes up and down with the floor under the human in focus, but not down the ramp at the end.
+    const up = theme ? riseAt(theme, camera + 10 - startCol, gateState) : 0;
+    this.rise = Math.abs(scroll) > 300 || game.phase === "title" ? up : approach(this.rise, up, 1 - Math.exp(-dt * 5), 40 * dt);
+    const rise = Math.round(this.rise);
     // In a glance the diver stands at the right, out of the words' way; in a room every place stays in view.
     const aside = this.glance ? W - GLANCE_LINE - diverX : 0;
     const across = Math.round(this.across - aside + (places.across - this.across + aside) * this.spread);
@@ -609,7 +654,14 @@ export class Scene {
     const screenX = (col: number) => col - camera + diverX - across;
     // At the end on a map the humans go down the ramp, under the floor, and once down turn to face the way they came.
     const ending = theme && !crew ? this.escaping : null;
-    const sink = (left: number) => (ending ? dropAt(theme!, colAt(left + 10) - startCol) : 0);
+    /** On a map, how many rows under the camera's floor the floor is at a column of the frame: up stairs it is above it. */
+    const ground = (x: number) => {
+      if (!theme) return 0;
+      const along = colAt(x) - startCol;
+      return rise - riseAt(theme, along, gateState) + (ending ? dropAt(theme, along) : 0);
+    };
+    /** The same under a human or zombie whose left edge is at `left`: what is under their middle. */
+    const sink = (left: number) => ground(left + 10);
     const turned = !!ending && ending.hold > 0;
     // If too few are left, the zombies come down the ramp: whoever is left of the foremost has turned.
     const fell = !!ending && !humansWon(game);
@@ -648,7 +700,7 @@ export class Scene {
         const newer = list.slice(i + 1).filter((other) => other.lit).length;
         const flare = Math.max(0, 1 - (time - (reachedAt ?? 0)) / 0.9);
         // On a map a lamp is left standing on the floor where it was lit.
-        return [{ lit: lamp.lit, rarity: lamp.rarity, x: at, y: theme ? rope + 2 + FEET - 6 : rope + 3, rope, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
+        return [{ lit: lamp.lit, rarity: lamp.rarity, x: at, y: theme ? rope + 2 + FEET - 6 + ground(at + 2) : rope + 3, rope, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
       });
     };
 
@@ -678,7 +730,9 @@ export class Scene {
       const rope = rest - 2;
       // On a map, the human they are: their frame now, where its top is, and the hand their flashlight is in.
       const kind = humanOf(diver.suit);
-      const idle = humanRows(kind, time, diver.slot, !!death?.limp || !lit);
+      // On their way along a map they walk, a step for every couple of columns; stopped, they play their idle.
+      const walking = theme && !settled && !death && !away;
+      const idle = walking ? humanWalk(kind, colOf(depth) + diver.slot * 3) : humanRows(kind, time, diver.slot, !!death?.limp || !lit);
       const rows = turned ? mirror(idle) : idle;
       const stood = standing(kind, x, y + FEET, rows);
       const { top } = stood;
@@ -779,7 +833,7 @@ export class Scene {
         : [0, 0, 0];
     };
     // The day's map, when there is one, stands where the sea and its rock otherwise are: none of the sea is drawn.
-    if (theme) drawBackdrop(frame, theme, (x) => colAt(x) - startCol, floorY, behindWords);
+    if (theme) drawBackdrop(frame, theme, (x) => colAt(x) - startCol, floorY, behindWords, rise, gateState);
     // The floor, drawn later, covers the water under its top.
     else for (let x = 0; x < W; x++) {
       const col = colAt(x);
@@ -933,7 +987,9 @@ export class Scene {
 
     // Where a zone begins, a post on the floor and its name under it. In a glance the depth in the corner says as much.
     for (const zone of this.glance ? [] : boundaries) {
-      const top = floorY + 5;
+      // On a map, the floor where the place begins.
+      const floorAt = floorY + ground(zone.x);
+      const top = floorAt + 5;
       const named = Math.max(measure(FONTS.tiny, zone.name), measure(FONTS.tiny, formatMeters(zone.from)));
       if (zone.x + 2 + named < 0 || zone.x > W) continue;
       if (this.hush && top + 14 > this.hush[0] && top < this.hush[1]) continue;
@@ -943,7 +999,7 @@ export class Scene {
       let crowded = false;
       for (let y = top; y < top + 14; y++) crowded ||= this.wordsFrom[y]! <= zone.x + 2 + named && this.wordsTo[y]! >= zone.x;
       if (crowded) continue;
-      for (let y = Math.max(0, floorY - 4); y < top + 13; y++) frame.put(zone.x, y, y < floorY ? 6 : 5);
+      for (let y = Math.max(0, floorAt - 4); y < top + 13; y++) frame.put(zone.x, y, y < floorAt ? 6 : 5);
       drawText(frame, FONTS.tiny, zone.name, zone.x + 3, top, 6);
       drawText(frame, FONTS.tiny, formatMeters(zone.from), zone.x + 3, top + 8, 5);
     }
@@ -1363,20 +1419,24 @@ export class Scene {
       const walked = (ending.chase - i * ZOMBIE_EVERY) * ZOMBIE_SPEED * (fell ? 1.6 : 1);
       if (walked <= 0) return;
       let x = lip - ZOMBIES_FROM + walked;
-      if (fell) x = Math.min(x, end - 21 - (i % 4) * 9);
-      else {
+      let held = false;
+      if (fell) {
+        held = x > end - 21 - (i % 4) * 9;
+        x = Math.min(x, end - 21 - (i % 4) * 9);
+      } else {
         const wall = Math.min(lip - 17, this.rear - 14) - (i % 4) * 7;
-        if (x > wall) x = wall - 4 * Math.abs(Math.sin(time * 7 + i * 1.9));
+        held = x > wall;
+        if (held) x = wall - 4 * Math.abs(Math.sin(time * 7 + i * 1.9));
       }
-      out.push({ x: Math.round(x), kind, seed: i });
+      out.push({ x: Math.round(x), kind, seed: i, walked: held ? null : walked });
     });
     return out;
   }
 
   private drawHorde(frame: Frame, horde: Attacker[], floor: number, sink: (left: number) => number, time: number) {
-    for (const { x, kind, seed } of horde) {
+    for (const { x, kind, seed, walked } of horde) {
       const zombie = ZOMBIES[kind];
-      const rows = zombie.frames[Math.floor(time * zombie.fps + seed * 3) % zombie.frames.length]!;
+      const rows = walked !== null ? walkRows(zombie.walk, walked + seed * 3) : zombie.frames[Math.floor(time * zombie.fps + seed * 3) % zombie.frames.length]!;
       frame.sprite(rows, x, floor + sink(x) - rows.length, zombie.glow);
     }
   }
@@ -1405,7 +1465,8 @@ export class Scene {
     return flash ? [{ x: hand.x - 1, y: hand.y, radius: 16, rgb: [255, 200, 120], strength: 0.5 }] : [];
   }
 
-  private follow(crew: Crew[], dt: number): boolean {
+  /** `keep` is where a diver may go from one depth towards another: on a map, a gate holds them back. */
+  private follow(crew: Crew[], dt: number, keep?: (from: number, to: number) => number): boolean {
     for (const diver of crew) {
       const at = this.slots.get(diver.name);
       this.slots.set(diver.name, at === undefined || diver.going ? diver.slot : approach(at, diver.slot, 1 - Math.exp(-dt * 5), 1.5 * dt));
@@ -1413,7 +1474,8 @@ export class Scene {
       // A diver first seen is shown where they are, their lamps long reached: no lamp flares or rings for them.
       if (was === undefined) this.marks.set(diver.name, new Map(diver.lamps?.map((_, i) => [i, -Infinity])));
       const rate = diver.quick ? 7 : 1.6;
-      this.shown.set(diver.name, was === undefined || diver.hauled ? diver.depth : approach(was, diver.depth, 1 - Math.exp(-dt * rate), 25 * dt));
+      const next = was === undefined || diver.hauled ? diver.depth : approach(was, diver.depth, 1 - Math.exp(-dt * rate), 25 * dt);
+      this.shown.set(diver.name, keep && was !== undefined && !diver.hauled ? keep(was, next) : next);
     }
     const focus = crew.find((diver) => diver.focus) ?? crew[0];
     // A room of ghosts alone has nobody to look at: the camera stays where it is.

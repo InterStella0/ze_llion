@@ -26,6 +26,43 @@ export const SECTIONS = 8;
 /** The whole base, before it repeats. */
 export const LENGTH = SECTION * SECTIONS;
 
+/**
+ * The base climbs: up the stairs in the shutter hall to the tunnel and the airlock one floor up, then up in the lift to
+ * the vending room and the bunker one more. `LEVEL` rows a floor; a run of the base climbs `CLIMB`, and the next run
+ * starts as high as the last ended. The drawing is `CLIMB` rows taller than the frame, the ground floor at the bottom.
+ */
+export const LEVEL = 42;
+export const CLIMB = 2 * LEVEL;
+/** Each section's floor, in floors up from the ground, where it begins, and how many more floors high it is. */
+const LEVELS = [0, 0, 0, 1, 1, 1, 2, 2];
+const TALL = [0, 0, 1, 0, 0, 1, 0, 0];
+/** The stairs in the shutter hall, in columns from the way in: where they start, and each step's depth and height. The last step is the landing. */
+export const STAIRS = { from: 2 * SECTION + 124, step: 8, rise: 6, steps: 7 };
+/** The lift's shaft, in columns from the way in: its car carries whoever is in it up a floor. */
+export const SHAFT = { from: 5 * SECTION + 36, to: 5 * SECTION + 202 };
+/**
+ * What holds the humans back until it is done, as a ZE map's doors do: once the foremost of them is `trigger` columns
+ * from the way in, it waits `wait` seconds and then takes `open` seconds; until it is done none goes past `stop`. Both
+ * count to a human's middle. The airlock's door slides open; the lift's car goes up.
+ */
+export type Gate = { section: number; trigger: number; stop: number; wait: number; open: number };
+export const GATES: Gate[] = [
+  { section: 4, trigger: 4 * SECTION + 17, stop: 4 * SECTION + 66, wait: 1.6, open: 1.4 },
+  { section: 5, trigger: SHAFT.to - 40, stop: SHAFT.to - 34, wait: 0.3, open: 1.8 },
+];
+
+/**
+ * How many rows above the ground floor the floor is, `local` columns from the way in (within one run of the base).
+ * `state` says how far each section's gate has gone: the lift's car is as high as it has gone up.
+ */
+export function riseAt(local: number, state: (section: number) => number): number {
+  if (local < STAIRS.from) return 0;
+  if (local < STAIRS.from + (STAIRS.steps - 1) * STAIRS.step) return (div(local - STAIRS.from, STAIRS.step) + 1) * STAIRS.rise;
+  if (local < SHAFT.from) return LEVEL;
+  if (local <= SHAFT.to) return LEVEL + int(state(5) * LEVEL);
+  return CLIMB;
+}
+
 // One step lighter and one step darker, for the light pools and shadows: the first ramp to name a step wins.
 const RAMPS = [[K, S0, S1, S2, S3, S4, S5, S6, W], [B0, B1, B2, B3, W], [R0, R1, R2, R3, R4, D0, D1], [N1, N2, N3, D0], [C0, C1, N3]];
 const UP = new Map<number, number>();
@@ -55,19 +92,31 @@ const int = Math.trunc;
 /** What is drawn of one section: its colours by row, and the colour each glowing pixel blooms in, plus one (0 where none). */
 export type Drawn = { color: Uint8Array; glow: Uint8Array };
 
-/** The columns from `left` for `w`, `h` rows high, the walking surface at row `floor`. What falls outside is not drawn. */
+/**
+ * The columns from `left` for `w`, `h` rows high, the ground floor's walking surface at row `ground`. What falls outside
+ * is not drawn. `floor` and `ceil` are the section being drawn's: see `at`.
+ */
 class Strip {
-  readonly ceil = 20;
+  /** The walking surface, and the ceiling slab's lower edge. */
+  floor: number;
+  ceil = 20;
   readonly color: Uint8Array;
   readonly glow: Uint8Array;
   constructor(
     readonly left: number,
     readonly w: number,
     readonly h: number,
-    readonly floor: number,
+    readonly ground: number,
   ) {
+    this.floor = ground;
     this.color = new Uint8Array(w * h);
     this.glow = new Uint8Array(w * h);
+  }
+
+  /** Section `i`'s floor and ceiling: a floor higher a level up, the ceiling over the top floor it reaches. */
+  section(i: number) {
+    this.floor = this.ground - LEVEL * LEVELS[i]!;
+    this.ceil = 20 + LEVEL * (2 - LEVELS[i]! - TALL[i]!);
   }
 
   private at(x: number, y: number): number {
@@ -125,8 +174,13 @@ class Strip {
 
   // Shared pieces ---------------------------------------------------------------------------------------------------
 
+  /** The ceiling slab, 20 rows deep, and the concrete of the floors above it. */
   ceiling(x0: number, x1: number, base = S2, seam = S1, speck = S3, panel = 48) {
-    for (let y = 0; y <= this.ceil; y++) {
+    const slab = this.ceil - 20;
+    for (let y = 0; y < slab; y++) {
+      for (let x = x0; x < x1; x++) this.put(x, y, (slab - y) % 16 === 0 ? K : rnd(div(x, 3), div(y, 3)) < 0.12 ? S1 : S0);
+    }
+    for (let y = Math.max(0, slab); y <= this.ceil; y++) {
       for (let x = x0; x < x1; x++) {
         let c = base;
         if (rnd(x, y * 7) < 0.08) c = speck;
@@ -151,7 +205,7 @@ class Strip {
     this.rect(x0, this.floor - 7, x1 - 1, this.floor - 1, seam);
     this.rect(x0, this.floor - 8, x1 - 1, this.floor - 8, S4);
   }
-  /** Diamond plate: the walking surface, then the floor's front edge down to the bottom of the frame. */
+  /** Diamond plate: the walking surface, then the floor's front edge down to the bottom of the drawing. */
   plate(x0: number, x1: number, [lo, mid, hi, top] = [S1, S3, S4, S5], face = [S0, S1, S2]) {
     for (let y = this.floor; y < this.floor + 9; y++) {
       for (let x = x0; x < x1; x++) {
@@ -316,33 +370,40 @@ function redYard(s: Strip, x0: number) {
 }
 
 function shutterHall(s: Strip, x0: number) {
+  // Two floors high: the ground floor on the left, the stairs, and the landing a floor up on the right.
   s.ceiling(x0, x0 + SECTION, S2, S1, S3, 60);
   s.corrugated(x0, x0 + SECTION);
   s.plate(x0, x0 + SECTION);
-  // Stairs climbing to the left.
-  for (let i = 0; i < 7; i++) {
-    const top = s.floor - 6 * (i + 1);
-    const right = x0 + 52 - i * 7;
-    s.rect(x0, top, right, s.floor - 1, S1);
-    s.rect(x0, top, right, top, S4);
-    s.rect(x0, top + 1, right, top + 1, S2);
-  }
   // An observation window with a dirty mesh, and a smear on the glass.
-  const [wx0, wx1, wy0, wy1] = [x0 + 78, x0 + 142, s.floor - 56, s.floor - 34];
+  const [wx0, wx1, wy0, wy1] = [x0 + 24, x0 + 88, s.floor - 56, s.floor - 34];
   s.rect(wx0 - 2, wy0 - 2, wx1 + 2, wy1 + 2, S1);
   for (let y = wy0; y <= wy1; y++) for (let x = wx0; x <= wx1; x++) s.put(x, y, (x + y) % 5 === 0 || (x - y) % 5 === 0 ? S3 : S0);
-  for (const [x, y] of [[112, 6], [113, 7], [114, 6], [116, 9], [118, 8], [121, 11], [111, 10]] as const) s.put(x0 + x, wy0 + y, X);
-  s.shutter(x0 + 158, x0 + 200, s.floor - 62, true);
-  s.switchBox(x0 + 216, s.floor - 50);
-  // A ceiling light.
-  s.rect(x0 + 112, s.ceil + 1, x0 + 140, s.ceil + 2, S4);
-  for (let x = x0 + 114; x < x0 + 139; x++) s.emit(x, s.ceil + 3, W, W);
-  s.pool(x0 + 126, s.ceil + 4, 80, 56, 2.2, x0, x0 + SECTION - 1);
-  // A trail of blood across the floor.
-  for (let x = x0 + 60; x < x0 + 150; x++) {
+  for (const [x, y] of [[58, 6], [59, 7], [60, 6], [62, 9], [64, 8], [67, 11], [57, 10]] as const) s.put(x0 + x, wy0 + y, X);
+  // A trail of blood across the floor, to the foot of the stairs.
+  for (let x = x0 + 20; x < x0 + 110; x++) {
     const n = rnd(div(x, 3), 5);
-    for (let y = s.floor + 1; y < s.floor + 2 + int(n * 3 * (1 - Math.abs(x - x0 - 105) / 50)); y++) s.put(x, y, n > 0.25 ? X : R1);
+    for (let y = s.floor + 1; y < s.floor + 2 + int(n * 3 * (1 - Math.abs(x - x0 - 65) / 50)); y++) s.put(x, y, n > 0.25 ? X : R1);
   }
+  // The stairs, climbing to the right: each step a block on the floor, its nose lit.
+  const from = x0 + (STAIRS.from % SECTION);
+  for (let i = 0; i < STAIRS.steps - 1; i++) {
+    const top = s.floor - STAIRS.rise * (i + 1);
+    const left = from + STAIRS.step * i;
+    s.rect(left, top, x0 + SECTION - 1, s.floor - 1, S1);
+    s.rect(left, top, x0 + SECTION - 1, top, S4);
+    s.rect(left, top + 1, x0 + SECTION - 1, top + 1, S2);
+  }
+  // The landing, a floor up, and a shutter at the back of it with its switch.
+  const ground = s.floor;
+  s.floor = ground - LEVEL;
+  s.plate(from + STAIRS.step * (STAIRS.steps - 1), x0 + SECTION);
+  s.shutter(x0 + 186, x0 + 220, s.floor - 62, true);
+  s.switchBox(x0 + 227, s.floor - 50);
+  s.floor = ground;
+  // A ceiling light over the stairs.
+  s.rect(x0 + 136, s.ceil + 1, x0 + 164, s.ceil + 2, S4);
+  for (let x = x0 + 138; x < x0 + 163; x++) s.emit(x, s.ceil + 3, W, W);
+  s.pool(x0 + 150, s.ceil + 4, 90, 70, 2.2, x0, x0 + SECTION - 1);
 }
 
 function concreteTunnel(s: Strip, x0: number) {
@@ -379,7 +440,11 @@ function concreteTunnel(s: Strip, x0: number) {
   s.dark(x0 + 193, s.ceil + 14, x0 + 206, s.floor - 1, 1, 6);
 }
 
-function airlock(s: Strip, x0: number) {
+/** The airlock's round door, in columns from the section's start, and its radius. */
+const DOOR = { cx: 90, r: 54 };
+
+/** `open` is how far its door has slid aside, from 0 (shut) to 1 (open). */
+function airlock(s: Strip, x0: number, open: number) {
   s.ceiling(x0, x0 + SECTION, S1, S0, S2);
   s.corrugated(x0, x0 + SECTION, [S1, S2, S2, S3, S2, S1], S0);
   s.plate(x0, x0 + SECTION);
@@ -387,37 +452,54 @@ function airlock(s: Strip, x0: number) {
   for (let y = s.ceil + 1; y < s.ceil + 14; y++) {
     for (let x = x0; x < x0 + SECTION; x++) if ((x + y) % 4 === 0 || (x - y) % 4 === 0) s.put(x, y, S3);
   }
-  // The round door: an octagon of pale steel with a hazard band down it.
-  const [cx, r] = [x0 + 90, 54];
+  // The round door: an octagon of pale steel with a hazard band down it. It slides to the left, into the wall, and
+  // the way through behind it is a round passage with a light at its far end.
+  const { r } = DOOR;
+  const cx = x0 + DOOR.cx;
   const cy = s.floor - r - 2;
   const cut = int(r * 0.42);
+  const by = int(open * (2 * r + 4));
+  const inside = (x: number, y: number) => Math.abs(x - cx) + Math.abs(y - cy) <= 2 * r - cut;
+  const edge = (x: number, y: number) => {
+    const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
+    return dx + dy > 2 * r - cut - 2 || dx >= r - 1 || dy >= r - 1;
+  };
   for (let y = cy - r; y <= cy + r; y++) {
     for (let x = cx - r; x <= cx + r; x++) {
-      const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
-      if (dx + dy > 2 * r - cut) continue;
-      const edge = dx + dy > 2 * r - cut - 2 || dx >= r - 1 || dy >= r - 1;
-      let c = edge ? K : x < cx - 10 ? S5 : S4;
-      if (!edge && rnd(div(x, 4), div(y, 4)) < 0.05) c = DOWN.get(c)!;
+      if (!inside(x, y)) continue;
+      let c: number;
+      const from = x + by; // where on the door this is, as it has slid
+      if (edge(x, y)) c = K;
+      else if (from <= cx + r && inside(from, y)) {
+        if (edge(from, y)) c = K;
+        else if (from >= cx - 22 && from <= cx - 15 && y >= cy - r + 2 && y <= cy + r - 2) c = div(from + y, 3) % 2 ? Y : K;
+        else {
+          c = from < cx - 10 ? S5 : S4;
+          if (rnd(div(from, 4), div(y, 4)) < 0.05) c = DOWN.get(c)!;
+        }
+      } else {
+        const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
+        const q = Math.max(dx / r, dy / r, (dx + dy) / (2 * r - cut));
+        c = q > 0.8 ? S1 : q > 0.55 ? S0 : q > 0.3 ? K : q > 0.18 ? S2 : S4;
+        if (q > 0.3 && Math.abs(q - 0.68) < 0.02) c = S2; // a rib of the passage
+      }
       s.put(x, y, c);
     }
   }
-  s.hazard(cx - 22, cy - r + 2, cx - 15, cy + r - 2);
-  for (let y = cy - r; y <= cy + r; y++) {
-    for (let x = cx - 22; x < cx - 14; x++) {
-      const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
-      if (dx + dy > 2 * r - cut - 2 || dy >= r - 1) s.put(x, y, K);
-    }
-  }
-  // A warning lamp over the door, and the door's buttons on a pipe.
+  // A warning lamp over the door, red while it is shut, amber as it moves and blue once it is open.
   s.rect(cx - 5, cy - r - 4, cx + 5, cy - r - 3, S1);
+  const [lit, rim, bloom] = open >= 1 ? [W, B3, B3] : open > 0 ? [D1, Y, Y] : [R4, R3, X];
   for (const [y, half] of [[cy - r - 8, 2], [cy - r - 7, 3], [cy - r - 6, 4], [cy - r - 5, 4]] as const) {
-    for (let x = cx - half; x <= cx + half; x++) s.emit(x, y, Math.abs(x - cx) < half ? R4 : R3, X);
+    for (let x = cx - half; x <= cx + half; x++) s.emit(x, y, Math.abs(x - cx) < half ? lit : rim, bloom);
   }
-  s.switchBox(x0 + 176, s.floor - 66, s.ceil + 14);
+  // The door's switch, on a pipe before it.
+  s.switchBox(x0 + 14, s.floor - 66, s.ceil + 14);
   s.pool(cx, cy - r - 5, 60, 30, 1.6);
 }
 
-function lift(s: Strip, x0: number) {
+/** `up` is how far the car has gone up its shaft, from 0 (at the floor the humans come in on) to 1 (a floor up). */
+function lift(s: Strip, x0: number, up: number) {
+  // Two floors high: the floor in on the left, the shaft, and the floor out on the right, a floor up.
   s.ceiling(x0, x0 + SECTION, S1, S0, S2);
   // Dark stone around the shaft.
   for (let y = s.ceil + 1; y < s.floor; y++) {
@@ -428,12 +510,24 @@ function lift(s: Strip, x0: number) {
       s.put(x, y, c);
     }
   }
-  s.plate(x0, x0 + SECTION);
-  // The car: bright inside, seen through its open doorway.
-  const [lx0, lx1, ly0] = [x0 + 42, x0 + 196, s.floor - 92];
-  s.rect(lx0 - 6, ly0 - 10, lx1 + 6, s.floor - 1, S2);
+  const [sx0, sx1] = [x0 + (SHAFT.from % SECTION), x0 + (SHAFT.to % SECTION)];
+  const ground = s.floor;
+  s.plate(x0, sx0);
+  s.floor = ground - LEVEL;
+  s.plate(sx1 + 1, x0 + SECTION);
+  // The shaft: dark, with a rail down each side.
+  for (let y = s.ceil + 1; y < s.h; y++) {
+    for (let x = sx0; x <= sx1; x++) s.put(x, y, y < ground ? (x - sx0) % 12 === 0 ? S0 : S1 : K);
+    for (const x of [sx0 + 2, sx1 - 2]) s.put(x, y, y % 6 ? S2 : S4);
+  }
+  // The car: bright inside, seen through its open doorway, as high as it has gone.
+  s.floor = ground - int(up * LEVEL);
+  const [lx0, lx1, ly0] = [sx0 + 6, sx1 - 6, s.floor - 92];
+  for (const x of [lx0 + 40, lx1 - 40]) for (let y = s.ceil + 1; y < ly0 - 10; y++) s.put(x, y, S4); // its cables
+  s.rect(lx0 - 6, ly0 - 10, lx1 + 6, s.floor + 3, S2);
   s.rect(lx0 - 6, ly0 - 10, lx1 + 6, ly0 - 7, S4); // door track
   s.rect(lx0 - 6, ly0 - 6, lx1 + 6, ly0 - 6, S5);
+  s.rect(lx0 - 6, s.floor + 1, lx1 + 6, s.floor + 3, S1); // under the car
   s.rect(lx0, ly0, lx1, s.floor - 1, W);
   const [inset, top] = [24, 18];
   for (let y = ly0; y < s.floor; y++) {
@@ -449,6 +543,7 @@ function lift(s: Strip, x0: number) {
     }
     if (y > s.floor - 12) for (let x = lx0 + 1; x < lx1; x++) s.put(x, y, (x + y) % 3 ? S5 : S4); // the car's floor
   }
+  for (let x = lx0; x <= lx1; x++) s.put(x, s.floor, S5); // the car's sill, where its floor is walked on
   for (let x = lx0 + 50; x < lx1 - 50; x++) s.emit(x, ly0 + top - 3, W, W);
   // The call panel: up and down.
   const [px, py] = [lx0 + 30, ly0 + 40];
@@ -462,6 +557,7 @@ function lift(s: Strip, x0: number) {
     for (const [ax, ay] of arrow) s.emit(px + ax, py + oy + ay, W, B3);
   }
   s.pool(x0 + 119, s.floor - 2, 110, 20, 1.6);
+  s.floor = ground;
 }
 
 function vendingRoom(s: Strip, x0: number) {
@@ -541,17 +637,22 @@ function bunker(s: Strip, x0: number) {
   s.rect(bx, s.floor - 25, x0 + SECTION - 1, s.floor - 1, K);
 }
 
-const DRAW = [redYard, cargoBay, shutterHall, concreteTunnel, airlock, lift, vendingRoom, bunker];
+const DRAW: ((s: Strip, x0: number, state: number) => void)[] = [redYard, cargoBay, shutterHall, concreteTunnel, airlock, lift, vendingRoom, bunker];
 
 /**
- * Section `i` (0 to 7), `h` rows high with the walking surface at row `floor`: in the script's own colours, which
- * `COLORS` lists. It is drawn as the script draws the whole base and cut out, the bulkheads either side included.
+ * Section `i` (0 to 7), `h` rows high with the ground floor's walking surface at row `ground`, the floors above it
+ * `LEVEL` rows apart: in the script's own colours, which `COLORS` lists. It is drawn as the script draws the whole base
+ * and cut out, the bulkheads either side included. `state` is how far the section's gate (`GATES`) has gone, from 0 to 1.
  */
-export function drawSection(i: number, h: number, floor: number): Drawn {
+export function drawSection(i: number, h: number, ground: number, state = 0): Drawn {
   const x0 = i * SECTION;
-  const s = new Strip(x0, SECTION, h, floor);
-  DRAW[i]!(s, x0);
-  if (i > 0) s.bulkhead(x0);
-  if (i + 1 < SECTIONS) s.bulkhead(x0 + SECTION);
+  const s = new Strip(x0, SECTION, h, ground);
+  s.section(i);
+  DRAW[i]!(s, x0, state);
+  for (const at of [i, i + 1]) {
+    if (at < 1 || at >= SECTIONS) continue;
+    s.section(at);
+    s.bulkhead(at * SECTION);
+  }
   return { color: s.color, glow: s.glow };
 }

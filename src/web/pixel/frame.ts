@@ -32,7 +32,7 @@ export const PALETTE = [
 const RGB = PALETTE.map((hex) => [0, 1, 2].map((i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)));
 
 /** Sprite rows are strings in which each character names a palette colour; "." is transparent. */
-const SPRITE_COLORS: Record<string, number> = {
+export const SPRITE_COLORS: Record<string, number> = {
   "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7,
   t: 8, T: 9, m: 10, w: 11, r: 12, R: 13, o: 14, a: 15, c: 16, v: 17, x: 18, g: 19, G: 20, l: 21,
 };

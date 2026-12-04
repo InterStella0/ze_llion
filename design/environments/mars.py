@@ -7,7 +7,7 @@ repeat upward, so the same art fits a short desktop frame or a tall phone one.
 
 Run as `python3 -I mars.py <out dir>`: writes mars_1x.png (the whole strip at game size), mars_x3.png, mars_sections.png
 (each section at 2x, with its name), mars_game.png (one desktop frame with a human and a zombie), mars_phone.png (a tall
-phone frame) and mars_palette.png.
+phone frame), mars_gates.png (the airlock's door and the lift's car as they open and go up) and mars_palette.png.
 """
 import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -56,6 +56,17 @@ def rnd(a, b):
 SEC = 240
 SECTIONS = ["Red yard", "Cargo bay", "Shutter hall", "Concrete tunnel", "Airlock", "Lift", "Vending room", "Bunker"]
 
+# The base climbs: up the stairs in the shutter hall to the tunnel and the airlock a floor up, then up in the lift to the
+# vending room and the bunker one more. LEVEL rows a floor; the drawing is CLIMB rows taller than a frame, the ground
+# floor at the bottom.
+LEVEL = 42
+CLIMB = 2 * LEVEL
+LEVELS = [0, 0, 0, 1, 1, 1, 2, 2]   # each section's floor where it begins, in floors up from the ground
+TALL = [0, 0, 1, 0, 0, 1, 0, 0]     # how many more floors high it is
+STAIRS_FROM, STAIR_STEP, STAIR_RISE, STAIR_STEPS = 124, 8, 6, 7   # in the shutter hall; the last step is the landing
+SHAFT_FROM, SHAFT_TO = 36, 202                                    # the lift's shaft, in its section
+DOOR_CX, DOOR_R = 90, 54                                          # the airlock's round door
+
 
 class Strip:
     def __init__(self, h):
@@ -63,8 +74,14 @@ class Strip:
         self.g = [["K"] * self.w for _ in range(h)]
         self.lit = set()   # glowing pixels: (x, y) -> bloom colour
         self.glow = {}
-        self.floor = h - 30      # the walking surface: feet stand on this row
-        self.ceil = 20           # the ceiling slab's lower edge
+        self.ground = h - 30     # the ground floor's walking surface: feet stand on this row
+        self.floor = self.ground # the section being drawn's walking surface (see at)
+        self.ceil = 20           # and its ceiling slab's lower edge
+
+    def at(self, i):
+        """Section i's floor and ceiling: a floor higher a level up, the ceiling over the top floor it reaches."""
+        self.floor = self.ground - LEVEL * LEVELS[i]
+        self.ceil = 20 + LEVEL * (2 - LEVELS[i] - TALL[i])
 
     def put(self, x, y, c):
         if 0 <= x < self.w and 0 <= y < self.h:
@@ -118,7 +135,12 @@ class Strip:
     # Shared pieces ---------------------------------------------------------------------------------------------------
 
     def ceiling(self, x0, x1, base="S2", seam="S1", speck="S3", panel=48):
-        for y in range(0, self.ceil + 1):
+        """The ceiling slab, 20 rows deep, and the concrete of the floors above it."""
+        slab = self.ceil - 20
+        for y in range(0, slab):
+            for x in range(x0, x1):
+                self.put(x, y, "K" if (slab - y) % 16 == 0 else ("S1" if rnd(x // 3, y // 3) < 0.12 else "S0"))
+        for y in range(max(0, slab), self.ceil + 1):
             for x in range(x0, x1):
                 c = base
                 if rnd(x, y * 7) < 0.08:
@@ -147,7 +169,7 @@ class Strip:
         self.rect(x0, self.floor - 8, x1 - 1, self.floor - 8, "S4")
 
     def plate(self, x0, x1, ramp=("S1", "S3", "S4", "S5"), face=("S0", "S1", "S2")):
-        """Diamond plate: the walking surface, then the floor's front edge down to the bottom of the frame."""
+        """Diamond plate: the walking surface, then the floor's front edge down to the bottom of the drawing."""
         lo, mid, hi, top = ramp
         for y in range(self.floor, self.floor + 9):
             for x in range(x0, x1):
@@ -320,36 +342,43 @@ def red_yard(s, x0):
 
 
 def shutter_hall(s, x0):
+    # Two floors high: the ground floor on the left, the stairs, and the landing a floor up on the right.
     s.ceiling(x0, x0 + SEC, panel=60)
     s.corrugated(x0, x0 + SEC)
     s.plate(x0, x0 + SEC)
-    # Stairs climbing to the left.
-    for i in range(7):
-        top = s.floor - 6 * (i + 1)
-        right = x0 + 52 - i * 7
-        s.rect(x0, top, right, s.floor - 1, "S1")
-        s.rect(x0, top, right, top, "S4")
-        s.rect(x0, top + 1, right, top + 1, "S2")
     # An observation window with a dirty mesh, and a smear on the glass.
-    wx0, wx1, wy0, wy1 = x0 + 78, x0 + 142, s.floor - 56, s.floor - 34
+    wx0, wx1, wy0, wy1 = x0 + 24, x0 + 88, s.floor - 56, s.floor - 34
     s.rect(wx0 - 2, wy0 - 2, wx1 + 2, wy1 + 2, "S1")
     for y in range(wy0, wy1 + 1):
         for x in range(wx0, wx1 + 1):
-            s.g[y][x] = "S3" if (x + y) % 5 == 0 or (x - y) % 5 == 0 else "S0"
-    for x, y in ((112, 6), (113, 7), (114, 6), (116, 9), (118, 8), (121, 11), (111, 10)):
+            s.put(x, y, "S3" if (x + y) % 5 == 0 or (x - y) % 5 == 0 else "S0")
+    for x, y in ((58, 6), (59, 7), (60, 6), (62, 9), (64, 8), (67, 11), (57, 10)):
         s.put(x0 + x, wy0 + y, "X")
-    s.shutter(x0 + 158, x0 + 200, s.floor - 62, window=True)
-    s.switch_box(x0 + 216, s.floor - 50)
-    # A ceiling light.
-    s.rect(x0 + 112, s.ceil + 1, x0 + 140, s.ceil + 2, "S4")
-    for x in range(x0 + 114, x0 + 139):
-        s.emit(x, s.ceil + 3, "W", "W")
-    s.pool(x0 + 126, s.ceil + 4, 80, 56, 2.2, x0, x0 + SEC - 1)
-    # A trail of blood across the floor.
-    for x in range(x0 + 60, x0 + 150):
+    # A trail of blood across the floor, to the foot of the stairs.
+    for x in range(x0 + 20, x0 + 110):
         n = rnd(x // 3, 5)
-        for y in range(s.floor + 1, s.floor + 2 + int(n * 3 * (1 - abs(x - x0 - 105) / 50))):
+        for y in range(s.floor + 1, s.floor + 2 + int(n * 3 * (1 - abs(x - x0 - 65) / 50))):
             s.put(x, y, "X" if n > 0.25 else "R1")
+    # The stairs, climbing to the right: each step a block on the floor, its nose lit.
+    start = x0 + STAIRS_FROM
+    for i in range(STAIR_STEPS - 1):
+        top = s.floor - STAIR_RISE * (i + 1)
+        left = start + STAIR_STEP * i
+        s.rect(left, top, x0 + SEC - 1, s.floor - 1, "S1")
+        s.rect(left, top, x0 + SEC - 1, top, "S4")
+        s.rect(left, top + 1, x0 + SEC - 1, top + 1, "S2")
+    # The landing, a floor up, and a shutter at the back of it with its switch.
+    ground = s.floor
+    s.floor = ground - LEVEL
+    s.plate(start + STAIR_STEP * (STAIR_STEPS - 1), x0 + SEC)
+    s.shutter(x0 + 186, x0 + 220, s.floor - 62, window=True)
+    s.switch_box(x0 + 227, s.floor - 50)
+    s.floor = ground
+    # A ceiling light over the stairs.
+    s.rect(x0 + 136, s.ceil + 1, x0 + 164, s.ceil + 2, "S4")
+    for x in range(x0 + 138, x0 + 163):
+        s.emit(x, s.ceil + 3, "W", "W")
+    s.pool(x0 + 150, s.ceil + 4, 90, 70, 2.2, x0, x0 + SEC - 1)
 
 
 def concrete_tunnel(s, x0):
@@ -386,7 +415,8 @@ def concrete_tunnel(s, x0):
     s.dark(x0 + 193, s.ceil + 14, x0 + 206, s.floor - 1, 1, fade=6)
 
 
-def airlock(s, x0):
+def airlock(s, x0, open_=0.0):
+    """open_ is how far its door has slid aside, from 0 (shut) to 1 (open)."""
     s.ceiling(x0, x0 + SEC, base="S1", seam="S0", speck="S2")
     s.corrugated(x0, x0 + SEC, ramp=("S1", "S2", "S2", "S3", "S2", "S1"), seam="S0")
     s.plate(x0, x0 + SEC)
@@ -395,36 +425,58 @@ def airlock(s, x0):
         for x in range(x0, x0 + SEC):
             if (x + y) % 4 == 0 or (x - y) % 4 == 0:
                 s.g[y][x] = "S3"
-    # The round door: an octagon of pale steel with a hazard band down it.
-    cx, r = x0 + 90, 54
+    # The round door: an octagon of pale steel with a hazard band down it. It slides to the left, into the wall, and the
+    # way through behind it is a round passage with a light at its far end.
+    r = DOOR_R
+    cx = x0 + DOOR_CX
     cy = s.floor - r - 2
     cut = int(r * 0.42)
+    by = int(open_ * (2 * r + 4))
+
+    def inside(x, y):
+        return abs(x - cx) + abs(y - cy) <= 2 * r - cut
+
+    def edge(x, y):
+        dx, dy = abs(x - cx), abs(y - cy)
+        return dx + dy > 2 * r - cut - 2 or dx >= r - 1 or dy >= r - 1
+
     for y in range(cy - r, cy + r + 1):
         for x in range(cx - r, cx + r + 1):
-            dx, dy = abs(x - cx), abs(y - cy)
-            if dx + dy > 2 * r - cut:
+            if not inside(x, y):
                 continue
-            edge = dx + dy > 2 * r - cut - 2 or dx >= r - 1 or dy >= r - 1
-            c = "K" if edge else ("S5" if x < cx - 10 else "S4")
-            if not edge and rnd(x // 4, y // 4) < 0.05:
-                c = DOWN[c]
+            src = x + by     # where on the door this is, as it has slid
+            if edge(x, y):
+                c = "K"
+            elif src <= cx + r and inside(src, y):
+                if edge(src, y):
+                    c = "K"
+                elif cx - 22 <= src <= cx - 15 and cy - r + 2 <= y <= cy + r - 2:
+                    c = "Y" if ((src + y) // 3) % 2 else "K"
+                else:
+                    c = "S5" if src < cx - 10 else "S4"
+                    if rnd(src // 4, y // 4) < 0.05:
+                        c = DOWN[c]
+            else:
+                dx, dy = abs(x - cx), abs(y - cy)
+                q = max(dx / r, dy / r, (dx + dy) / (2 * r - cut))
+                c = "S1" if q > 0.8 else "S0" if q > 0.55 else "K" if q > 0.3 else "S2" if q > 0.18 else "S4"
+                if q > 0.3 and abs(q - 0.68) < 0.02:
+                    c = "S2"     # a rib of the passage
             s.put(x, y, c)
-    s.hazard(cx - 22, cy - r + 2, cx - 15, cy + r - 2)
-    for y in range(cy - r, cy + r + 1):
-        for x in range(cx - 22, cx - 14):
-            dx, dy = abs(x - cx), abs(y - cy)
-            if dx + dy > 2 * r - cut - 2 or dy >= r - 1:
-                s.put(x, y, "K")
-    # A warning lamp over the door, and the door's buttons on a pipe.
+    # A warning lamp over the door, red while it is shut, amber as it moves and blue once it is open.
     s.rect(cx - 5, cy - r - 4, cx + 5, cy - r - 3, "S1")
+    lit, rim, bloom = ("W", "B3", "B3") if open_ >= 1 else ("D1", "Y", "Y") if open_ > 0 else ("R4", "R3", "X")
     for y, half in ((cy - r - 8, 2), (cy - r - 7, 3), (cy - r - 6, 4), (cy - r - 5, 4)):
         for x in range(cx - half, cx + half + 1):
-            s.emit(x, y, "R4" if abs(x - cx) < half else "R3", "X")
-    s.switch_box(x0 + 176, s.floor - 66, pipe_from=s.ceil + 14)
+            s.emit(x, y, lit if abs(x - cx) < half else rim, bloom)
+    # The door's switch, on a pipe before it.
+    s.switch_box(x0 + 14, s.floor - 66, pipe_from=s.ceil + 14)
     s.pool(cx, cy - r - 5, 60, 30, 1.6)
 
 
-def lift(s, x0):
+def lift(s, x0, up=0.0):
+    """up is how far the car has gone up its shaft, from 0 (at the floor the humans come in on) to 1 (a floor up)."""
+    # Two floors high: the floor in on the left, the shaft, and the floor out on the right, a floor up.
     s.ceiling(x0, x0 + SEC, base="S1", seam="S0", speck="S2")
     # Dark stone around the shaft.
     for y in range(s.ceil + 1, s.floor):
@@ -435,12 +487,27 @@ def lift(s, x0):
             elif rnd(x // 2, y // 2) < 0.1:
                 c = "S2"
             s.g[y][x] = c
-    s.plate(x0, x0 + SEC)
-    # The car: bright inside, seen through its open doorway.
-    lx0, lx1, ly0 = x0 + 42, x0 + 196, s.floor - 92
-    s.rect(lx0 - 6, ly0 - 10, lx1 + 6, s.floor - 1, "S2")
+    sx0, sx1 = x0 + SHAFT_FROM, x0 + SHAFT_TO
+    ground = s.floor
+    s.plate(x0, sx0)
+    s.floor = ground - LEVEL
+    s.plate(sx1 + 1, x0 + SEC)
+    # The shaft: dark, with a rail down each side.
+    for y in range(s.ceil + 1, s.h):
+        for x in range(sx0, sx1 + 1):
+            s.put(x, y, ("S0" if (x - sx0) % 12 == 0 else "S1") if y < ground else "K")
+        for x in (sx0 + 2, sx1 - 2):
+            s.put(x, y, "S2" if y % 6 else "S4")
+    # The car: bright inside, seen through its open doorway, as high as it has gone.
+    s.floor = ground - int(up * LEVEL)
+    lx0, lx1, ly0 = sx0 + 6, sx1 - 6, s.floor - 92
+    for x in (lx0 + 40, lx1 - 40):
+        for y in range(s.ceil + 1, ly0 - 10):
+            s.put(x, y, "S4")                                # its cables
+    s.rect(lx0 - 6, ly0 - 10, lx1 + 6, s.floor + 3, "S2")
     s.rect(lx0 - 6, ly0 - 10, lx1 + 6, ly0 - 7, "S4")   # door track
     s.rect(lx0 - 6, ly0 - 6, lx1 + 6, ly0 - 6, "S5")
+    s.rect(lx0 - 6, s.floor + 1, lx1 + 6, s.floor + 3, "S1")   # under the car
     s.rect(lx0, ly0, lx1, s.floor - 1, "W")
     inset, top = 24, 18
     for y in range(ly0, s.floor):
@@ -451,16 +518,18 @@ def lift(s, x0):
             if roof:
                 k = (y - ly0) / top
                 if x < lx0 + inset * k or x > lx1 - inset * k:
-                    s.g[y][x] = "S5"
+                    s.put(x, y, "S5")
                     continue
-                s.g[y][x] = "S4" if (x + 2 * y) % 4 else "S5"     # plate roof
+                s.put(x, y, "S4" if (x + 2 * y) % 4 else "S5")     # plate roof
             elif side:
-                s.g[y][x] = "S5" if dither(x, y, 0.15 + 0.35 * t) else "S6"
+                s.put(x, y, "S5" if dither(x, y, 0.15 + 0.35 * t) else "S6")
             else:
-                s.g[y][x] = "S6" if dither(x, y, max(0.0, t - 0.55) * 1.4) or rnd(x, y) < 0.015 else "W"
+                s.put(x, y, "S6" if dither(x, y, max(0.0, t - 0.55) * 1.4) or rnd(x, y) < 0.015 else "W")
         if y > s.floor - 12:
             for x in range(lx0 + 1, lx1):
-                s.g[y][x] = "S5" if (x + y) % 3 else "S4"   # the car's floor
+                s.put(x, y, "S5" if (x + y) % 3 else "S4")   # the car's floor
+    for x in range(lx0, lx1 + 1):
+        s.put(x, s.floor, "S5")                              # the car's sill, where its floor is walked on
     for x in range(lx0 + 50, lx1 - 50):
         s.emit(x, ly0 + top - 3, "W", "W")
     # The call panel: up and down.
@@ -472,6 +541,7 @@ def lift(s, x0):
         for ax, ay in arrow:
             s.emit(px + ax, py + oy + ay, "W", "B3")
     s.pool(x0 + 119, s.floor - 2, 110, 20, 1.6)
+    s.floor = ground
 
 
 def vending_room(s, x0):
@@ -507,75 +577,106 @@ def vending_room(s, x0):
     s.pool(x0 + 165, s.floor - 30, 90, 46, 2.2)
 
 
-def bunker(s, x0):
+def bunker(s, x0, shut=0.3):
+    """The bunker the humans hold: a ramp climbs from the vending room, under the bunker's floor, and comes up through
+    an opening in it. A horizontal blast door slides across the opening to shut the ramp off from the zombies.
+    shut is how far it has slid across, from 0 (in its pocket in the floor, open) to 1 (the opening sealed)."""
+    entry = s.floor                       # the vending room's floor, where the ramp starts
+    rise, run = 40, 80                    # the ramp climbs half a row a column
+    slab = 8                              # the bunker floor's thickness
+    rx0 = x0 + 20
+    rx1 = rx0 + run
+    top = entry - rise                    # the bunker's floor
+    ox0, ox1 = rx0 + 8, rx1               # the opening: where the ramp is too high to walk under the floor
     s.ceiling(x0, x0 + SEC, base="N1", seam="R0", speck="N2", panel=60)
-    for y in range(s.ceil + 1, s.floor):
+    for y in range(s.ceil + 1, top):
         for x in range(x0, x0 + SEC):
             c = "N1" if rnd(x // 9, y // 6) < 0.22 and dither(x, y, 0.22) else "N2"
-            if (s.floor - y) % 40 == 0:
+            if (top - y) % 40 == 0:
                 c = "N1"
             s.g[y][x] = c
-    # A pilaster with a warm light on it, and a pipe down to a switch box.
-    s.rect(x0 + 50, s.ceil + 1, x0 + 90, s.floor - 1, "N3")
-    s.rect(x0 + 91, s.ceil + 1, x0 + 92, s.floor - 1, "N1")
-    s.tube(x0 + 58, s.floor - 70, 24, glass="D1", bloom="D1", cap="N1")
-    s.pool(x0 + 70, s.floor - 70, 70, 60, 2.0)
-    for yy in range(s.ceil + 1, s.floor - 60):
-        s.put(x0 + 112, yy, "R2")
-    s.rect(x0 + 109, s.floor - 60, x0 + 115, s.floor - 52, "R2")
-    s.emit(x0 + 112, s.floor - 57, "R4", "X")
-    s.plate(x0, x0 + SEC, ramp=("N1", "N2", "N3", "D0"), face=("R0", "N1", "N2"))
-    # The way down: an opening in the floor, a ramp sloping down to the right, and a door at its foot.
-    hx0, hx1 = x0 + 116, x0 + 202
-    run = 52                      # the ramp's length; it drops half a row a column
-    land = s.floor + run // 2     # the landing at the foot of the ramp
-    for y in range(s.floor, s.h):
-        for x in range(hx0, hx1):
-            c = "S2" if (x - hx0) % 4 == 0 else "S1"      # the steel wall of the passage below
-            if y < s.floor + 3:
-                c = "K"                                    # the shadow under the floor's edge
-            s.g[y][x] = c
-    for x in range(hx0, hx1):
-        top = s.floor + min(x - hx0, run) // 2
-        for y in range(top, s.h):
-            d = y - top
+    # Under the bunker's floor: the steel passage the ramp climbs out of.
+    for y in range(top, entry):
+        for x in range(x0, rx1):
+            s.g[y][x] = "S2" if (x - x0) % 4 == 0 else "S1"
+    s.plate(x0, rx1, ramp=("N1", "N2", "N3", "D0"), face=("R0", "N1", "N2"))
+    for x in range(rx0, rx1):
+        surface = entry - (x - rx0 + 1) // 2
+        for y in range(surface, entry):
+            d = y - surface
             if d == 0:
-                c = "D0" if x - hx0 < run else "N3"
+                c = "D0"
             elif d < 3:
                 c = "N3" if (x + 2 * y) % 5 else "N2"        # the ramp's plate
             else:
                 c = "N1" if not dither(x, y, min(1.0, (d - 3) / 10)) else "R0"
             s.put(x, y, c)
-    s.rect(hx0 - 2, s.floor - 1, hx0 - 1, s.floor + 2, "N3")   # the lip at the top of the ramp
-    # The door at the bottom: a steel frame under a hazard lintel, with a lit window.
-    dx0, dx1 = hx1 - 18, hx1 - 2
-    s.hazard(dx0 - 2, s.floor + 3, dx1 + 1, s.floor + 4, band=2)
-    s.rect(dx0 - 2, s.floor + 5, dx1 + 1, land - 1, "S0")
-    s.rect(dx0, s.floor + 5, dx1 - 1, land - 1, "S4")
-    s.rect(dx0 + 7, s.floor + 5, dx0 + 8, land - 1, "S2")           # where the two leaves meet
-    for y in range(s.floor + 8, s.floor + 12):
-        for x in (dx0 + 3, dx0 + 4, dx0 + 11, dx0 + 12):
-            s.emit(x, y, "B3", "B3")
-    s.pool((dx0 + dx1) // 2, s.floor + 10, 30, 14, 1.4, hx0, hx1 - 1)
-    # The way out closing at the far right: a blast door coming down.
-    bx = x0 + 204
-    s.rect(bx, s.ceil + 1, x0 + SEC - 1, s.floor - 26, "S3")
-    for y in range(s.ceil + 1, s.floor - 26):
-        if y % 8 == 0:
-            s.rect(bx, y, x0 + SEC - 1, y, "S2")
-    s.hazard(bx, s.floor - 33, x0 + SEC - 1, s.floor - 26)
-    s.rect(bx, s.floor - 25, x0 + SEC - 1, s.floor - 1, "K")
+    # The bunker's floor over the passage, and the shadow under it.
+    for y in range(top, top + slab):
+        for x in range(x0, ox0):
+            d = y - top
+            s.g[y][x] = "D0" if d == 0 else ("N3" if d < 3 and (x + 2 * y) % 5 else ("N2" if d < 3 else "N1"))
+    s.rect(x0, top + slab, ox0 - 1, top + slab, "K")
+    s.rect(ox0 - 1, top, ox0 - 1, top + slab - 1, "N3")              # the opening's edge
+    # The bunker's floor past the opening, solid down to the entry's floor.
+    s.floor = top
+    s.plate(ox1, x0 + SEC, ramp=("N1", "N2", "N3", "D0"), face=("R0", "N1", "N2"))
+    s.rect(ox1, top + 9, x0 + SEC - 1, entry - 1, "N1")
+    s.rect(ox1, top, ox1, top + slab - 1, "N3")
+    # The blast door: a steel slab sliding out of its pocket in the floor, its leading edge striped.
+    lead = ox1 - int((ox1 - ox0) * shut)
+    if lead < ox1:
+        for y in range(top, top + 6):
+            for x in range(lead, ox1):
+                d = y - top
+                s.g[y][x] = "S5" if d == 0 else ("S1" if d == 5 else ("S3" if (x - lead) % 12 else "S2"))
+        s.hazard(lead, top + 1, min(ox1 - 1, lead + 5), top + 4, band=2)
+        s.rect(lead, top + 6, ox1 - 1, top + 6, "K")                   # its shadow on the ramp
+    s.rect(ox1 - 2, top + 1, ox1 + 2, top + 4, "S0")                   # the pocket's mouth
+    # A red lamp on the wall over the opening, warning the door is closing.
+    lx = (ox0 + ox1) // 2
+    s.rect(lx - 4, top - 30, lx + 4, top - 29, "S1")
+    for y, half in ((top - 34, 2), (top - 33, 3), (top - 32, 3), (top - 31, 3)):
+        for x in range(lx - half, lx + half + 1):
+            s.emit(x, y, "R4" if abs(x - lx) < half else "R3", "X")
+    s.pool(lx, top - 32, 44, 30, 1.4)
+    # Inside: a pilaster with a warm light, a pipe down to a switch box, and the end wall the humans hold against.
+    s.rect(x0 + 116, s.ceil + 1, x0 + 152, top - 1, "N3")
+    s.rect(x0 + 153, s.ceil + 1, x0 + 154, top - 1, "N1")
+    s.tube(x0 + 122, top - 60, 24, glass="D1", bloom="D1", cap="N1")
+    s.pool(x0 + 134, top - 60, 70, 60, 2.0)
+    for yy in range(s.ceil + 1, top - 50):
+        s.put(x0 + 188, yy, "R2")
+    s.rect(x0 + 185, top - 50, x0 + 191, top - 42, "R2")
+    s.emit(x0 + 188, top - 47, "R4", "X")
+    s.rect(x0 + 226, s.ceil + 1, x0 + SEC - 1, top - 1, "N1")
+    s.rect(x0 + 226, s.ceil + 1, x0 + 226, top - 1, "N3")
+    for y in range(s.ceil + 4, top - 2, 10):
+        s.put(x0 + 232, y, "N2")
+        s.put(x0 + 236, y, "N2")
 
 
 DRAW = [red_yard, cargo_bay, shutter_hall, concrete_tunnel, airlock, lift, vending_room, bunker]
 
 
-def build(h):
+def build(h, door=0.0, car=0.0, shut=0.3):
+    """The whole base, h rows high; door is how far the airlock's door is open, car how far the lift has gone up and
+    shut how far the bunker's blast door has slid across its ramp."""
     s = Strip(h)
     for i, draw in enumerate(DRAW):
-        draw(s, i * SEC)
+        s.at(i)
+        if draw is airlock:
+            draw(s, i * SEC, door)
+        elif draw is lift:
+            draw(s, i * SEC, car)
+        elif draw is bunker:
+            draw(s, i * SEC, shut)
+        else:
+            draw(s, i * SEC)
     for i in range(1, len(DRAW)):
+        s.at(i)
         s.bulkhead(i * SEC)
+    s.floor = s.ground
     return s
 
 
@@ -629,7 +730,7 @@ def label(img, text):
 
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
-strip = build(180)
+strip = build(180 + CLIMB)
 render(strip, 1).save(f"{out}/mars_1x.png")
 render(strip, 3).save(f"{out}/mars_x3.png")
 
@@ -648,9 +749,17 @@ render(strip, 3, 0, SEC, [(zombie, 22, feet - len(zombie), GAME_RGB), (human, 96
     .save(f"{out}/mars_game.png")
 
 # A phone held upright: about 150 columns and twice as many rows. The walls simply go higher.
-tall = build(300)
-render(tall, 2, 7 * SEC + 40, 7 * SEC + 190, [(human, 7 * SEC + 70, tall.floor + 3 - len(human), GAME_RGB)]) \
+tall = build(300 + CLIMB)
+render(tall, 2, 7 * SEC + 40, 7 * SEC + 190, [(human, 7 * SEC + 70, tall.ground - CLIMB + 3 - len(human), GAME_RGB)]) \
     .save(f"{out}/mars_phone.png")
+
+# The airlock's door and the lift's car, shut and down, half way, and open and up.
+steps = [build(180 + CLIMB, k, k) for k in (0.0, 0.5, 1.0)]
+gates = [label(render(b, 2, 4 * SEC, 6 * SEC), f"door and car at {k}") for b, k in zip(steps, (0.0, 0.5, 1.0))]
+sheet = Image.new("RGB", (gates[0].width, (gates[0].height + 8) * len(gates)), (5, 6, 11))
+for i, p in enumerate(gates):
+    sheet.paste(p, (0, i * (p.height + 8)))
+sheet.save(f"{out}/mars_gates.png")
 
 sw = Image.new("RGB", (len(NAMES) * 24, 40), (5, 6, 11))
 d = ImageDraw.Draw(sw)

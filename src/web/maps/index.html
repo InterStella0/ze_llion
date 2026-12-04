@@ -29,6 +29,9 @@
       .readout { color: var(--dim); margin-left: auto; white-space: nowrap; }
       nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
       nav button.here { border-color: var(--bright); color: var(--bright); }
+      .player { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 6px 16px; border-bottom: 1px solid var(--line); }
+      .player .hint { color: var(--dim); }
+      .player .walker-at { color: var(--bright); }
       .strip { flex: 1; overflow: auto; position: relative; }
       .labels { position: sticky; top: 0; height: 22px; z-index: 1; background: var(--void); }
       .labels span { position: absolute; top: 2px; padding-left: 4px; border-left: 1px solid var(--dim); color: var(--bright); white-space: nowrap; }
@@ -46,6 +49,7 @@
       <label>Floor <input class="floor" type="number" min="10" max="600" step="1" /></label>
       <label>Zoom <input class="zoom" type="range" min="1" max="8" step="1" /> <span class="zoom-value"></span></label>
       <label><input class="glow" type="checkbox" checked /> Glow</label>
+      <label>Gates <input class="gates" type="range" min="0" max="1" step="0.05" /> <span class="gates-value"></span></label>
       <label><input class="wrap" type="checkbox" checked /> Show the repeat</label>
       <span class="readout"></span>
     </header>

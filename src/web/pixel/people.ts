@@ -18,6 +18,15 @@ const HAND: Record<HumanKind, [x: number, y: number]> = {
   chrome: [20, 12],
 };
 
+/** Columns walked for each frame of a walk cycle: a stride is about 6, so the feet keep to the floor. */
+export const STEP = 2;
+
+/** The frame of a walk cycle (a human's or a zombie's) for one `along` columns from anywhere, either way. */
+export function walkRows(walk: string[][], along: number): string[] {
+  const at = Math.floor(along / STEP);
+  return walk[((at % walk.length) + walk.length) % walk.length]!;
+}
+
 /** The frame of a human's idle at `time`; one whose light is out has stopped moving. */
 export function humanRows(kind: HumanKind, time: number, slot: number, still: boolean): string[] {
   const human: Human = HUMANS[kind];
@@ -25,6 +34,8 @@ export function humanRows(kind: HumanKind, time: number, slot: number, still: bo
   return human.frames[((at % human.frames.length) + human.frames.length) % human.frames.length]!;
 }
 export const humanGlow = (kind: HumanKind) => HUMANS[kind].glow;
+/** The frame of a human's walk `along` columns from anywhere. */
+export const humanWalk = (kind: HumanKind, along: number) => walkRows(HUMANS[kind].walk, along);
 
 /** The top left of a human standing with their feet on row `ground`, and their hand. */
 export function standing(kind: HumanKind, x: number, ground: number, rows: string[]): { top: number; hand: { x: number; y: number } } {
