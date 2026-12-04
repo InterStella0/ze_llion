@@ -1,5 +1,6 @@
 import { COLOR_SUITS, SUITS } from "../shared/suits";
 import { TIERS } from "../shared/types";
+import { glancing, setGlancing } from "./discord";
 import { t } from "./language";
 import type { CreatureKind } from "./pixel/creatures";
 import type { Frame } from "./pixel/frame";
@@ -129,6 +130,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
       line("Dive", [button("End", () => endDive(game))]),
       line("Creature", [creatures(tools)]),
       line("Suit", suits(tools)),
+      line("Discord", [button("PiP", () => setGlancing(!glancing()))]),
     );
   };
   show(stored());

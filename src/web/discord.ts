@@ -1,4 +1,4 @@
-import { DiscordSDK } from "@discord/embedded-app-sdk";
+import { Common, DiscordSDK } from "@discord/embedded-app-sdk";
 import { DISCORD_COOKIE, type DiscordEntry } from "../shared/types";
 
 const query = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -28,10 +28,23 @@ export function useSite(address: string) {
 
 let discord: Promise<DiscordSDK> | null = null;
 
+/**
+ * Whether Discord shows the game in its small floating window (picture-in-picture). Nothing there can be pressed, as
+ * the game never asks Discord for an interactive one: a press takes the player back to the game.
+ */
+let pip = false;
+export const glancing = () => pip;
+/** For developer mode, which has no Discord to say so. */
+export const setGlancing = (on: boolean) => (pip = on);
+
 /** Shakes hands with the Discord client. */
 export function connect(clientId: string) {
   const sdk = new DiscordSDK(clientId);
-  discord = sdk.ready().then(() => sdk);
+  discord = sdk.ready().then(() => {
+    // Clients older than this event never send it, and stay in the full layout.
+    void sdk.subscribe("ACTIVITY_LAYOUT_MODE_UPDATE", ({ layout_mode }) => (pip = layout_mode === Common.LayoutModeTypeObject.PIP)).catch(() => {});
+    return sdk;
+  });
 }
 
 /** Discord blocks other sites in an Activity: a link leaves it only through Discord, which asks the player first. */

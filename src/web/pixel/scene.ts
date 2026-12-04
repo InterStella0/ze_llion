@@ -22,6 +22,8 @@ function depthOf(row: number): number {
 const CHAIN_X = 84;
 const LAMP_X = 76;
 const DIVER_X = 84;
+/** In a glance the diver's line hangs this far in from the right edge, and the words stand left of it. */
+const GLANCE_LINE = 28;
 /** World rows count down from the diver's position at 0 m. The waterline is just above it. */
 const SURFACE_ROW = -14;
 /** Rows of rock generated above row 0, so that array indices stay positive. */
@@ -407,6 +409,8 @@ export class Scene {
    * over.
    */
   lobby = false;
+  /** Discord shows the game in its small floating window, where nothing can be pressed: only what is happening is drawn. */
+  glance = false;
   floor = 0;
   /** What each diver of a room last said, and what the player is typing to say (null while they are not). */
   chat: Chat[] = [];
@@ -486,12 +490,14 @@ export class Scene {
     const camera = rowOf(this.depth);
     const scroll = camera - this.camera;
     this.camera = camera;
-    const across = Math.round(this.across + (places.across - this.across) * this.spread);
+    // In a glance the diver hangs at the right, out of the words' way; in a room every place stays in view.
+    const aside = this.glance ? W - GLANCE_LINE - CHAIN_X : 0;
+    const across = Math.round(this.across - aside + (places.across - this.across + aside) * this.spread);
     const sideways = across - this.shifted;
     this.shifted = across;
 
     const wide = W >= 300;
-    const asked = !wide && (game.phase === "ask" || game.phase === "verdict") && !!game.prompts[game.round];
+    const asked = !wide && !this.glance && (game.phase === "ask" || game.phase === "verdict") && !!game.prompts[game.round];
     // In a room the boat rises a little, to leave open water between the divers and the dock.
     const goal = asked ? Math.min(Math.max(H * 0.36, this.hudBottom + 12), H - 76) : H * (this.lobby ? (wide ? 0.28 : 0.2) : 0.36);
     this.place = this.place < 0 ? goal : approach(this.place, goal, 1 - Math.exp(-dt * 6), 20 * dt);
@@ -530,7 +536,10 @@ export class Scene {
     const focus = members.find((diver) => diver.focus) ?? members[0] ?? { slot: 0 };
     const lineX = (slot: number) => Math.round(CHAIN_X + slot * this.gap - across);
     // In a room the lines are longer, and on a narrow screen every other diver hangs lower still, so that names have room.
-    const staggered = (slot: number) => Math.round(this.spread * (LONGER + (wide ? 0 : (STAGGER * (1 - Math.cos(Math.PI * slot))) / 2)));
+    // A glance has no panel under the divers but may be too short for the full drop: the lower divers hang as low as fits.
+    // 61: in a glance 95 rows tall, it brings the lower divers' places down to the foot of the frame.
+    const drop = this.glance ? Math.min(STAGGER, H - 61) : STAGGER;
+    const staggered = (slot: number) => Math.round(this.spread * (LONGER + (wide ? 0 : (drop * (1 - Math.cos(Math.PI * slot))) / 2)));
     const near = (slot: number, to: number) => Math.round(slot) === Math.round(to);
     const lines = members
       .filter((diver) => (this.lobby || wide || !this.turn ? lineX(diver.slot) > -22 && lineX(diver.slot) + 21 <= (wide && !everyPlace ? 172 : W) : near(diver.slot, focus.slot) || near(diver.slot, focus.slot - 1)))
@@ -785,7 +794,8 @@ export class Scene {
       }
     }
 
-    for (const zone of boundaries) {
+    // In a glance the rock stands behind the words, and the depth in the corner says as much.
+    for (const zone of this.glance ? [] : boundaries) {
       if (this.hush && zone.y + 18 > this.hush[0] && zone.y + 4 < this.hush[1]) continue;
       // A name the bottom edge would cut waits until it fits.
       if (zone.y + 18 > H) continue;
@@ -948,6 +958,8 @@ export class Scene {
       const glint = line.crowned && !flying ? Math.max(0, 1 - (line.crowned.t - CROWN_SECONDS) / GLINT_SECONDS) : 0;
       const above = line.out || line.y + 25 < 0;
       const below = !above && line.y > H - 6;
+      // A glance shows the diver in focus; the corners it would name the others in hold the depth and the verdict.
+      if ((above || below) && this.glance) continue;
       if (above || below) {
         const text = tag ? `${line.name} ${tag}` : line.name;
         const width = 7 + crown + measure(tiny, text) + hearts;
@@ -1005,7 +1017,7 @@ export class Scene {
         frame.emit = 0;
         // Just after joining, "Tab" and a speech mark say how to talk; a phone has no Tab, and shows the mark alone.
         const talking = this.draft !== null || this.chat.some((chat) => chat.name === line.name && chat.age < speechSeconds(chat.text));
-        if (line.joined !== undefined && line.joined < HINT_SECONDS && !talking) {
+        if (line.joined !== undefined && line.joined < HINT_SECONDS && !talking && !this.glance) {
           const color = line.joined > HINT_SECONDS - HINT_FADE ? "5" : "7";
           const icon = SPEECH.map((row) => row.replaceAll("#", color));
           const top = y - 14 + bob;
@@ -1030,21 +1042,25 @@ export class Scene {
     if (this.lobby || this.turn) {
       // The corner is over the player's hearts, and over the button that opens what they say on a phone.
       const corner = this.talkButton ? H - 32 : H - 18;
-      const place = (name: string, text: string, typing: boolean, lift: number) => {
+      const place = (name: string, text: string, typing: boolean, lift: number): Speech | null => {
         const at = anchors.get(name);
         if (at) {
           const bubble = speech(text, at.cx, at.down ? at.y + lift : at.y - lift, W, typing, true, at.down);
           const clear = bubble.y >= this.hudBottom + 2 || bubble.x + bubble.w <= this.hudLeft - 4;
           if (!this.turn || clear) return bubble;
         }
+        // Nor does a glance in a dive say in the corner what has no room by its diver.
+        if (this.glance && !this.lobby) return null;
         return speech(typing ? text : `${name} ~ ${text}`, 0, this.lobby ? 0 : corner, W, typing, false, this.lobby);
       };
       const spoken: (Speech & { edge: number; ink: number; caret?: boolean; selected?: [number, number] | null })[] = [];
-      if (this.draft) spoken.push({ ...place(this.draft.name, this.draft.text, true, 0), edge: 15, ink: 7, caret: !this.selection && Math.floor(time * 2.5) % 2 === 0, selected: this.selection });
+      const drafted = this.draft && place(this.draft.name, this.draft.text, true, 0);
+      if (drafted) spoken.push({ ...drafted, edge: 15, ink: 7, caret: !this.selection && Math.floor(time * 2.5) % 2 === 0, selected: this.selection });
       const said = this.chat.filter((chat) => chat.age < speechSeconds(chat.text));
       for (const chat of said.toSorted((a, b) => a.age - b.age)) {
         const dim = speechSeconds(chat.text) - chat.age < SPEECH_FADE;
         const bubble = place(chat.name, chat.text, false, Math.round(Math.min(4, chat.age * 8)));
+        if (!bubble) continue;
         const taken = hint ? [hint, ...spoken] : spoken;
         for (let i = 0; i < taken.length; i++) {
           const other = taken[i]!;
@@ -1059,7 +1075,7 @@ export class Scene {
         drawSpeech(frame, bubble, bubble.edge, bubble.ink, bubble.caret, bubble.selected);
         this.cover(bubble.x, bubble.x + bubble.w, bubble.y, bubble.y + bubble.h);
       }
-      if (this.draft) this.speaking = spoken[0]!;
+      if (drafted) this.speaking = spoken[0]!;
     }
     this.talkBox = null;
     if (this.talkButton) {
@@ -1203,7 +1219,7 @@ export class Scene {
     const wide = W >= 300;
     const x = wide ? (this.crew ? 184 : 170) : 10;
     this.hudLeft = x;
-    const room = W - x - (wide ? 8 : 10);
+    const room = this.glance ? W - GLANCE_LINE - 12 - x : W - x - (wide ? 8 : 10);
     const answerY = base + (wide ? 10 : 32);
     const amber = (tall: number) => (row: number) => (row < tall * 0.3 ? 16 : row < tall * 0.8 ? 15 : 14);
 
@@ -1231,9 +1247,9 @@ export class Scene {
       const note = menu.note ?? t().title.tagline;
       const under = wrap(tiny, note, room);
       const gap = pitch(tiny, note, 8);
-      const titleY = wide ? base - 4 : base + 32;
+      const titleY = wide ? base - 4 : this.glance ? 8 : base + 32;
       // On a short screen the title stands higher, as far as it must for its last line to fit.
-      const lift = Math.max(0, Math.min(titleY - 4, titleY + 4 + tall + 2 + rise(tiny, note) + 4 + under.length * gap + menu.items.length * MENU_ROW - 4 - H));
+      const lift = Math.max(0, Math.min(titleY - 4, titleY + 4 + tall + 2 + rise(tiny, note) + 4 + under.length * gap + (this.glance ? 0 : menu.items.length) * MENU_ROW - 4 - H));
       frame.emit = 110;
       say(font, "HADAL", x, titleY - lift, amber(tall));
       frame.emit = 0;
@@ -1241,7 +1257,7 @@ export class Scene {
       under.forEach((line, i) => say(tiny, line, x, top + i * gap, menu.note ? 18 : 6));
       this.menuLeft = x;
       this.menuTop = top + 4 + under.length * gap;
-      menu.items.forEach((item, i) => {
+      if (!this.glance) menu.items.forEach((item, i) => {
         const y = this.menuTop + i * MENU_ROW;
         const chosen = i === menu.choice;
         while (measure(tiny, item) > room) item = item.slice(0, -1);
@@ -1286,14 +1302,19 @@ export class Scene {
     let headY = sayWrapped(tiny, together ? `${head} ~ ${watching}` : head, 11, 6).y;
     if (watching && !together) headY = sayWrapped(tiny, watching, headY + pitch(tiny, watching), 6).y;
     const promptY = headY + 10;
-    const lines = wrap(medium, plain(prompt.text), room);
-    lines.forEach((line, i) => say(medium, line, x, promptY + i * 11, asking ? 7 : 6));
+    // In a glance a long prompt takes the small letters, so the depth keeps the foot of the screen.
+    const small = this.glance && wrap(medium, plain(prompt.text), room).length > 3;
+    const promptFont = small ? tiny : medium;
+    const promptPitch = small ? pitch(tiny, plain(prompt.text)) : 11;
+    const lines = wrap(promptFont, plain(prompt.text), room);
+    lines.forEach((line, i) => say(promptFont, line, x, promptY + i * promptPitch, asking ? 7 : 6));
     const turn = this.turn;
     // In a room the row of the air is kept when there is no air to show, so that the answers taken under it stay put.
-    this.hudBottom = promptY + lines.length * 11 + (asking || turn ? 10 : 0);
-    if (turn?.taken.length) this.hudBottom = sayWrapped(tiny, t().dive.taken(turn.taken.map(plain).join(", ")), this.hudBottom + 4, 6).y + 10;
+    this.hudBottom = promptY + lines.length * promptPitch + (asking || turn ? 10 : 0);
+    // The answers taken are for the one typing, and nobody types in a glance.
+    if (turn?.taken.length && !this.glance) this.hudBottom = sayWrapped(tiny, t().dive.taken(turn.taken.map(plain).join(", ")), this.hudBottom + 4, 6).y + 10;
     if (asking) {
-      const y = promptY + lines.length * 11 + 4;
+      const y = promptY + lines.length * promptPitch + 4;
       const low = game.air <= this.full(game) / 3;
       const left = Math.ceil((game.air / this.full(game)) * 15);
       const blink = Math.floor(time * (low ? 5 : 2)) % 2 === 0;
@@ -1314,11 +1335,38 @@ export class Scene {
     // A single player's swarm is told as a room's, with nobody else's answers to play back.
     const swarm = turn ? turn.swarm : game.swarm && { ...game.swarm, showing: null };
     // In a room the answers taken can reach down to the typing: it then moves down out of their way.
-    const typingY = turn || swarm ? Math.max(answerY, this.hudBottom + 13) : answerY;
+    // In a glance the diver hangs beside the words, not over them.
+    const typingY = this.glance ? this.hudBottom + 13 : turn || swarm ? Math.max(answerY, this.hudBottom + 13) : answerY;
     const result = game.result;
     /** Where what the player types ahead of their turn goes. */
     let below: number;
-    if (swarm && !asking) {
+    const tellTurn = () => {
+      if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - 9, 18);
+      else if (turn ? turn.yours : swarm) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
+      // One who joined during the dive only watches it, and is told so where a diver is told their turn has come.
+      else if (turn?.watcher) say(tiny, t().dive.watcher, x, typingY - 9, 6);
+    };
+    if (this.glance) {
+      // Nothing can be typed in a glance, and the depth takes the foot of the screen: one line, where the turn is told,
+      // says what is happening. The depth already counts what a swarm's answers add up to.
+      const line = typingY - 9;
+      const shout = (text: string, good: boolean) => {
+        frame.emit = good ? 255 : 0;
+        sayWrapped(fit([medium, tiny], text, room), text, line, good ? 10 : 18);
+        frame.emit = 0;
+      };
+      const gained = (answer: string, rarity: number) => `${plain(answer)} +${formatMeters(rarity * METERS_PER_POINT)}`;
+      if (swarm && !asking) {
+        const played = swarm.played;
+        const one = played?.out ? played.scored[played.out - 1]! : null;
+        if (one) shout(gained(one.answer, one.points), true);
+        else if (played?.started) shout(t().dive.noLight, false);
+      } else if (swarm && game.air <= 0) shout(t().dive.timesUp, false);
+      else if (result) shout(result.correct ? gained(result.answer, result.rarity) : t().dive.outOfAir, result.correct);
+      else if (swarm?.mine.length) this.drawAnswers(frame, swarm.mine, game.round, x, line, room, time);
+      else tellTurn();
+      below = typingY;
+    } else if (swarm && !asking) {
       below = swarm.showing ? sayWrapped(tiny, t().dive.answersOf(plain(swarm.showing)), typingY - 9, 6).y + 9 : typingY;
       const played = swarm.played;
       const one = played?.out ? played.scored[played.out - 1]! : null;
@@ -1352,10 +1400,7 @@ export class Scene {
       const font = fit([large, medium, tiny], `${typed}_`, room);
       // In a room everyone sees what the diver whose turn it is types; only the diver has the caret, unless it reaches nobody.
       const yours = !turn || (turn.yours && !turn.offline);
-      if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - 9, 18);
-      else if (turn ? turn.yours : swarm) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
-      // One who joined during the dive only watches it, and is told so where a diver is told their turn has come.
-      else if (turn?.watcher) say(tiny, t().dive.watcher, x, typingY - 9, 6);
+      tellTurn();
       const selected = yours && !this.draft ? this.selection : null;
       if (selected) drawSelection(frame, font, typed, wrap(font, typed, room), selected[0], selected[1], x, typingY, pitch(font, typed));
       const { end, y } = sayWrapped(font, typed, typingY, yours ? 7 : 6);
@@ -1388,12 +1433,12 @@ export class Scene {
       if (end + 3 + measure(tiny, note) > W - 4) say(tiny, note, x, (y += 8 + rise(tiny, note)), result.correct ? 9 : 5);
       else say(tiny, note, end + 3, y, result.correct ? 9 : 5);
       // In a room the next turn comes by itself. Over a phone's keyboard there may be no room above the depth: its own Enter key is there.
-      if (!turn && !diving && game.phase === "verdict" && game.phaseTime > 0.6 && y + 23 <= H - 24) {
+      if (!turn && !this.glance && !diving && game.phase === "verdict" && game.phaseTime > 0.6 && y + 23 <= H - 24) {
         key(x, y + 12, game.round + 1 === game.prompts.length ? t().dive.endDive : t().dive.keepGoing);
       }
       below = y + 12;
     }
-    if (turn?.ahead) {
+    if (turn?.ahead && !this.glance) {
       const { end, y } = sayWrapped(tiny, plain(turn.ahead), below, 5);
       if (Math.floor(time * 2.5) % 2 === 0) for (let j = 0; j < tiny.height; j++) frame.put(end, y + j, 5);
     }

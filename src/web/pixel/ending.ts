@@ -123,6 +123,8 @@ export class Ending {
   private picture: Promise<Blob> | null = null;
   /** Drawn as that picture: without the details of a lamp or the lines under the lamps, and with the game's name. */
   private pictured = false;
+  /** Discord shows the game in its small floating window, where nothing can be pressed: only the result is drawn. */
+  glance = false;
 
   constructor(
     private log: Log,
@@ -305,26 +307,28 @@ export class Ending {
     const wide = W >= 300;
     if (!this.divers.length) {
       const count = this.lines[0]!.length;
-      const per = wide ? count : 5;
+      const per = wide || this.glance ? count : 5;
       const under = isRoom(this.log) ? 0 : this.log.chaos ? 6 : this.log.daily ? 8 : 0;
-      const top = (wide ? 10 : 40) + 40 + under;
+      const top = this.headTop(W) + 40 + under;
       return Array.from({ length: Math.ceil(count / per) }, (_, i) => ({ line: 0, from: i * per, count: Math.min(per, count - i * per), y: top + i * 60, sag: 8 }));
     }
-    const { top, pitch } = this.roomLayout(frame);
+    const { top, pitch, fit } = this.roomLayout(frame);
     const shown = this.columns(W).shown;
-    return this.divers.map((_, line) => ({ line, from: this.offset, count: Math.max(0, Math.min(shown, this.lines[line]!.length - this.offset)), y: top + line * pitch, sag: 2 }));
+    return this.divers.slice(0, fit).map((_, line) => ({ line, from: this.offset, count: Math.max(0, Math.min(shown, this.lines[line]!.length - this.offset)), y: top + line * pitch, sag: 2 }));
   }
 
   private roomLayout(frame: Frame) {
     const { width: W, height: H } = frame;
     const wide = W >= 300;
-    const top = this.headHeight(W) + (wide ? 8 : 14);
-    const back = H - (wide ? 14 : 22);
-    const words = wide ? 52 : 72;
+    // A glance has no line back and no details: the rows take the whole screen, and as many as fit are shown, from the first place.
+    const top = this.headHeight(W) + (wide || this.glance ? 8 : 14);
+    const back = this.glance ? H - 4 : H - (wide ? 14 : 22);
+    const words = this.glance ? 0 : wide ? 52 : 72;
     const count = this.divers.length;
     const pitch = Math.max(12, Math.min(wide ? 20 : 34, Math.floor((back - words - 10 - top) / count)));
+    const fit = this.glance ? Math.max(1, Math.min(count, Math.floor((back - 10 - top) / pitch) + 1)) : count;
     const bottom = top + (count - 1) * pitch + (wide ? 10 : 14);
-    return { top, pitch, small: wide, details: bottom + Math.max(6, Math.floor((back - words - bottom) / 2)) };
+    return { top, pitch, fit, small: wide, details: bottom + Math.max(6, Math.floor((back - words - bottom) / 2)) };
   }
 
   /** In a room: where the lamps start (after the names), how far apart they are, and how many fit. */
@@ -334,6 +338,11 @@ export class Ending {
     const room = W - names - 8;
     const gap = Math.max(8, Math.min(26, Math.floor(room / most)));
     return { left: names + 4, gap, shown: Math.floor(room / gap) };
+  }
+
+  /** Where a single player's depth stands. */
+  private headTop(W: number): number {
+    return W >= 300 ? 10 : this.glance ? 8 : 40;
   }
 
   private headHeight(W: number): number {
@@ -451,7 +460,7 @@ export class Ending {
         const lamp = row.from + k;
         const hung = this.lines[row.line]![lamp]!;
         const rarity = glow(hung);
-        const on = isLamp(this.focus) && this.focus.line === row.line && this.focus.lamp === lamp;
+        const on = !this.glance && isLamp(this.focus) && this.focus.line === row.line && this.focus.lamp === lamp;
         const top = ropeAt(lx + 2);
         const t = Math.max(0, Math.min(1, (since - RISE_FROM - stagger * order++) / RISE_SECONDS));
         if (t <= 0) return;
@@ -502,7 +511,7 @@ export class Ending {
     // Each part leaves its veil on the frame for the next to replace.
     this.drawHead(frame, since - arrived);
     if (this.pictured) this.drawSignature(frame);
-    else {
+    else if (!this.glance) {
       this.drawDetails(frame, since - arrived);
       this.drawLeaving(frame, since - arrived, time);
     }
@@ -571,7 +580,7 @@ export class Ending {
       const since = after - 0.2 - i * SUIT_STAGGER;
       if (since <= 0) return;
       const risen = ease(Math.min(1, since / SUIT_RISE));
-      const on = typeof this.focus === "object" && "suit" in this.focus && this.focus.suit === suit;
+      const on = !this.glance && typeof this.focus === "object" && "suit" in this.focus && this.focus.suit === suit;
       const bob = risen >= 1 ? Math.round(Math.sin(time * 1.6 + i * 2)) : 0;
       const sprite = suitRows(suit);
       const y = feet - sprite.length + Math.round((1 - risen) * SUIT_FROM) + bob;
@@ -593,12 +602,13 @@ export class Ending {
         drawMark(frame, cx - (measure(tiny, line) >> 1) - 6, ly);
         this.point = { x: cx, y: ly + 2 };
       }
-      this.say(frame, tiny, line, cx, ly, on ? 16 : worn ? 6 : 7, true, on ? 70 : 0);
+      // Nothing is put on from a glance.
+      if (!this.glance) this.say(frame, tiny, line, cx, ly, on ? 16 : worn ? 6 : 7, true, on ? 70 : 0);
       frame.veil = null;
       this.spots.push({ spot: { suit }, x: cx - (cell >> 1), y: feet - 40, w: cell, h: ly + 10 - (feet - 40) });
     });
     const shown = after - 0.2 - (this.fresh.length - 1) * SUIT_STAGGER - SUIT_RISE;
-    if (shown < 0) return lights;
+    if (shown < 0 || this.glance) return lights;
     const way = this.lastSuit === null ? undefined : words.suits.ways[this.lastSuit - COLOR_SUITS];
     this.reveal(frame, coming(shown, WORDS_AT.details));
     if (way) this.centred(frame, tiny, way, top + 22 + rowsOf * pitch - 6, 6);
@@ -703,7 +713,7 @@ export class Ending {
       if (log.mode === "chaos") this.centred(frame, tiny, t().ending.chaosRoom, under - 1 + rise(tiny, t().ending.chaosRoom), 18);
       return;
     }
-    const top = W >= 300 ? 10 : 40;
+    const top = this.headTop(W);
     this.say(frame, large, formatMeters(log.depth).toUpperCase(), W >> 1, top, amber(14), true, 255);
     this.reveal(frame, coming(after, WORDS_AT.under));
     const zone = this.centred(frame, tiny, zoneAt(log.depth), top + 18, 6);

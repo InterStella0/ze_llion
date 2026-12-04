@@ -649,8 +649,10 @@ export class Ui {
   draw(frame: Frame, scene: Scene, scale: number, time: number, dive: boolean) {
     scene.hush = null;
     scene.shade = null;
+    scene.chosen = null;
     this.scale = scale;
-    if (!this.open) return;
+    // Nothing in a glance can be pressed, so no panel is drawn.
+    if (!this.open || scene.glance) return;
     this.sync();
     const { tiny } = FONTS;
     const { width: W, height: H } = frame;
@@ -751,7 +753,6 @@ export class Ui {
       const at = scene.places.get(part.name);
       return at ? [{ part, row: -1, x: at.x - left, y: at.y, w: at.w, h: at.h, lines: [] }] : [];
     });
-    scene.chosen = null;
     for (const spot of this.world) {
       const control = isControl(spot.part) ? this.controls.get(spot.part.id) : undefined;
       if (!control || spot.part.kind !== "diver") continue;

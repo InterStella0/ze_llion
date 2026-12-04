@@ -1,7 +1,7 @@
 import { CHAT_MAX, MAX_PLAYERS } from "../shared/room";
 import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
-import { connect, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
+import { connect, glancing, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
@@ -413,6 +413,7 @@ requestAnimationFrame(function loop(now) {
   scene.crew = multiplayer.crew();
   scene.suit = wardrobe.worn;
   scene.lobby = multiplayer.lobby;
+  scene.glance = glancing();
   scene.chat = multiplayer.chat();
   scene.draft = multiplayer.draft(talking() ? talk.value : null);
   scene.selection = selection(document.activeElement);
@@ -423,13 +424,15 @@ requestAnimationFrame(function loop(now) {
   const closing = done ? ending : null;
   // Once the end screen has faded in it hides the sea, which need not be drawn.
   if (!done || now / 1000 - doneAt < FADE_SECONDS) {
-    lights = scene.draw(frame, shown, menu, dt, now / 1000, ui.open);
+    // A glance draws no panel, so the words a panel stands in place of are shown, except in a room, which has none.
+    lights = scene.draw(frame, shown, menu, dt, now / 1000, ui.open && (!scene.glance || scene.lobby));
     // The screen of a lost chaos dive is dark already when its end screen comes.
     if (shown.phase === "done" && lostDive(shown)) {
       frame.clear();
       lights.length = 0;
     }
   }
+  if (closing) closing.glance = scene.glance;
   if (closing) lights = closing.draw(frame, lights, now / 1000 - doneAt, now / 1000);
   // A chaos dive opens with a hard glitch.
   if (shown.phase === "drop" && phase !== "drop") glitch.cut(frame.height, scene.focus);
@@ -446,9 +449,10 @@ requestAnimationFrame(function loop(now) {
   if (!closing && glitch.count > faults && Math.random() < 0.5) scene.ambient.jolt(frame.width, frame.height);
   glitch.apply(frame, closing ? closing.wordsFrom : scene.wordsFrom, closing ? closing.wordsTo : scene.wordsTo, now / 1000, focus, !closing);
   if (glitch.blackout) lights.length = 0;
-  if (!closing) drawCog(frame, hovered === "cog");
-  if (!closing && offersAdmin()) drawAdmin(frame, hovered === "admin");
-  if (!closing && offersUpdate()) drawUpdate(frame, updateSlot(), hovered === "update");
+  const icons = !closing && !scene.glance;
+  if (icons) drawCog(frame, hovered === "cog");
+  if (icons && offersAdmin()) drawAdmin(frame, hovered === "admin");
+  if (icons && offersUpdate()) drawUpdate(frame, updateSlot(), hovered === "update");
   const box = closing ? null : scene.talkBox;
   talkButton.hidden = !box;
   if (box) {
