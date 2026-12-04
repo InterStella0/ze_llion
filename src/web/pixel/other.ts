@@ -7,7 +7,7 @@ import { bolder, latin, other, plain, trimmed } from "./font";
  * own pixels manages only at 12 or more. It is 1.6 MB (despite "latin" in the file's name, that is the whole font), so
  * it is fetched only once some text needs it. Its Chinese has mainland forms only.
  */
-const FAMILY = "Hadal Other";
+const FAMILY = "ze_llion Other";
 const SIZE = 16;
 /**
  * Letters are drawn this many times their size and read at the middle of each block: some systems thicken text as they

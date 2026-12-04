@@ -1,4 +1,5 @@
 import { DEFAULT_AIR, DROP_SECONDS, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
+import { createCrowd, cull, fetchNames, tickCrowd, type Crowd } from "./crowd";
 import { METERS_PER_POINT, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
 
 /** Seconds of air the diver has for each prompt. Wrong answers can be retried until it runs out. */
@@ -65,12 +66,14 @@ export type Game = {
   lamps: Lamp[];
   result: Result | null;
   results: Result[];
+  /** The humans of the dive, who fall as it goes. */
+  crowd: Crowd;
 };
 
 export function createGame(): Game {
   return {
     phase: "title", chaos: false, swarm: null, daily: null, phaseTime: 0, prompts: [], round: 0, input: "", air: AIR_SECONDS,
-    judging: null, rejected: null, depth: 0, lamps: [], result: null, results: [],
+    judging: null, rejected: null, depth: 0, lamps: [], result: null, results: [], crowd: createCrowd(),
   };
 }
 
@@ -89,6 +92,7 @@ function enter(game: Game, phase: Phase) {
 }
 
 function finish(game: Game, result: Result) {
+  cull(game.crowd, result.rarity, result.correct);
   game.result = result;
   game.results.push(result);
   enter(game, "verdict");
@@ -106,6 +110,7 @@ export async function start(game: Game, packs?: Chosen, kind: Kind = "descend"):
   const { prompts } = (await res.json()) as { prompts: GamePrompt[] };
   const chaos = kind === "chaos";
   Object.assign(game, createGame(), { prompts, chaos, swarm: kind === "swarm" ? swarming() : null });
+  name(game);
   game.air = fullAir(game);
   enter(game, chaos ? "drop" : "ask");
   return true;
@@ -117,8 +122,17 @@ export async function startDaily(game: Game): Promise<boolean> {
   if (!res.ok) return false;
   const { prompts, ...daily } = (await res.json()) as DailyDive;
   Object.assign(game, createGame(), { prompts, daily });
+  name(game);
   enter(game, "ask");
   return true;
+}
+
+/** The dive begins with bots, who take the names of players on ZE servers once they come, if no one has turned yet. */
+function name(game: Game) {
+  const crowd = game.crowd;
+  void fetchNames().then((names) => {
+    if (game.crowd === crowd && names.length && !crowd.feed.length && !crowd.zombies.length) game.crowd = createCrowd(names);
+  });
 }
 
 /** Keeps how deep the scored daily dive went: when it ends, or when it is left, which ends it too. */
@@ -221,6 +235,7 @@ function tickSwarm(game: Game, swarm: Swarming, dt: number) {
   game.lamps.push({ depth: game.depth, lit: points > 0, rarity: points });
   const suits = [...new Set(swarm.mine.flatMap((one) => (one.suit === undefined ? [] : [one.suit])))];
   game.results.push({ answer: answers[0] ?? "", rarity: points, correct: points > 0, answers, ...(suits.length ? { suits } : {}) });
+  cull(game.crowd, points, points > 0);
   game.swarm = swarming();
   next(game);
 }
@@ -245,6 +260,7 @@ export function leave(game: Game) {
 /** When the air runs out, whatever is typed gets one last chance. */
 export function tick(game: Game, dt: number) {
   game.phaseTime += dt;
+  tickCrowd(game.crowd, dt);
   if (game.phase === "ascent" && game.phaseTime >= ascentSeconds(game.depth)) enter(game, "done");
   if (game.phase === "drop" && game.phaseTime >= DROP_SECONDS) enter(game, "ask");
   if (game.phase === "lost" && game.phaseTime >= LOST_SECONDS) enter(game, "done");

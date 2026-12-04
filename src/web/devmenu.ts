@@ -57,7 +57,7 @@ function endDive(game: Game) {
 const CREATURES: [kind: CreatureKind, name: string][] = [["angler", "Anglerfish"], ["eyes", "Eyes"], ["serpent", "Eel"], ["whale", "Whale"], ["fish", "Fish"], ["leviathan", "Giant anglerfish"], ["nautilus", "Nautilus"], ["squid", "Squid"], ["dumbo", "Dumbo octopus"], ["angel", "Sea angel"], ["dragon", "Blue dragon"]];
 
 /** Storage may be closed (a private window): then the menu starts open. */
-const FOLDED = "hadal.dev.folded";
+const FOLDED = "ze_llion.dev.folded";
 function stored(): boolean {
   try {
     return localStorage.getItem(FOLDED) === "1";

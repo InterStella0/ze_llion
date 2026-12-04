@@ -130,7 +130,8 @@ export class Ambient {
     for (const creature of this.creatures) {
       creature.age += dt;
       if (creature.flick > 0 && (creature.flick -= dt) <= 0) creature.turned = true;
-      creature.y -= scroll * PARALLAX[creature.kind];
+      // The dive goes left to right: what lives in the water drifts back past the diver as they go on.
+      creature.x -= scroll * PARALLAX[creature.kind];
       if (creature.kind === "serpent") {
         creature.x -= (9 + 3 * creature.scale) * dt;
       } else if (creature.kind === "angler") {

@@ -4,7 +4,7 @@ import privacyPage from "../web/legal/privacy.html";
 import termsPage from "../web/legal/terms.html";
 import type { BunRequest, Server } from "bun";
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
-import { DISCORD_COOKIE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
+import { DISCORD_COOKIE, OTHER_HUMANS, PROMPTS_PER_DIVE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
 import {
   SESSION_DAYS, accountIdOf, accountOf, deleteAccount, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
@@ -15,6 +15,7 @@ import { DISCORD_COMMANDS, fromDiscord, interact } from "./commands";
 import { heard } from "./counts";
 import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
 import { migrate } from "./db";
+import { playingNames } from "./names";
 import { DISCORD_CLIENT_ID, DISCORD_SIGN_IN, WAITING_MINUTES, authorizeUrl, stopWaiting, userFrom, wait, waitingUser } from "./discord";
 import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
@@ -28,16 +29,15 @@ import { countedInSwarm } from "./swarm";
 import { lastUpdate, saveSources, seedSources } from "./updates";
 import { startWriting } from "./writer";
 
-const PROMPTS_PER_GAME = 10;
 /**
- * Developer mode (HADAL_DEV_MODE=1) gives the game a menu of shortcuts, adds an endpoint that
+ * Developer mode (ZE_LLION_DEV_MODE=1) gives the game a menu of shortcuts, adds an endpoint that
  * gives away pack answers, and a page that rewrites the built-in pack files (`/dev/review`).
  * Never turn it on for an instance other people play on.
  */
-const DEV_MODE = process.env.HADAL_DEV_MODE === "1";
+const DEV_MODE = process.env.ZE_LLION_DEV_MODE === "1";
 const PRODUCTION = process.env.NODE_ENV === "production";
 /** The daily dive is offered with the instance's own Anthropic key, which writes its prompts, and always in developer mode. */
-const DAILY = DEV_MODE || !!process.env.HADAL_DAILY_KEY;
+const DAILY = DEV_MODE || !!process.env.ZE_LLION_DAILY_KEY;
 const SESSION = "session";
 /** A random id the browser keeps, so that a room's ban holds a guest without an account, and their daily dive counts once. */
 const BROWSER = "browser";
@@ -207,11 +207,15 @@ const server = Bun.serve({
     // The link preview, at an address that does not change, as the page's og:image names it.
     "/og-2.png": () => new Response(Bun.file(`${import.meta.dir}/../web/og-2.png`)),
     "/api/skill": () =>
-      new Response(Bun.file(`${import.meta.dir}/../../skills/write-hadal-pack/SKILL.md`), {
+      new Response(Bun.file(`${import.meta.dir}/../../skills/write-ze-llion-pack/SKILL.md`), {
         headers: { "content-disposition": 'attachment; filename="SKILL.md"' },
       }),
     "/api/config": {
-      GET: (req) => Response.json({ devMode: DEV_MODE, version: VERSION, daily: DAILY, discord: DISCORD_CLIENT_ID, discordSignIn: DISCORD_SIGN_IN, site: process.env.HADAL_URL || siteOf(req) } satisfies Config, { headers: { "cache-control": "no-store" } }),
+      GET: (req) => Response.json({ devMode: DEV_MODE, version: VERSION, daily: DAILY, discord: DISCORD_CLIENT_ID, discordSignIn: DISCORD_SIGN_IN, site: process.env.ZE_LLION_URL || siteOf(req) } satisfies Config, { headers: { "cache-control": "no-store" } }),
+    },
+    // The names of the other humans a dive starts with: players on ZE servers right now.
+    "/api/names": {
+      GET: async () => Response.json({ names: await playingNames(OTHER_HUMANS) }, { headers: { "cache-control": "no-store" } }),
     },
     "/api/builtin": {
       GET: (req) => Response.json(summaries[languageOf(req)]),
@@ -230,7 +234,7 @@ const server = Bun.serve({
         }
         index = playable(index, query.has("swarm") ? "swarm" : "normal");
         if (!index.size) return new Response("Unknown pack", { status: 404 });
-        return Response.json({ prompts: pickPrompts(index, PROMPTS_PER_GAME) });
+        return Response.json({ prompts: pickPrompts(index, PROMPTS_PER_DIVE) });
       },
     },
     // GET says how the player stands today; POST begins a daily dive, the first of the day claiming the scored one.
@@ -560,14 +564,14 @@ const server = Bun.serve({
   },
 });
 
-console.log(`hadal is running at ${server.url}`);
+console.log(`ze_llion is running at ${server.url}`);
 
 /**
  * Cloudflare keeps a copy of the page at its edge, so each release clears it there: the page names the code files of its
  * own release, and the last release's files are gone.
  */
 async function clearCachedPage() {
-  const { CLOUDFLARE_ZONE_ID: zone, CLOUDFLARE_PURGE_TOKEN: token, HADAL_URL: page } = process.env;
+  const { CLOUDFLARE_ZONE_ID: zone, CLOUDFLARE_PURGE_TOKEN: token, ZE_LLION_URL: page } = process.env;
   if (!zone || !token || !page) return;
   const res = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`, {
     method: "POST",

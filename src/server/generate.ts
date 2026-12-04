@@ -14,7 +14,7 @@ const AT_ONCE = 2;
 /** Nobody waits on a request, so one the API turns away for now is tried again, after the wait it asks for. */
 const RETRIES = 8;
 
-const GAME = `You write trivia packs for Hadal, a deep-sea diving game.
+const GAME = `You write trivia packs for ze_llion, a deep-sea diving game.
 
 How the game works: the player is shown a prompt such as "Name a country that borders Germany" and types one answer. A correct answer scores by its tier: the answers few players think of take the diver deepest. An answer that is not listed counts as wrong, so a list with gaps punishes exactly the well-informed players the game is meant to reward.`;
 
@@ -224,7 +224,7 @@ function freeId(name: string, taken: string[]): string {
  * Kept on `globalThis` because `bun --hot` runs this module afresh on every change, and the
  * writings it had begun go on: a second run would pay for every prompt twice.
  */
-const running: Map<string, AbortController> = ((globalThis as { hadalWritings?: Map<string, AbortController> }).hadalWritings ??= new Map());
+const running: Map<string, AbortController> = ((globalThis as { zeLlionWritings?: Map<string, AbortController> }).zeLlionWritings ??= new Map());
 
 /** Returns why the writing could not begin; when it can, `run` writes the pack. */
 export async function writePack(accountId: string, asked: Partial<WriteOrder> & { topic: string }, language: Language = "en"): Promise<string[]> {

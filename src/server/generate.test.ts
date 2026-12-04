@@ -9,10 +9,10 @@ import { run, stopWriting, tidy, writePack, writingOf } from "./generate";
 import { saveKey } from "./keys";
 import { validatePack } from "./packs";
 
-// These tests need the database (`docker compose up -d db`). No request leaves this machine:
+// These tests need the database (`DATABASE_URL`). No request leaves this machine:
 // a stand-in for Anthropic's API answers here, with whatever `reply` says.
 await migrate();
-process.env.HADAL_SECRET = "a secret for the tests, long enough";
+process.env.ZE_LLION_SECRET = "a secret for the tests, long enough";
 const KEY = "sk-ant-test-0123456789";
 const DRAFT: Parameters<typeof tidy>[0] = {
   name: "Rivers",

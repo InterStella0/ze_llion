@@ -3,7 +3,7 @@ import type { Pack } from "../shared/types";
 import { migrate, sql } from "./db";
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack } from "./system";
 
-// These tests need the database (`docker compose up -d db`). Their packs are removed afterwards.
+// These tests need the database (`DATABASE_URL`). Their packs are removed afterwards.
 await migrate();
 const made: string[] = [];
 const fresh = () => {

@@ -63,7 +63,7 @@ const airStep = (mode: RoomSettings["mode"]) => (mode === "swarm" ? 10 : 5);
 const COPIED_FOR = 2000;
 
 /** Where the browser keeps the settings of the last room the player was host of, to start their next room with. */
-const SETTINGS = "hadal:room-settings";
+const SETTINGS = "ze_llion:room-settings";
 
 function rememberedSettings(): Partial<RoomSettings> | undefined {
   try {

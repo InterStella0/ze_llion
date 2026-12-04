@@ -1,6 +1,6 @@
 import type { Finish, Mode } from "../../shared/room";
 import { COLOR_SUITS } from "../../shared/suits";
-import { METERS_PER_POINT, TIERS } from "../../shared/types";
+import { HUMANS_AT_START, METERS_PER_POINT, TIERS } from "../../shared/types";
 import { formatMeters, lightOf, zoneAt } from "../depth";
 import { siteHost } from "../discord";
 import { t } from "../language";
@@ -278,7 +278,7 @@ export class Ending {
     const picture = this.makePicture();
     // The same clock as the time `draw` is given, which comes from requestAnimationFrame.
     const tell = (said: string, refused: boolean) => (this.told = { at: performance.now() / 1000, words: said, refused });
-    const file = (blob: Blob) => new File([blob], "hadal.png", { type: "image/png" });
+    const file = (blob: Blob) => new File([blob], "ze_llion.png", { type: "image/png" });
     if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file(new Blob())] })) {
       // Closing the sheet without sharing is no refusal.
       picture
@@ -528,7 +528,7 @@ export class Ending {
   /** The game's name and where it is played, under the lamps of the picture shared. */
   private drawSignature(frame: Frame) {
     const { width: W, height: H } = frame;
-    this.say(frame, large, "HADAL", W >> 1, H - 40, amber(large.height), true, 110);
+    this.say(frame, large, "ZE_LLION", W >> 1, H - 40, amber(large.height), true, 110);
     this.say(frame, tiny, siteHost().toUpperCase(), W >> 1, H - 20, 6, true);
   }
 
@@ -722,7 +722,10 @@ export class Ending {
     const top = this.headTop(W);
     this.say(frame, large, formatMeters(log.depth).toUpperCase(), W >> 1, top, amber(14), true, 255);
     this.reveal(frame, coming(after, WORDS_AT.under));
-    const zone = this.centred(frame, tiny, zoneAt(log.depth), top + 18, 6);
+    const place = this.centred(frame, tiny, zoneAt(log.depth), top + 18, 6);
+    // Those still to turn as the dive ended are lost already.
+    const humans = t().ending.humansLeft(log.crowd.alive.length + 1, HUMANS_AT_START);
+    const zone = this.centred(frame, tiny, humans, place - 1 + rise(tiny, humans), 15);
     const chaos = lostDive(log) ? t().ending.signalLost : t().ending.chaosAir(CHAOS_AIR_SECONDS);
     if (log.chaos) this.centred(frame, tiny, chaos, zone - 1 + rise(tiny, chaos), 18);
     if (log.daily) {

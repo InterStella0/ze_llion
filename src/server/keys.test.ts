@@ -3,7 +3,7 @@ import { accountIdOf, accountOf, signUp } from "./accounts";
 import { migrate, sql } from "./db";
 import { loadKey, noteUse, removeKey, saveKey } from "./keys";
 
-// These tests need the database (`docker compose up -d db`). Their accounts, and so their keys, are removed afterwards.
+// These tests need the database (`DATABASE_URL`). Their accounts, and so their keys, are removed afterwards.
 await migrate();
 const SECRET = "a secret for the tests, long enough";
 const KEY = "sk-ant-test-0123456789";
@@ -17,7 +17,7 @@ const account = async () => {
 };
 
 beforeEach(() => {
-  process.env.HADAL_SECRET = SECRET;
+  process.env.ZE_LLION_SECRET = SECRET;
 });
 afterAll(async () => {
   await sql`delete from accounts where username in ${sql(made)}`;
@@ -53,13 +53,13 @@ test("a sealed key copied to another account does not open there", async () => {
 
 test("without the server's secret no key is kept, and with another secret none opens", async () => {
   const { id } = await account();
-  delete process.env.HADAL_SECRET;
-  expect(await saveKey(id, "anthropic", KEY)).toContain("HADAL_SECRET");
-  process.env.HADAL_SECRET = "too short";
-  expect(await saveKey(id, "anthropic", KEY)).toContain("HADAL_SECRET");
-  process.env.HADAL_SECRET = SECRET;
+  delete process.env.ZE_LLION_SECRET;
+  expect(await saveKey(id, "anthropic", KEY)).toContain("ZE_LLION_SECRET");
+  process.env.ZE_LLION_SECRET = "too short";
+  expect(await saveKey(id, "anthropic", KEY)).toContain("ZE_LLION_SECRET");
+  process.env.ZE_LLION_SECRET = SECRET;
   await saveKey(id, "anthropic", KEY);
-  process.env.HADAL_SECRET = "another secret, just as long as the first";
+  process.env.ZE_LLION_SECRET = "another secret, just as long as the first";
   expect(await loadKey(id, "anthropic")).toBeNull();
 });
 

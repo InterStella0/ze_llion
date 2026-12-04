@@ -5,7 +5,7 @@ import { sql } from "./db";
 const MIN_SECRET_LENGTH = 32;
 
 async function seal(): Promise<CryptoKey | null> {
-  const secret = process.env.HADAL_SECRET ?? "";
+  const secret = process.env.ZE_LLION_SECRET ?? "";
   if (secret.length < MIN_SECRET_LENGTH) return null;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
   return crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["encrypt", "decrypt"]);

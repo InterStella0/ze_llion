@@ -27,13 +27,13 @@ function sea(frame: Frame, creatures: Placed[], diver: boolean): Light[] {
 export function drawCover(frame: Frame): Light[] {
   const lights = sea(frame, [{ kind: "angler", x: 196, y: 102, age: 2, life: 99, scale: 1, rest: 196, turned: false, flick: 0 }], true);
   frame.emit = 110;
-  drawText(frame, FONTS.huge, "HADAL", 122, 46, (row) => (row < 8 ? 16 : row < 22 ? 15 : 14));
+  drawText(frame, FONTS.huge, "ZE_LLION", 122, 46, (row) => (row < 8 ? 16 : row < 22 ? 15 : 14));
   frame.emit = 0;
   drawText(frame, FONTS.tiny, en.title.tagline, 122, 46 + FONTS.huge.height + 6, 6);
   return lights;
 }
 
-/** Behind Hadal's tile when a call shows everyone in a grid: life at the edges, and the middle left for Discord's buttons. */
+/** Behind ze_llion's tile when a call shows everyone in a grid: life at the edges, and the middle left for Discord's buttons. */
 export function drawBackground(frame: Frame): Light[] {
   return sea(
     frame,

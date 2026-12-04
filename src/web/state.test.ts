@@ -170,7 +170,7 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   const asked: { url: string; body?: unknown }[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    asked.push({ url, body });
+    if (url !== "/api/names") asked.push({ url, body });
     if (url.startsWith("/api/game")) return Response.json({ prompts });
     return Response.json(judged[body.answer.toLowerCase()] ?? { answer: "Peru", rarity: 85 });
   }) as unknown as typeof fetch;

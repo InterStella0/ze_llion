@@ -1,10 +1,8 @@
-# Hadal
+# ze_llion
 
-<p align="center"><img src="src/web/og-2.png" alt="Hadal: a diver with a lantern on a line down a dark trench"></p>
+<p align="center"><img src="src/web/og-2.png" alt="ze_llion: a diver with a lantern on a line down a dark trench"></p>
 
-*Hadal* refers to the deepest region of the ocean, it is a web game where you score more with rarer answers. You play as a diver placing lanterns deep down into the sea, in this journey, you might encounter whales, fishes, and... wait, what is that thing staring at me?
-
-You can play Hadal for free at [hadal.seria.moe](https://hadal.seria.moe).
+*ze_llion* is a web game where you score more with rarer answers, built on [Hadal](https://github.com/seriaati/hadal) by seria. You play as a diver placing lanterns deep down into the sea, in this journey, you might encounter whales, fishes, and... wait, what is that thing staring at me?
 
 ## Features
 
@@ -23,4 +21,4 @@ You can play Hadal for free at [hadal.seria.moe](https://hadal.seria.moe).
 
 ## License
 
-The code is under the [GNU AGPL v3](LICENSE). The art and sound (the diver, suits, sea creatures, icons, sounds and logo) and the name "Hadal" are not: all rights are reserved. [ASSETS.md](ASSETS.md) lists them.
+The code is under the [GNU AGPL v3](LICENSE). The art and sound (the diver, suits, sea creatures, icons, sounds and logo) and the name "Hadal" come from Hadal and are not: all rights are reserved. [ASSETS.md](ASSETS.md) lists them.

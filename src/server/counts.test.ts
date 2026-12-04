@@ -3,7 +3,7 @@ import { countAnswer, countsOf } from "./counts";
 import { migrate, sql } from "./db";
 import { OWN } from "./game";
 
-// These tests need the database (`docker compose up -d db`).
+// These tests need the database (`DATABASE_URL`).
 await migrate();
 const PROMPT = `test-${crypto.randomUUID()}/rivers`;
 afterAll(async () => {

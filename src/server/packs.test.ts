@@ -20,7 +20,7 @@ test("the pack files of every language are loaded", async () => {
 });
 
 test("two built-in packs of different languages cannot share an id", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "hadal-"));
+  const dir = await mkdtemp(join(tmpdir(), "ze_llion-"));
   await Bun.write(join(dir, "en", "seas.json"), JSON.stringify(pack({}, { id: "seas" })));
   await Bun.write(join(dir, "zh-CN", "seas.json"), JSON.stringify(pack({}, { id: "seas" })));
   await Bun.write(join(dir, "zh-TW", "tides.json"), JSON.stringify(pack({}, { id: "tides" })));
@@ -80,7 +80,7 @@ test("every prompt must have a gem", () => {
 });
 
 test("a pack file that is not valid stops the server, naming the file and the problems", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "hadal-"));
+  const dir = await mkdtemp(join(tmpdir(), "ze_llion-"));
   await Bun.write(join(dir, "broken.json"), JSON.stringify(pack({}, { id: "other" })));
   await expect(loadPacks(dir)).rejects.toThrow("broken.json is not a valid pack:\n- the pack's id must be the file's name");
 });

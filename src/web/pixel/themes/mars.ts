@@ -1,0 +1,551 @@
+// All rights reserved, not under the AGPL: see ASSETS.md.
+/**
+ * The Mars base, as design/environments/mars.py draws it: eight sections of 240 columns from left to right, the floor
+ * near the bottom and the walls going up to the ceiling at the top. The game makes it at the height of its own frame,
+ * so this is that script's drawing, step for step. Change the art there and port the change here;
+ * design/environments/check.ts says whether the two still draw the same.
+ */
+
+/** The backdrop's colours, after the game's 22. "K" is the game's own void, colour 0. */
+type Name = "K" | `S${0 | 1 | 2 | 3 | 4 | 5 | 6}` | "W" | `B${0 | 1 | 2 | 3}` | `R${0 | 1 | 2 | 3 | 4}` | "D0" | "D1" | "N1" | "N2" | "N3" | "C0" | "C1" | "Y" | "X";
+export const COLORS: [name: Name, hex: string][] = [
+  ["K", "#05060b"],
+  ["S0", "#111917"], ["S1", "#1c2624"], ["S2", "#2a3531"], ["S3", "#3b4741"],
+  ["S4", "#505d55"], ["S5", "#6c7b6f"], ["S6", "#9cab9c"], ["W", "#f2f6ec"],
+  ["B0", "#0a111e"], ["B1", "#182539"], ["B2", "#2d4772"], ["B3", "#76a6dc"],
+  ["R0", "#2b150d"], ["R1", "#4d2516"], ["R2", "#723822"], ["R3", "#9a5133"], ["R4", "#c47d50"],
+  ["D0", "#e1d0a4"], ["D1", "#f7efcf"],
+  ["N1", "#6b5135"], ["N2", "#94744f"], ["N3", "#bc9d6b"],
+  ["C0", "#48422a"], ["C1", "#7e7548"],
+  ["Y", "#d6b02c"], ["X", "#7e1616"],
+];
+const { K, S0, S1, S2, S3, S4, S5, S6, W, B0, B1, B2, B3, R0, R1, R2, R3, R4, D0, D1, N1, N2, N3, C0, C1, Y, X } = Object.fromEntries(COLORS.map(([name], i) => [name, i])) as Record<Name, number>;
+
+export const SECTION = 240;
+export const SECTIONS = 8;
+/** The whole base, before it repeats. */
+export const LENGTH = SECTION * SECTIONS;
+
+// One step lighter and one step darker, for the light pools and shadows: the first ramp to name a step wins.
+const RAMPS = [[K, S0, S1, S2, S3, S4, S5, S6, W], [B0, B1, B2, B3, W], [R0, R1, R2, R3, R4, D0, D1], [N1, N2, N3, D0], [C0, C1, N3]];
+const UP = new Map<number, number>();
+const DOWN = new Map<number, number>();
+for (const ramp of RAMPS) {
+  for (let i = 0; i + 1 < ramp.length; i++) {
+    if (!UP.has(ramp[i]!)) UP.set(ramp[i]!, ramp[i + 1]!);
+    if (!DOWN.has(ramp[i + 1]!)) DOWN.set(ramp[i + 1]!, ramp[i]!);
+  }
+}
+const down = (c: number) => DOWN.get(c) ?? c;
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** The game's ordered dither: true for a fraction t of pixels. */
+function dither(x: number, y: number, t: number): boolean {
+  return t * 16 > BAYER[(y & 3) * 4 + (x & 3)]! + 0.5;
+}
+/** The script's own hash, which is not quite the game's. */
+function rnd(a: number, b: number): number {
+  let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const div = (a: number, b: number) => Math.floor(a / b);
+const int = Math.trunc;
+
+/** What is drawn of one section: its colours by row, and the colour each glowing pixel blooms in, plus one (0 where none). */
+export type Drawn = { color: Uint8Array; glow: Uint8Array };
+
+/** The columns from `left` for `w`, `h` rows high, the walking surface at row `floor`. What falls outside is not drawn. */
+class Strip {
+  readonly ceil = 20;
+  readonly color: Uint8Array;
+  readonly glow: Uint8Array;
+  constructor(
+    readonly left: number,
+    readonly w: number,
+    readonly h: number,
+    readonly floor: number,
+  ) {
+    this.color = new Uint8Array(w * h);
+    this.glow = new Uint8Array(w * h);
+  }
+
+  private at(x: number, y: number): number {
+    const i = x - this.left;
+    return i >= 0 && i < this.w && y >= 0 && y < this.h ? y * this.w + i : -1;
+  }
+  put(x: number, y: number, c: number) {
+    const i = this.at(x, y);
+    if (i >= 0) this.color[i] = c;
+  }
+  emit(x: number, y: number, c: number, bloom: number) {
+    const i = this.at(x, y);
+    if (i < 0) return;
+    this.color[i] = c;
+    this.glow[i] = bloom + 1;
+  }
+  /** A glow on a pixel without changing its colour. */
+  shine(x: number, y: number, bloom: number) {
+    const i = this.at(x, y);
+    if (i >= 0) this.glow[i] = bloom + 1;
+  }
+  shade(x: number, y: number, steps: number) {
+    const i = this.at(x, y);
+    if (i < 0 || this.glow[i]) return;
+    let c = this.color[i]!;
+    for (let k = 0; k < Math.abs(steps); k++) c = (steps > 0 ? UP.get(c) : DOWN.get(c)) ?? c;
+    this.color[i] = c;
+  }
+  rect(x0: number, y0: number, x1: number, y1: number, c: number) {
+    for (let y = Math.max(0, y0); y < Math.min(this.h, y1 + 1); y++) for (let x = x0; x <= x1; x++) this.put(x, y, c);
+  }
+  /** A pool of light: pixels near (cx, cy) step up their ramp, dithered at the edge. */
+  pool(cx: number, cy: number, rx: number, ry: number, strength: number, from?: number, to?: number) {
+    const x0 = from === undefined ? cx - rx : Math.max(from, cx - rx);
+    const x1 = to === undefined ? cx + rx : Math.min(to, cx + rx);
+    for (let y = Math.max(0, cy - ry); y < Math.min(this.h, cy + ry + 1); y++) {
+      for (let x = x0; x <= x1; x++) {
+        const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        if (d >= 1) continue;
+        const a = strength * (1 - d ** 0.5) ** 1.3;
+        const steps = int(a) + (dither(x, y, a - int(a)) ? 1 : 0);
+        if (steps) this.shade(x, y, steps);
+      }
+    }
+  }
+  /** Darkens a box; with `fade`, the darkening thins out over that many columns on each side. */
+  dark(x0: number, y0: number, x1: number, y1: number, steps: number, fade = 0) {
+    for (let y = Math.max(0, y0); y < Math.min(this.h, y1 + 1); y++) {
+      for (let x = x0; x <= x1; x++) {
+        const t = fade ? Math.min(1, (x - x0 + 1) / fade, (x1 - x + 1) / fade) : 1;
+        if (dither(x, y, t)) this.shade(x, y, -steps);
+      }
+    }
+  }
+
+  // Shared pieces ---------------------------------------------------------------------------------------------------
+
+  ceiling(x0: number, x1: number, base = S2, seam = S1, speck = S3, panel = 48) {
+    for (let y = 0; y <= this.ceil; y++) {
+      for (let x = x0; x < x1; x++) {
+        let c = base;
+        if (rnd(x, y * 7) < 0.08) c = speck;
+        if ((x - x0) % panel === 0 || y === this.ceil - 1) c = seam;
+        if (y === this.ceil) c = K;
+        this.put(x, y, c);
+      }
+    }
+  }
+  corrugated(x0: number, x1: number, ramp = [S2, S3, S3, S3, S3, S2], seam = S1, top = this.ceil + 1) {
+    for (let y = top; y < this.floor; y++) {
+      const up = this.floor - y;
+      for (let x = x0; x < x1; x++) {
+        let c = ramp[(x - x0) % ramp.length]!;
+        if (up % 44 === 0) c = seam;
+        else if (up % 44 === 1) c = down(c);
+        else if (rnd(div(x, 3), div(y, 14)) < 0.025 && dither(x, y, 0.5)) c = down(c); // streaks of grime
+        this.put(x, y, c);
+      }
+    }
+    // A baseboard.
+    this.rect(x0, this.floor - 7, x1 - 1, this.floor - 1, seam);
+    this.rect(x0, this.floor - 8, x1 - 1, this.floor - 8, S4);
+  }
+  /** Diamond plate: the walking surface, then the floor's front edge down to the bottom of the frame. */
+  plate(x0: number, x1: number, [lo, mid, hi, top] = [S1, S3, S4, S5], face = [S0, S1, S2]) {
+    for (let y = this.floor; y < this.floor + 9; y++) {
+      for (let x = x0; x < x1; x++) {
+        let c = mid!;
+        const k = (x + (y - this.floor) * 2) % 6;
+        if ((y - this.floor) % 3 === 1 && (k === 0 || k === 1)) c = hi!;
+        else if ((y - this.floor) % 3 === 2 && (k === 0 || k === 1)) c = lo!;
+        if (y === this.floor) c = top!;
+        this.put(x, y, c);
+      }
+    }
+    for (let y = this.floor + 9; y < this.h; y++) {
+      for (let x = x0; x < x1; x++) {
+        let c = y > this.floor + 10 ? face[0]! : face[2]!;
+        if (y > this.floor + 10 && (x - x0) % 16 === 4 && (y - this.floor) % 8 === 5) c = face[2]!; // rivets
+        this.put(x, y, c);
+      }
+    }
+  }
+  tube(x: number, y: number, length: number, glass = W, bloom = W, cap = S4) {
+    this.rect(x - 1, y - 1, x + length, y - 1, S1);
+    this.put(x - 1, y, cap);
+    this.put(x + length, y, cap);
+    for (let i = 0; i < length; i++) this.emit(x + i, y, glass, bloom);
+  }
+  crate(x: number, w: number, h: number, [dark, body, light] = [C0, C1, N3]) {
+    const y1 = this.floor - 1;
+    const y0 = y1 - h + 1;
+    this.rect(x, y0, x + w - 1, y1, body!);
+    for (let yy = y0; yy <= y1; yy++) for (const xx of [x, x + 1, x + w - 2, x + w - 1]) this.put(xx, yy, dark!);
+    for (let xx = x; xx < x + w; xx++) {
+      for (const yy of [y0, y0 + 1, y1 - 1, y1]) this.put(xx, yy, dark!);
+      this.put(xx, y0, light!);
+    }
+    for (let xx = x + 2; xx < x + w - 2; xx++) {
+      if ((xx - x) % 6 === 0) for (let yy = y0 + 2; yy < y1 - 1; yy++) this.put(xx, yy, down(body!)); // planks
+    }
+    for (let xx = x - 1; xx < x + w + 2; xx++) {
+      this.shade(xx, this.floor, -2); // contact shadow
+      this.shade(xx, this.floor + 1, -1);
+    }
+  }
+  switchBox(x: number, y: number, pipeFrom = this.ceil + 1, button = X) {
+    for (let yy = pipeFrom; yy < y; yy++) {
+      this.put(x + 2, yy, S1);
+      this.put(x + 3, yy, yy % 14 ? S4 : S5); // brackets on the pipe
+    }
+    this.rect(x, y, x + 5, y + 9, S2);
+    this.rect(x, y, x + 5, y, S4);
+    for (const yy of [y + 3, y + 6]) {
+      this.emit(x + 2, yy, button, X);
+      this.put(x + 3, yy, R3);
+    }
+  }
+  shutter(x0: number, x1: number, y0: number, window = false) {
+    this.rect(x0 - 3, y0 - 3, x1 + 3, this.floor - 1, S0);
+    for (let y = y0; y < this.floor; y++) {
+      const c = [S4, S3, S2][(y - y0) % 3]!;
+      for (let x = x0; x <= x1; x++) this.put(x, y, c);
+    }
+    if (!window) return;
+    const wy = y0 + div(this.floor - y0, 3);
+    this.rect(x0 + 5, wy, x1 - 5, wy + 7, S1);
+    for (let y = wy + 1; y < wy + 7; y++) for (let x = x0 + 6; x < x1 - 5; x++) this.put(x, y, (x + y) % 4 === 0 || (x - y) % 4 === 0 ? S3 : S0);
+  }
+  vent(x: number, y: number, w: number, h: number) {
+    this.rect(x, y, x + w - 1, y + h - 1, S5);
+    for (let yy = y + 1; yy < y + h - 1; yy++) this.rect(x + 1, yy, x + w - 2, yy, yy % 2 ? W : S2);
+  }
+  hazard(x0: number, y0: number, x1: number, y1: number, band = 3) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.put(x, y, div(x + y, band) % 2 ? Y : K);
+  }
+  /** The frame between two sections: a steel column with hazard stripes at its foot. */
+  bulkhead(x: number) {
+    this.rect(x - 5, 0, x + 4, this.floor - 1, S1);
+    this.rect(x - 5, 0, x - 5, this.floor - 1, S3);
+    this.rect(x + 4, 0, x + 4, this.floor - 1, K);
+    for (let y = 6; y < this.floor - 12; y += 12) {
+      this.put(x - 2, y, S4);
+      this.put(x + 1, y, S4);
+    }
+    this.hazard(x - 4, this.floor - 12, x + 3, this.floor - 1);
+  }
+}
+
+// The sections -----------------------------------------------------------------------------------------------------
+
+function cargoBay(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION);
+  s.corrugated(x0, x0 + SECTION);
+  s.plate(x0, x0 + SECTION);
+  // A slatted, rusting vent panel on the left wall.
+  for (let y = s.floor - 70; y < s.floor - 8; y++) {
+    for (let x = x0 + 6; x < x0 + 40; x++) s.put(x, y, y % 4 < 3 ? [R1, S2, C0, S1][(div(y, 2) + div(x, 17)) % 4]! : S0);
+  }
+  s.shutter(x0 + 70, x0 + 125, s.floor - 58);
+  s.switchBox(x0 + 54, s.floor - 50);
+  s.switchBox(x0 + 136, s.floor - 50);
+  s.tube(x0 + 160, s.floor - 54, 18);
+  s.pool(x0 + 169, s.floor - 54, 46, 40, 2.6);
+  s.crate(x0 + 158, 22, 20);
+  s.crate(x0 + 196, 28, 18);
+}
+
+function redYard(s: Strip, x0: number) {
+  const skyBottom = s.floor - 56;
+  // The dome overhead: dusty light with a faint grid and smudges.
+  for (let y = 0; y < s.floor; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) {
+      let c = D1;
+      if ((x % 16 === 0 || (s.floor - y) % 14 === 0) && dither(x, y, 0.5)) c = D0;
+      if (rnd(div(x, 14), div(y, 8)) < 0.16 && dither(x, y, 0.4 * rnd(div(x, 14) + 3, div(y, 8)))) c = rnd(div(x, 14), div(y, 8) + 1) < 0.3 ? N3 : D0;
+      s.put(x, y, c);
+    }
+  }
+  // A far ridge on the right, rising out of shot.
+  for (let x = x0 + 130; x < x0 + SECTION; x++) {
+    const top = skyBottom - int((x - x0 - 130) * 0.55) - int(4 * rnd(div(x, 6), 1));
+    for (let y = Math.max(0, top); y < s.floor; y++) s.put(x, y, y - top > 6 && dither(x, y, 0.25 + 0.2 * rnd(div(x, 9), div(y, 7))) ? R1 : R2);
+    s.put(x, top, R3);
+    s.put(x, top + 1, x % 2 ? R3 : R2);
+  }
+  // A distant scaffold platform.
+  s.rect(x0 + 96, skyBottom - 14, x0 + 150, skyBottom - 12, R3);
+  s.rect(x0 + 98, skyBottom - 22, x0 + 100, skyBottom - 1, R3);
+  s.rect(x0 + 146, skyBottom - 22, x0 + 148, skyBottom - 1, R3);
+  s.rect(x0 + 98, skyBottom - 11, x0 + 148, skyBottom - 8, R1);
+  // A block of the base on the left, with louvred vents.
+  s.rect(x0, skyBottom - 60, x0 + 70, s.floor, R2);
+  s.rect(x0 + 70, skyBottom - 60, x0 + 72, s.floor, R1);
+  for (const vx of [x0 + 10, x0 + 38]) {
+    s.rect(vx, skyBottom - 50, vx + 22, skyBottom - 30, R1);
+    for (let y = skyBottom - 49; y < skyBottom - 30; y += 2) s.rect(vx + 1, y, vx + 21, y, R4);
+  }
+  // The yard wall: lit rust, scratched, and in shadow on the right.
+  for (let y = skyBottom; y < s.floor; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) {
+      let c = R2;
+      if (y === skyBottom) c = R4;
+      else if (y === skyBottom + 1) c = R3;
+      else if (rnd(div(x, 2), div(y, 2)) < 0.07) c = R1;
+      s.put(x, y, c);
+    }
+  }
+  for (let k = 0; k < 9; k++) {
+    const sx = x0 + 18 + k * 25;
+    for (let i = 0; i < 8; i++) {
+      s.put(sx + div(i, 2), skyBottom + 8 + i, R0);
+      s.put(sx + 3 + div(i, 2), skyBottom + 7 + i, R1);
+    }
+  }
+  s.dark(x0 + 170, skyBottom, x0 + SECTION - 1, s.floor - 1, 1, 12);
+  // A doorway back into the base on the left, lit inside.
+  s.rect(x0 + 4, s.floor - 42, x0 + 34, s.floor - 1, S1);
+  s.rect(x0 + 7, s.floor - 39, x0 + 31, s.floor - 1, S2);
+  for (let x = x0 + 9; x < x0 + 31; x += 4) s.rect(x, s.floor - 38, x, s.floor - 1, S3);
+  s.tube(x0 + 13, s.floor - 34, 12);
+  s.plate(x0, x0 + SECTION, [R1, R2, R3, R4], [R0, R1, R2]);
+  for (let x = x0; x < x0 + SECTION; x++) {
+    if (rnd(div(x, 7), 3) < 0.3) s.shade(x, s.floor + 3 + int(rnd(x, 9) * 4), -1); // boot scuffs
+  }
+}
+
+function shutterHall(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION, S2, S1, S3, 60);
+  s.corrugated(x0, x0 + SECTION);
+  s.plate(x0, x0 + SECTION);
+  // Stairs climbing to the left.
+  for (let i = 0; i < 7; i++) {
+    const top = s.floor - 6 * (i + 1);
+    const right = x0 + 52 - i * 7;
+    s.rect(x0, top, right, s.floor - 1, S1);
+    s.rect(x0, top, right, top, S4);
+    s.rect(x0, top + 1, right, top + 1, S2);
+  }
+  // An observation window with a dirty mesh, and a smear on the glass.
+  const [wx0, wx1, wy0, wy1] = [x0 + 78, x0 + 142, s.floor - 56, s.floor - 34];
+  s.rect(wx0 - 2, wy0 - 2, wx1 + 2, wy1 + 2, S1);
+  for (let y = wy0; y <= wy1; y++) for (let x = wx0; x <= wx1; x++) s.put(x, y, (x + y) % 5 === 0 || (x - y) % 5 === 0 ? S3 : S0);
+  for (const [x, y] of [[112, 6], [113, 7], [114, 6], [116, 9], [118, 8], [121, 11], [111, 10]] as const) s.put(x0 + x, wy0 + y, X);
+  s.shutter(x0 + 158, x0 + 200, s.floor - 62, true);
+  s.switchBox(x0 + 216, s.floor - 50);
+  // A ceiling light.
+  s.rect(x0 + 112, s.ceil + 1, x0 + 140, s.ceil + 2, S4);
+  for (let x = x0 + 114; x < x0 + 139; x++) s.emit(x, s.ceil + 3, W, W);
+  s.pool(x0 + 126, s.ceil + 4, 80, 56, 2.2, x0, x0 + SECTION - 1);
+  // A trail of blood across the floor.
+  for (let x = x0 + 60; x < x0 + 150; x++) {
+    const n = rnd(div(x, 3), 5);
+    for (let y = s.floor + 1; y < s.floor + 2 + int(n * 3 * (1 - Math.abs(x - x0 - 105) / 50)); y++) s.put(x, y, n > 0.25 ? X : R1);
+  }
+}
+
+function concreteTunnel(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION, S3, S2, S4, 32);
+  s.corrugated(x0, x0 + SECTION);
+  s.plate(x0, x0 + SECTION);
+  // Pipes along the wall.
+  [S5, S3, S1].forEach((c, i) => {
+    s.rect(x0, s.floor - 64 + i, x0 + 70, s.floor - 64 + i, c);
+    s.rect(x0, s.floor - 60 + i, x0 + 70, s.floor - 60 + i, c);
+  });
+  // A dark tunnel mouth with steam drifting out of it.
+  const [tx0, tx1] = [x0 + 74, x0 + 108];
+  for (let y = s.ceil + 6; y < s.floor; y++) for (let x = tx0; x < tx1; x++) s.put(x, y, x - tx0 < 4 ? S1 : S0);
+  for (let y = s.floor - 56; y < s.floor - 16; y++) {
+    for (let x = tx0 - 16; x < tx1 + 12; x++) {
+      const d = ((x - tx0 - 10) / 26) ** 2 + ((y - s.floor + 36 + 0.25 * (x - tx0)) / 12) ** 2;
+      if (d < 1 && dither(x, y, (1 - d) * 0.55 * (0.6 + 0.4 * rnd(div(x, 5), div(y, 4))))) s.put(x, y, d > 0.35 ? S5 : S6);
+    }
+  }
+  // A vent above two crates.
+  s.vent(x0 + 14, s.floor - 50, 28, 12);
+  s.crate(x0 + 10, 22, 16);
+  s.crate(x0 + 34, 22, 16);
+  s.tube(x0 + 128, s.floor - 58, 16);
+  s.pool(x0 + 136, s.floor - 58, 44, 44, 2.6);
+  // A heavy beam dropping from the ceiling, and its pillar.
+  s.rect(x0 + 160, s.ceil - 2, x0 + SECTION - 1, s.ceil + 12, S1);
+  s.rect(x0 + 160, s.ceil + 13, x0 + SECTION - 1, s.ceil + 13, K);
+  for (let y = s.ceil + 14; y < s.floor; y++) {
+    for (let x = x0 + 172; x < x0 + 192; x++) s.put(x, y, (x - x0) % 3 ? S1 : S2);
+    s.put(x0 + 172, y, S4);
+  }
+  s.dark(x0 + 193, s.ceil + 14, x0 + 206, s.floor - 1, 1, 6);
+}
+
+function airlock(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION, S1, S0, S2);
+  s.corrugated(x0, x0 + SECTION, [S1, S2, S2, S3, S2, S1], S0);
+  s.plate(x0, x0 + SECTION);
+  // A mesh grate under the ceiling.
+  for (let y = s.ceil + 1; y < s.ceil + 14; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) if ((x + y) % 4 === 0 || (x - y) % 4 === 0) s.put(x, y, S3);
+  }
+  // The round door: an octagon of pale steel with a hazard band down it.
+  const [cx, r] = [x0 + 90, 54];
+  const cy = s.floor - r - 2;
+  const cut = int(r * 0.42);
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
+      if (dx + dy > 2 * r - cut) continue;
+      const edge = dx + dy > 2 * r - cut - 2 || dx >= r - 1 || dy >= r - 1;
+      let c = edge ? K : x < cx - 10 ? S5 : S4;
+      if (!edge && rnd(div(x, 4), div(y, 4)) < 0.05) c = DOWN.get(c)!;
+      s.put(x, y, c);
+    }
+  }
+  s.hazard(cx - 22, cy - r + 2, cx - 15, cy + r - 2);
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - 22; x < cx - 14; x++) {
+      const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
+      if (dx + dy > 2 * r - cut - 2 || dy >= r - 1) s.put(x, y, K);
+    }
+  }
+  // A warning lamp over the door, and the door's buttons on a pipe.
+  s.rect(cx - 5, cy - r - 4, cx + 5, cy - r - 3, S1);
+  for (const [y, half] of [[cy - r - 8, 2], [cy - r - 7, 3], [cy - r - 6, 4], [cy - r - 5, 4]] as const) {
+    for (let x = cx - half; x <= cx + half; x++) s.emit(x, y, Math.abs(x - cx) < half ? R4 : R3, X);
+  }
+  s.switchBox(x0 + 176, s.floor - 66, s.ceil + 14);
+  s.pool(cx, cy - r - 5, 60, 30, 1.6);
+}
+
+function lift(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION, S1, S0, S2);
+  // Dark stone around the shaft.
+  for (let y = s.ceil + 1; y < s.floor; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) {
+      let c = S1;
+      if ((s.floor - y) % 30 === 0 || (x - x0 + div(s.floor - y, 30) * 20) % 40 === 0) c = S0;
+      else if (rnd(div(x, 2), div(y, 2)) < 0.1) c = S2;
+      s.put(x, y, c);
+    }
+  }
+  s.plate(x0, x0 + SECTION);
+  // The car: bright inside, seen through its open doorway.
+  const [lx0, lx1, ly0] = [x0 + 42, x0 + 196, s.floor - 92];
+  s.rect(lx0 - 6, ly0 - 10, lx1 + 6, s.floor - 1, S2);
+  s.rect(lx0 - 6, ly0 - 10, lx1 + 6, ly0 - 7, S4); // door track
+  s.rect(lx0 - 6, ly0 - 6, lx1 + 6, ly0 - 6, S5);
+  s.rect(lx0, ly0, lx1, s.floor - 1, W);
+  const [inset, top] = [24, 18];
+  for (let y = ly0; y < s.floor; y++) {
+    const t = (y - ly0) / Math.max(1, s.floor - ly0);
+    for (let x = lx0; x <= lx1; x++) {
+      const side = x < lx0 + inset || x > lx1 - inset;
+      if (y < ly0 + top) {
+        const k = (y - ly0) / top;
+        if (x < lx0 + inset * k || x > lx1 - inset * k) s.put(x, y, S5);
+        else s.put(x, y, (x + 2 * y) % 4 ? S4 : S5); // plate roof
+      } else if (side) s.put(x, y, dither(x, y, 0.15 + 0.35 * t) ? S5 : S6);
+      else s.put(x, y, dither(x, y, Math.max(0, t - 0.55) * 1.4) || rnd(x, y) < 0.015 ? S6 : W);
+    }
+    if (y > s.floor - 12) for (let x = lx0 + 1; x < lx1; x++) s.put(x, y, (x + y) % 3 ? S5 : S4); // the car's floor
+  }
+  for (let x = lx0 + 50; x < lx1 - 50; x++) s.emit(x, ly0 + top - 3, W, W);
+  // The call panel: up and down.
+  const [px, py] = [lx0 + 30, ly0 + 40];
+  s.rect(px, py, px + 6, py + 15, S0);
+  const arrows = [
+    [2, [[3, 0], [2, 1], [3, 1], [4, 1], [3, 2], [3, 3]]],
+    [9, [[3, 0], [3, 1], [2, 2], [3, 2], [4, 2], [3, 3]]],
+  ] as const;
+  for (const [oy, arrow] of arrows) {
+    s.rect(px + 1, py + oy, px + 5, py + oy + 4, B2);
+    for (const [ax, ay] of arrow) s.emit(px + ax, py + oy + ay, W, B3);
+  }
+  s.pool(x0 + 119, s.floor - 2, 110, 20, 1.6);
+}
+
+function vendingRoom(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION, B1, B0, B2);
+  for (let y = s.ceil + 1; y < s.floor; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) s.put(x, y, (x - x0) % 30 === 0 || (s.floor - y) % 36 === 0 ? S0 : dither(x, y, 0.5) ? S1 : B1);
+  }
+  s.plate(x0, x0 + SECTION, [B0, B1, B2, B3], [K, B0, B1]);
+  s.crate(x0 + 4, 26, 20, [K, S0, S2]);
+  // Four drinks machines, one with its light on.
+  for (let i = 0; i < 4; i++) {
+    const mx = x0 + 96 + i * 30;
+    const top = s.floor - 58;
+    const bright = i === 2;
+    s.rect(mx, top, mx + 27, s.floor - 1, B0);
+    s.rect(mx + 2, top + 2, mx + 19, s.floor - 9, bright ? B3 : B2);
+    for (let y = top + 2; y < s.floor - 8; y++) {
+      for (let x = mx + 2; x < mx + 20; x++) if (rnd(x, y) < 0.05) s.put(x, y, bright ? W : B3); // condensation
+      s.put(mx + 13 + int(4 * ((y - top) / 50) ** 2), y, W); // a swoosh down the front
+      if (bright) for (let x = mx + 2; x < mx + 20; x++) s.shine(x, y, B3);
+    }
+    s.rect(mx + 21, top + 6, mx + 25, top + 30, S2);
+    for (let y = top + 8; y < top + 28; y += 4) s.emit(mx + 23, y, B3, B3);
+    s.rect(mx + 5, s.floor - 7, mx + 16, s.floor - 4, K);
+  }
+  s.pool(x0 + 165, s.floor - 30, 90, 46, 2.2);
+}
+
+function bunker(s: Strip, x0: number) {
+  s.ceiling(x0, x0 + SECTION, N1, R0, N2, 60);
+  for (let y = s.ceil + 1; y < s.floor; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) s.put(x, y, (s.floor - y) % 40 === 0 || (rnd(div(x, 9), div(y, 6)) < 0.22 && dither(x, y, 0.22)) ? N1 : N2);
+  }
+  // A pilaster with a warm light on it, and a pipe down to a switch box.
+  s.rect(x0 + 50, s.ceil + 1, x0 + 90, s.floor - 1, N3);
+  s.rect(x0 + 91, s.ceil + 1, x0 + 92, s.floor - 1, N1);
+  s.tube(x0 + 58, s.floor - 70, 24, D1, D1, N1);
+  s.pool(x0 + 70, s.floor - 70, 70, 60, 2.0);
+  for (let yy = s.ceil + 1; yy < s.floor - 60; yy++) s.put(x0 + 112, yy, R2);
+  s.rect(x0 + 109, s.floor - 60, x0 + 115, s.floor - 52, R2);
+  s.emit(x0 + 112, s.floor - 57, R4, X);
+  s.plate(x0, x0 + SECTION, [N1, N2, N3, D0], [R0, N1, N2]);
+  // The way down: an opening in the floor, a ramp sloping down to the right, and a door at its foot.
+  const [hx0, hx1] = [x0 + 116, x0 + 202];
+  const run = 52; // the ramp's length; it drops half a row a column
+  const land = s.floor + div(run, 2); // the landing at the foot of the ramp
+  for (let y = s.floor; y < s.h; y++) {
+    for (let x = hx0; x < hx1; x++) s.put(x, y, y < s.floor + 3 ? K : (x - hx0) % 4 === 0 ? S2 : S1); // the passage below
+  }
+  for (let x = hx0; x < hx1; x++) {
+    const top = s.floor + div(Math.min(x - hx0, run), 2);
+    for (let y = top; y < s.h; y++) {
+      const d = y - top;
+      s.put(x, y, d === 0 ? (x - hx0 < run ? D0 : N3) : d < 3 ? ((x + 2 * y) % 5 ? N3 : N2) : dither(x, y, Math.min(1, (d - 3) / 10)) ? R0 : N1);
+    }
+  }
+  s.rect(hx0 - 2, s.floor - 1, hx0 - 1, s.floor + 2, N3); // the lip at the top of the ramp
+  // The door at the bottom: a steel frame under a hazard lintel, with a lit window.
+  const [dx0, dx1] = [hx1 - 18, hx1 - 2];
+  s.hazard(dx0 - 2, s.floor + 3, dx1 + 1, s.floor + 4, 2);
+  s.rect(dx0 - 2, s.floor + 5, dx1 + 1, land - 1, S0);
+  s.rect(dx0, s.floor + 5, dx1 - 1, land - 1, S4);
+  s.rect(dx0 + 7, s.floor + 5, dx0 + 8, land - 1, S2); // where the two leaves meet
+  for (let y = s.floor + 8; y < s.floor + 12; y++) for (const x of [dx0 + 3, dx0 + 4, dx0 + 11, dx0 + 12]) s.emit(x, y, B3, B3);
+  s.pool(div(dx0 + dx1, 2), s.floor + 10, 30, 14, 1.4, hx0, hx1 - 1);
+  // The way out closing at the far right: a blast door coming down.
+  const bx = x0 + 204;
+  s.rect(bx, s.ceil + 1, x0 + SECTION - 1, s.floor - 26, S3);
+  for (let y = s.ceil + 1; y < s.floor - 26; y++) if (y % 8 === 0) s.rect(bx, y, x0 + SECTION - 1, y, S2);
+  s.hazard(bx, s.floor - 33, x0 + SECTION - 1, s.floor - 26);
+  s.rect(bx, s.floor - 25, x0 + SECTION - 1, s.floor - 1, K);
+}
+
+const DRAW = [redYard, cargoBay, shutterHall, concreteTunnel, airlock, lift, vendingRoom, bunker];
+
+/**
+ * Section `i` (0 to 7), `h` rows high with the walking surface at row `floor`: in the script's own colours, which
+ * `COLORS` lists. It is drawn as the script draws the whole base and cut out, the bulkheads either side included.
+ */
+export function drawSection(i: number, h: number, floor: number): Drawn {
+  const x0 = i * SECTION;
+  const s = new Strip(x0, SECTION, h, floor);
+  DRAW[i]!(s, x0);
+  if (i > 0) s.bulkhead(x0);
+  if (i + 1 < SECTIONS) s.bulkhead(x0 + SECTION);
+  return { color: s.color, glow: s.glow };
+}

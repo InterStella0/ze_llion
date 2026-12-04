@@ -139,7 +139,7 @@ export async function recordSources(pack: string, prompt: string, entry: Entry) 
 }
 
 function system(guide: string, skill: string): string {
-  return `You keep the built-in prompts of Hadal, a deep-sea diving trivia game, up to date. A prompt such as "Name a country that borders Germany" is shown and the player types one answer, which scores by its tier. An answer that is not listed counts as wrong, so a prompt whose set grows (award winners, a studio's films, a list that gains members) must gain its new answers.
+  return `You keep the built-in prompts of ze_llion, a deep-sea diving trivia game, up to date. A prompt such as "Name a country that borders Germany" is shown and the player types one answer, which scores by its tier. An answer that is not listed counts as wrong, so a prompt whose set grows (award winners, a studio's films, a list that gains members) must gain its new answers.
 
 Once a month the game reads the sources of every such prompt and compares them with what they listed last month. You are given one prompt: where its answers come from (its entry: a "cutoff" prompt lists answers up to the year \`until\`, an "open" one stays current; the note says how the source was filtered), the rows its sources gained ("added", each with its value and its whole table row), in January the rows dated past its cut-off ("pastCutoff"), the sources that could not be read ("problems"), and the prompt as every pack that asks it has it now.
 

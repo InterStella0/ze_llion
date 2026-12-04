@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { answer, chrome, dive } from "./chrome";
 
-// Run with `bun design/brand/record.ts` while `bun dev` runs with HADAL_DEV_MODE=1. It plays a dive in Google Chrome and
+// Run with `bun design/brand/record.ts` while `bun dev` runs with ZE_LLION_DEV_MODE=1. It plays a dive in Google Chrome and
 // makes the video Discord shows of the Activity: 640 by 360, at most 10 seconds and 0.5 MB. Needs ffmpeg.
 const here = import.meta.dir;
 const SECONDS = 10;
@@ -16,16 +16,16 @@ page.hear((data, at) => frames.push({ at, data }));
 await page.to("Page.startScreencast", { format: "png", everyNthFrame: 1 });
 await Bun.sleep(1200);
 await dive(page, "descend");
-await page.until(`hadal.game.phase === "ask"`);
+await page.until(`ze_llion.game.phase === "ask"`);
 await Bun.sleep(600);
-// A gem, since rarer answers sink deeper.
+// A Solo, the rarest kind of answer, which loses no humans.
 const said = await answer(page, 100);
 while (frames.at(-1)!.at - frames[0]!.at < SECONDS + 0.5) await Bun.sleep(100);
 await page.to("Page.stopScreencast");
 await browser.close();
 
 // Frames come when the page changes, not at a steady rate: each is shown until the next.
-const dir = await mkdtemp(`${tmpdir()}/hadal-record-`);
+const dir = await mkdtemp(`${tmpdir()}/ze_llion-record-`);
 const list = await Promise.all(
   frames.map(async (frame, i) => {
     const name = `${dir}/${String(i).padStart(5, "0")}.png`;

@@ -135,10 +135,10 @@ test("only the scored daily dive has a line that shares", () => {
 });
 
 test("the copied result has a square for each lamp, by its tier", () => {
-  expect(sharedText(daily(), "hadal.example").split("\n")).toEqual([
-    "Hadal ~ daily dive #11",
+  expect(sharedText(daily(), "zellion.example").split("\n")).toEqual([
+    "ze_llion ~ daily dive #11",
     "3,850\u00a0m ~ Midnight zone",
     "🟨🟧⬛🟧💎🟫🟩⬛🟨🟫",
-    "hadal.example",
+    "zellion.example",
   ]);
 });

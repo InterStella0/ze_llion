@@ -6,7 +6,7 @@ import type { Written } from "./daily";
 import { migrate, sql } from "./db";
 import { loadSystemPack, saveSystemPack } from "./system";
 
-// These tests need the database (`docker compose up -d db`). Their packs and a day far in the past are removed afterwards.
+// These tests need the database (`DATABASE_URL`). Their packs and a day far in the past are removed afterwards.
 await migrate();
 const DAY = "1999-01-03";
 const theme = `test${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;

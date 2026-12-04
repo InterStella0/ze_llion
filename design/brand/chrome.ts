@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
-/** `bun dev`, which must run with HADAL_DEV_MODE=1: the scripts ask it for correct answers. */
+/** `bun dev`, which must run with ZE_LLION_DEV_MODE=1: the scripts ask it for correct answers. */
 export const GAME = "http://localhost:3000";
 
 /**
@@ -9,7 +9,7 @@ export const GAME = "http://localhost:3000";
  * so it has its own cookies and storage, as another player's browser would.
  */
 export async function chrome(port = 9333) {
-  const dir = await mkdtemp(`${tmpdir()}/hadal-chrome-`);
+  const dir = await mkdtemp(`${tmpdir()}/ze_llion-chrome-`);
   // A page out of sight would be given fewer frames, and the game's creatures keep time by its frames.
   const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
   const browser = Bun.spawn(["google-chrome", "--headless=new", ...flags, `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "about:blank"], {
@@ -62,7 +62,7 @@ export async function chrome(port = 9333) {
       /** Opens `path` of the game once it has started, without the developer menu. */
       async open(path = "/") {
         await to("Page.navigate", { url: `${GAME}${path}` });
-        await until(`!!window.hadal`);
+        await until(`!!window.ze_llion`);
         await Bun.sleep(2000);
         await run(`document.querySelector(".dev")?.remove()`);
       },
@@ -109,13 +109,13 @@ export type Page = Awaited<ReturnType<Awaited<ReturnType<typeof chrome>>["page"]
 
 /** Answers the prompt on screen with a correct answer worth about `rarity` points, and waits for its verdict. */
 export async function answer(page: Page, rarity: number) {
-  await page.until(`hadal.game.phase === "ask"`);
+  await page.until(`ze_llion.game.phase === "ask"`);
   const text = await page.run<string>(`
-    fetch("/api/dev/answer?" + new URLSearchParams({ promptId: hadal.game.prompts[hadal.game.round].id, rarity: "${rarity}" }))
+    fetch("/api/dev/answer?" + new URLSearchParams({ promptId: ze_llion.game.prompts[ze_llion.game.round].id, rarity: "${rarity}" }))
       .then((res) => res.json()).then((body) => body.answer)`);
   await page.type(text);
   await page.key("Enter");
-  await page.until(`hadal.game.phase === "verdict"`);
+  await page.until(`ze_llion.game.phase === "verdict"`);
   return text;
 }
 
@@ -123,5 +123,5 @@ export async function answer(page: Page, rarity: number) {
 export async function dive(page: Page, mode: "descend" | "chaos") {
   await page.key("Enter");
   await Bun.sleep(300);
-  await page.run(`hadal.ui.top().rows.flat().find((row) => row.id === "mode:${mode}").press()`);
+  await page.run(`ze_llion.ui.top().rows.flat().find((row) => row.id === "mode:${mode}").press()`);
 }

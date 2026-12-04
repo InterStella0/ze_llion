@@ -207,5 +207,5 @@ own pack, and a built-in pack an admin uploads.
   and traditional characters match).
 - An uploaded file is at most 5 MB.
 
-`skills/write-hadal-pack/SKILL.md` restates these rules for players' own AI tools; change it with
+`skills/write-ze-llion-pack/SKILL.md` restates these rules for players' own AI tools; change it with
 them.

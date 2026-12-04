@@ -10,8 +10,8 @@ import { members } from "../../tools/wiki";
 import type { Pack } from "../shared/types";
 import { FETCHES_PER_REQUEST, MAX_FETCHED_TOKENS, SEARCHES_PER_REQUEST } from "../shared/cost";
 
-export const INSTANCE_KEY = process.env.HADAL_DAILY_KEY;
-export const INSTANCE_MODEL = process.env.HADAL_DAILY_MODEL || "claude-opus-5-5";
+export const INSTANCE_KEY = process.env.ZE_LLION_DAILY_KEY;
+export const INSTANCE_MODEL = process.env.ZE_LLION_DAILY_MODEL || "claude-opus-5-5";
 /** Requests in one conversation: the research, the answer, and a few rounds of fixing what the game refused. */
 const MAX_TURNS = 60;
 const FIXES = 3;

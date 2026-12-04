@@ -2,11 +2,11 @@ import { afterAll, expect, test } from "bun:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Language } from "../shared/language";
 import type { Pack } from "../shared/types";
-import { dailyThemes, withWritten, writtenPacks, type Written } from "./daily";
+import { DAILY_PROMPTS, dailyThemes, withWritten, writtenPacks, type Written } from "./daily";
 import { migrate, sql } from "./db";
 import { finish, writePrompt } from "./writer";
 
-// These tests need the database (`docker compose up -d db`). They use a day far in the past, whose rows are removed afterwards.
+// These tests need the database (`DATABASE_URL`). They use a day far in the past, whose rows are removed afterwards.
 await migrate();
 const DAY = "1999-01-02";
 
@@ -22,11 +22,11 @@ const packsOf = (themes: number): Record<Language, Pack[]> => {
   return { en: make(""), "zh-CN": make("zh-"), "zh-TW": make("tw-") };
 };
 
-test("a day's themes are ten English packs that have both Chinese packs, the same all day", () => {
+test("a day's themes are seven English packs that have both Chinese packs, the same all day", () => {
   const packs = packsOf(13);
   packs["zh-TW"].pop();
   const themes = dailyThemes(packs, DAY);
-  expect(themes).toHaveLength(10);
+  expect(themes).toHaveLength(DAILY_PROMPTS);
   expect(themes).not.toContain("theme12");
   expect(dailyThemes(packs, DAY)).toEqual(themes);
 });

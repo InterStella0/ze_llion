@@ -1,4 +1,9 @@
-/** The 22-colour palette. Sprites and text refer to colours by index. */
+import { THEME_PALETTE } from "./themes";
+
+/**
+ * The game's 22 colours, then the colours of the days' themes (see themes/index.ts). Sprites and text refer to colours by
+ * index, and use only the first 22: whatever the day's theme, the divers and the words look the same.
+ */
 export const PALETTE = [
   "#05060b", // 0  void
   "#0a0d18", // 1  abyss water
@@ -22,6 +27,7 @@ export const PALETTE = [
   "#1d3b26", // 19 deep moss
   "#3d7a3a", // 20 moss
   "#8cc45a", // 21 lichen
+  ...THEME_PALETTE,
 ];
 const RGB = PALETTE.map((hex) => [0, 1, 2].map((i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)));
 
@@ -167,7 +173,7 @@ export function visible() {
 export const GLOWS = ["auto", "high", "mid", "low"] as const;
 export type GlowSetting = (typeof GLOWS)[number];
 export type Glow = Exclude<GlowSetting, "auto">;
-const GLOW_STORED = "hadal.glow";
+const GLOW_STORED = "ze_llion.glow";
 /** The soft-light layer's resolution, as a multiple of the frame's. */
 const GLOW_SCALES: Record<Glow, number> = { high: 2, mid: 1, low: 1 };
 /** Auto steps down when frames have come at fewer than this many a second over `PACE_SECONDS`. */

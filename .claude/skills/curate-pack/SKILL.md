@@ -1,6 +1,6 @@
 ---
 name: curate-pack
-description: Make or improve one of Hadal's built-in packs (packs/<language>/<id>.json) - choose its prompts, build complete answer lists from sources, put the answers in tiers with Wikipedia data and the players' counts, and make the Chinese versions. Use when asked to write, curate, retier, grow or fix a built-in pack, or to turn a topic into a new built-in pack.
+description: Make or improve one of ze_llion's built-in packs (packs/<language>/<id>.json) - choose its prompts, build complete answer lists from sources, put the answers in tiers with Wikipedia data and the players' counts, and make the Chinese versions. Use when asked to write, curate, retier, grow or fix a built-in pack, or to turn a topic into a new built-in pack.
 ---
 
 # Curating a built-in pack
@@ -80,7 +80,7 @@ owner decides which prompts stay and has the last word on tiers.
   it out as the other packs are, and shows each prompt's spread over the tiers.
 - The game plays the packs in its database, not the files: work on a pack downloaded from the admin
   panel, and tell the owner to upload the files you changed there when they are done.
-- Tell the owner to review it at `/dev/review` (with `HADAL_DEV_MODE=1` in `.env` and the game
+- Tell the owner to review it at `/dev/review` (with `ZE_LLION_DEV_MODE=1` in `.env` and the game
   running): they can move answers between tiers, fix or remove them, and add what players typed.
   A save rewrites the pack in the local database, and the game plays it at once.
 

@@ -17,7 +17,7 @@ export const en = {
 
   page: { answer: "Your answer", menu: "Menu", back: "Back", copyLink: (code: string) => `Copy the link to room ${code}` },
   title: {
-    tagline: "Rare answers sink deeper",
+    tagline: "Rare answers keep humans alive",
     single: "Single player",
     multiplayer: "Multiplayer",
     packs: "Packs",
@@ -31,8 +31,8 @@ export const en = {
     dailyHow: "New prompts every day",
     dailyDived: (depth: string) => `You scored ${depth} today`,
     dailyLeft: "You have dived today",
-    descend: "Descend",
-    descendHow: "Answer 10 prompts from the curated packs",
+    descend: "Escape",
+    descendHow: (count: number) => `Answer ${count} prompts from the curated packs`,
     swarm: "Swarm",
     swarmHow: "Answer as many as you can",
     chaos: "Chaos",
@@ -82,7 +82,7 @@ export const en = {
     lockedSays: (way: string) => `A locked suit: ${way}`,
     notYours: "you have not unlocked that suit",
   },
-  about: { link: "Open source on GitHub", madeBy: "Hadal is made by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub", terms: "Terms of service", privacy: "Privacy policy" },
+  about: { link: "Open source on GitHub", madeBy: "ze_llion is based on Hadal by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub", terms: "Terms of service", privacy: "Privacy policy" },
   leaving: {
     title: "Leave the dive?",
     stay: "Continue",
@@ -107,9 +107,14 @@ export const en = {
       { name: "Abyssal zone", short: "Abyssal" },
       { name: "Hadal zone", short: "Hadal" },
     ],
-    /** A correct answer's light, from the commonest answers to the rarest. */
-    lights: ["A common light", "A familiar light", "An uncommon light", "A light seldom seen", "A light never seen"],
+    /** The parts of each day's map, from the way in onwards: on the floor where each begins. */
+    places: {
+      mars: ["Red yard", "Cargo bay", "Shutter hall", "Concrete tunnel", "Airlock", "Lift", "Vending room", "Bunker"],
+    },
+    /** A correct answer's tier, from the commonest answers to the rarest. */
+    tiers: ["Doorhugger", "Defender", "Item Holder", "Leader", "Solo"],
     depth: "Depth",
+    humans: "Humans",
     air: "Air",
     watching: (n: number) => `${n} watching`,
     taken: (answers: string) => `Taken ~ ${answers}`,
@@ -128,7 +133,7 @@ export const en = {
     inAll: (gain: string) => `${gain} in all`,
     watcher: "Watching",
     takenAnswer: "taken",
-    noLight: "No light",
+    noLight: "Missed",
     outOfAir: "Out of air",
     endDive: "End the dive",
     keepGoing: "Keep going",
@@ -170,6 +175,7 @@ export const en = {
     backToTitle: "Back to the title",
     chaosRoom: "Chaos ~ one empty tank and out",
     signalLost: "Chaos ~ signal lost",
+    humansLeft: (left: number, of: number) => `${left} of ${of} humans left`,
     chaosAir: (air: number) => `Chaos ~ ${air} seconds of air`,
     stillIn: "still in",
     outAt: (prompt: number) => `out at prompt ${prompt}`,
@@ -185,7 +191,7 @@ export const en = {
     notCopied: "the browser would not copy it",
     notShared: "the browser would not share it",
     /** The first line of the result shared as text, over the depth, the lamps and the game's address. */
-    shared: (number: number) => `Hadal ~ daily dive #${number}`,
+    shared: (number: number) => `ze_llion ~ daily dive #${number}`,
     /** In a swarm, after the answers to a prompt that fit on the end screen: how many more there are. */
     moreAnswers: (n: number) => `${n} more`,
   },
@@ -241,7 +247,7 @@ export const en = {
     wrong: "Wrong name or password",
     tooManyTries: (minutes: number) => `Too many wrong tries. Wait ${minutes} min`,
     notKey: "That does not look like an API key",
-    noSecret: "This server cannot keep keys: its owner has not set HADAL_SECRET",
+    noSecret: "This server cannot keep keys: its owner has not set ZE_LLION_SECRET",
     signInFirst: "Sign in first",
     signInDiscord: "Sign in with Discord",
     createDiscord: "Create an account with Discord",
@@ -284,7 +290,7 @@ export const en = {
     stop: "Stop writing",
     needsKey: "Writing a pack takes an Anthropic API key of your own",
     addKey: "Add a key",
-    withSkill: "Or have an AI you already use write one with Hadal's skill, then add the file it gives you",
+    withSkill: "Or have an AI you already use write one with ze_llion's skill, then add the file it gives you",
     getSkill: "Get the skill",
     downloadSkill: "Download the skill for writing packs",
     howToUse: "How to use?",
@@ -359,7 +365,7 @@ export const en = {
     codeLength: (n: number) => `a room code has ${n} letters`,
     joinIt: "Join the room",
     channel: "Join this channel's room",
-    channelHow: "Everyone who opens Hadal in this channel dives in one room",
+    channelHow: "Everyone who opens ze_llion in this channel dives in one room",
     room: "Room",
     start: "Start the dive",
     /** Said for "Start the dive" while some are not ready: a press rings for them. */

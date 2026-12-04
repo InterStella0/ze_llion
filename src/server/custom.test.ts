@@ -5,7 +5,7 @@ import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { migrate, sql } from "./db";
 import { buildIndex, judge } from "./game";
 
-// These tests need the database (`docker compose up -d db`). Their accounts, and so their packs, are removed afterwards.
+// These tests need the database (`DATABASE_URL`). Their accounts, and so their packs, are removed afterwards.
 await migrate();
 const made: string[] = [];
 const account = async () => {

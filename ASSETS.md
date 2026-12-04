@@ -17,6 +17,12 @@ Copyright © 2026 seria:
 - `src/web/pixel/icons.ts`: the icons
 - `src/web/sound.ts`: every sound and the music
 - `design/brand/helmet.ts`: the logo
+- `src/web/pixel/humans.ts`: the humans
+- `design/humans/`: the scripts that draw the humans, and their previews
+- `src/web/pixel/zombies.ts`: the zombies
+- `design/zombies/`: the scripts that draw the zombies, and their previews
+- `design/environments/`: the scripts that draw the backdrops (the Mars base), and their previews
+- `src/web/pixel/themes/mars.ts`: the Mars base as the game draws it
 - `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-2.png`
 - `design/brand/discord/`: the Discord Activity's cover art, background and video
 - in every other file, the sprites: the lists of pixel rows, such as `LAMP_LIT` in
@@ -25,6 +31,11 @@ Copyright © 2026 seria:
 Copyright © 2026 NekuMeow:
 
 - `src/web/pixel/drawn.ts`: the sea creatures NekuMeow drew
+
+## Fan art
+
+`src/web/pixel/fanart.ts` and `design/fanart/` draw characters that belong to other people: the
+trollface and Tifa Lockhart. Nothing above reserves them, and the rights to the characters stay with their owners.
 
 ## Name and logo
 

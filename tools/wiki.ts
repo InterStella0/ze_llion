@@ -4,7 +4,7 @@
  * Wikimedia allows a script 200 requests a minute when it names a way to reach whoever runs it,
  * and only 10 when it does not: https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits
  */
-const AGENT = "hadal-pack-tools/0.1 (https://github.com/seriaati/hadal)";
+const AGENT = "ze_llion-pack-tools/0.1";
 /** The most titles or ids one request may name. */
 const BATCH = 50;
 

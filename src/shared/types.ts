@@ -69,6 +69,13 @@ export type DailyDive = { day: string; number: number; scored: boolean; depth: n
 /** Said once the scored dive's depth is kept: `beaten` is the percent of the day's other divers it went deeper than, or null. */
 export type DailyRecorded = { beaten: number | null };
 
+/** How many prompts a dive alone asks, as krillion's game does: the daily dive's too. */
+export const PROMPTS_PER_DIVE = 7;
+
+/** How many humans a dive starts with, the player among them: the others are named after players on ZE servers. */
+export const HUMANS_AT_START = 64;
+export const OTHER_HUMANS = HUMANS_AT_START - 1;
+
 /** A correct answer scores its rarity in points; each point is this many metres. */
 export const METERS_PER_POINT = 11;
 
@@ -93,7 +100,7 @@ export type GuestSuits = { suit: number; suits: number[] };
 export const MAX_KEY_LENGTH = 300;
 export const MAX_TOPIC_LENGTH = 60;
 export const MAX_INSTRUCTIONS_LENGTH = 300;
-/** How many prompts a player may ask Claude for. A dive asks 10 of them, picked at random. */
+/** How many prompts a player may ask Claude for. A dive asks `PROMPTS_PER_DIVE` of them, picked at random. */
 export const WRITTEN_PROMPTS = [10, 20, 30, 40, 50];
 /** What a player asks Claude for: `instructions` are their own words on top of the game's. */
 export type WriteOrder = { topic: string; instructions: string; prompts: number; search: boolean };

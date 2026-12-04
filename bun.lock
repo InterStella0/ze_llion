@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "hadal",
+      "name": "ze_llion",
       "dependencies": {
         "@anthropic-ai/sdk": "^1.9.0",
         "@discord/embedded-app-sdk": "2.5.0",

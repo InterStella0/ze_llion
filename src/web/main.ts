@@ -1,10 +1,11 @@
 import { CHAT_MAX, MAX_PLAYERS } from "../shared/room";
-import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
+import { MAX_ANSWER_LENGTH, PROMPTS_PER_DIVE, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
 import { connect, glancing, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, keepCard, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
+import { createCrowd, cull } from "./crowd";
 import { AccountPanel } from "./pixel/account";
 import { AdminPanel } from "./pixel/admin";
 import { CustomPanel } from "./pixel/choice";
@@ -21,7 +22,7 @@ import { settingsStep } from "./pixel/settings";
 import { selection, steering, Ui, type Part, type Step } from "./pixel/ui";
 import { Wardrobe, recordOf } from "./pixel/wardrobe";
 
-const REPO = "https://github.com/seriaati/hadal";
+const REPO = "https://github.com/InterStella0/ze_nillion";
 /** How often an open page asks whether a newer version of the game is out, in milliseconds. */
 const VERSION_EVERY = 5 * 60 * 1000;
 const ARROWS: Record<string, "up" | "down" | "left" | "right"> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -130,7 +131,7 @@ const single = (): Step => ({
         ]
       : []),
     { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
-    { kind: "note", text: t().single.descendHow },
+    { kind: "note", text: t().single.descendHow(PROMPTS_PER_DIVE) },
     { kind: "press", id: "mode:swarm", label: t().single.swarm, press: () => void dive("swarm") },
     { kind: "note", text: t().single.swarmHow },
     { kind: "press", id: "mode:chaos", label: t().single.chaos, press: () => void dive("chaos") },
@@ -203,7 +204,7 @@ const openMenu = () => {
   if (shown.phase === "title") ui.go(settings);
   else if (shown.phase === "drop" || shown.phase === "ask" || shown.phase === "verdict") ui.go(leaving);
 };
-if (process.env.NODE_ENV !== "production") Object.assign(window, { hadal: { game, scene, frame, display, sound, glitch, ui, account, admin, packs, custom, multiplayer, wardrobe, room: multiplayer.client } });
+if (process.env.NODE_ENV !== "production") Object.assign(window, { ze_llion: { game, crowd: { createCrowd, cull }, scene, frame, display, sound, glitch, ui, account, admin, packs, custom, multiplayer, wardrobe, room: multiplayer.client } });
 
 const config = () => fetch("/api/config", { cache: "no-store" }).then((res) => res.json() as Promise<Config>);
 void config().then((config) => {

@@ -1,0 +1,109 @@
+import { OTHER_HUMANS } from "../shared/types";
+
+/**
+ * The humans a dive starts with: the player and 63 others, named after players on ZE servers. After each prompt some of
+ * the others are infected, more the more common the answer: the rarest answers lose none, and the humans shoot back.
+ * Whoever is infected turns, and infects others in turn. The player is never infected.
+ */
+export type Side = "human" | "zombie" | "world";
+/** How one died, as the feed shows it: the kill feed's icons. */
+export type How = "zombie" | "skull" | "ak47" | "negev";
+/**
+ * A line of the kill feed. `killer` is null for a mother zombie, who turns with no one to infect them. `wait` is the
+ * seconds until it happens, then `age` the seconds since. A human infected (`infected`) is one less.
+ */
+export type Kill = { killer: string | null; how: How; headshot: boolean; victim: string; infected: boolean; wait: number; age: number };
+
+export type Crowd = {
+  /** Every other, in the order they stand behind the player. */
+  all: string[];
+  /** The others still human, those already infected out of it. */
+  alive: string[];
+  zombies: string[];
+  /** Those to be infected, out of `alive` already, in the order they will be. */
+  doomed: string[];
+  feed: Kill[];
+};
+
+/** The share of the others still human that an answer of `rarity` points loses; a missed prompt loses the most. */
+export function lossOf(rarity: number, correct: boolean): number {
+  return correct ? Math.min(1, Math.max(0, (100 - rarity) / 300)) : 0.4;
+}
+/** How many zombies the humans shoot after an answer of `rarity` points: only the rarest answers fight back. */
+export const shotsOf = (rarity: number, correct: boolean) => (!correct ? 0 : rarity >= 100 ? 2 : rarity >= 85 ? 1 : 0);
+
+/** Seconds between one line of the feed and the next. */
+const STEP = 0.35;
+/** How long a line of the feed stays. */
+export const FEED_SECONDS = 6;
+
+/** The others named `names`, then numbered bots for as many as are missing. */
+export function createCrowd(names: string[] = []): Crowd {
+  const alive = [...new Set(names)].slice(0, OTHER_HUMANS);
+  for (let n = 1; alive.length < OTHER_HUMANS; n++) if (!alive.includes(`BOT ${n}`)) alive.push(`BOT ${n}`);
+  return { all: [...alive], alive, zombies: [], doomed: [], feed: [] };
+}
+
+/** How many humans are left, the player among them. */
+export const humansLeft = (crowd: Crowd) => crowd.alive.length + crowd.doomed.length + 1;
+
+const pick = <T>(list: T[], random: () => number): T => list[Math.floor(random() * list.length)]!;
+
+/** What an answer of `rarity` points costs the humans, played out in the feed one line after another. */
+export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random) {
+  const last = Math.max(0, ...crowd.feed.map((kill) => kill.wait));
+  let wait = last + STEP;
+  const deaths = Math.round(crowd.alive.length * lossOf(rarity, correct));
+  for (let i = 0; i < deaths; i++, wait += STEP) {
+    const victim = crowd.alive.splice(Math.floor(random() * crowd.alive.length), 1)[0]!;
+    crowd.doomed.push(victim);
+    // Who infects them is found as it happens, so that the newly turned infect too.
+    crowd.feed.push({ killer: null, how: "zombie", headshot: false, victim, infected: true, wait, age: 0 });
+  }
+  const shots = shotsOf(rarity, correct);
+  for (let i = 0; i < shots; i++, wait += STEP) {
+    crowd.feed.push({ killer: null, how: random() < 0.5 ? "ak47" : "negev", headshot: shots > 1, victim: "", infected: false, wait, age: 0 });
+  }
+}
+
+/** The feed moves on: what is due happens, and old lines go. Shots with no zombie yet to shoot, or no human left to fire, never happen. */
+export function tickCrowd(crowd: Crowd, dt: number, random: () => number = Math.random) {
+  for (const kill of crowd.feed) {
+    if (kill.wait <= 0) {
+      kill.age += dt;
+      continue;
+    }
+    kill.wait -= dt;
+    if (kill.wait > 0) continue;
+    if (kill.infected) {
+      // The first to turn is a mother zombie, infected by no one.
+      kill.killer = crowd.zombies.length ? pick(crowd.zombies, random) : null;
+      crowd.doomed.splice(crowd.doomed.indexOf(kill.victim), 1);
+      crowd.zombies.push(kill.victim);
+    } else if (crowd.zombies.length && crowd.alive.length) {
+      kill.killer = pick(crowd.alive, random);
+      kill.victim = pick(crowd.zombies, random);
+    } else kill.age = FEED_SECONDS;
+  }
+  crowd.feed = crowd.feed.filter((kill) => kill.age < FEED_SECONDS);
+}
+
+/** The others still standing, those about to turn among them, in the order they stand. */
+export function stillHuman(crowd: Crowd): string[] {
+  const turned = new Set(crowd.zombies);
+  return crowd.all.filter((name) => !turned.has(name));
+}
+
+/** The lines of the feed that have happened, oldest first. */
+export const shown = (crowd: Crowd) => crowd.feed.filter((kill) => kill.wait <= 0 && kill.age < FEED_SECONDS);
+
+/** The others' names for a dive, from the server; none if it does not answer soon. */
+export async function fetchNames(): Promise<string[]> {
+  try {
+    const res = await fetch("/api/names", { signal: AbortSignal.timeout(3000) });
+    const names = res.ok ? ((await res.json()) as { names?: unknown }).names : null;
+    return Array.isArray(names) ? names.filter((name): name is string => typeof name === "string") : [];
+  } catch {
+    return [];
+  }
+}

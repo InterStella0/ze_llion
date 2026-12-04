@@ -4,7 +4,7 @@ import { migrate, sql } from "./db";
 import { review, saveReviewed } from "./review";
 import { loadSystemPack, saveSystemPack } from "./system";
 
-// These tests need the database (`docker compose up -d db`), for the packs and the players' counts. Their pack is removed afterwards.
+// These tests need the database (`DATABASE_URL`), for the packs and the players' counts. Their pack is removed afterwards.
 await migrate();
 const id = `test${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const pack: Pack = {

@@ -1,0 +1,107 @@
+import { dayOf, numberOf } from "../../../shared/day";
+import type { Frame } from "../frame";
+import * as mars from "./mars";
+
+/**
+ * A map the dive goes through, one a day: drawn in sections from the way in onwards, left to right, repeating past its
+ * last. Each section is drawn at the frame's height with the floor where the divers' floor is.
+ */
+export type Theme = {
+  /** The key of its places in the words (`places`). */
+  id: "mars";
+  /** Its colours, in order, as "#rrggbb": the first is the game's void, colour 0. */
+  colors: string[];
+  section: number;
+  sections: number;
+  draw: (i: number, height: number, floor: number) => mars.Drawn;
+};
+
+export const THEMES: Theme[] = [{ id: "mars", colors: mars.COLORS.map(([, hex]) => hex), section: mars.SECTION, sections: mars.SECTIONS, draw: mars.drawSection }];
+
+/** The game's own colours come first: the themes' come after them, each theme's after the one before. */
+export const BASE_COLORS = 22;
+const bases = new Map<Theme, number>();
+THEMES.reduce((at, theme) => (bases.set(theme, at), at + theme.colors.length - 1), BASE_COLORS);
+/** Every theme's colours but the first, its void: what the palette adds after the game's 22. */
+export const THEME_PALETTE = THEMES.flatMap((theme) => theme.colors.slice(1));
+
+/** The theme of a day: they take turns, a day each, from daily dive #1. */
+export function themeOf(day: string): Theme | null {
+  if (!THEMES.length) return null;
+  const n = THEMES.length;
+  return THEMES[(((numberOf(day) - 1) % n) + n) % n]!;
+}
+
+let today: { minute: number; theme: Theme | null } | null = null;
+/** Today's theme, looked at again once a minute, so a session that runs past midnight takes the new day's. */
+export function todaysTheme(now = Date.now()): Theme | null {
+  const minute = Math.floor(now / 60_000);
+  if (today?.minute !== minute) today = { minute, theme: themeOf(dayOf(now)) };
+  return today.theme;
+}
+
+/** Sections drawn lately, by theme, section, height and floor: a frame keeps to the same few. */
+const drawn = new Map<string, mars.Drawn>();
+const KEPT = 24;
+
+function section(theme: Theme, i: number, height: number, floor: number): mars.Drawn {
+  const key = `${theme.id}:${i}:${height}:${floor}`;
+  let got = drawn.get(key);
+  if (got) {
+    drawn.delete(key);
+    drawn.set(key, got);
+    return got;
+  }
+  const own = theme.draw(i, height, floor);
+  // From the theme's own colours to the palette's.
+  const base = bases.get(theme)!;
+  const at = (c: number) => (c === 0 ? 0 : base + c - 1);
+  got = { color: own.color.map(at), glow: own.glow.map((g) => (g ? at(g - 1) + 1 : 0)) };
+  drawn.set(key, got);
+  if (drawn.size > KEPT) drawn.delete(drawn.keys().next().value!);
+  return got;
+}
+
+/**
+ * The theme behind everything: `along(x)` is how far a column of the frame is from the way in, where the theme starts;
+ * left of it there is nothing. `floor` is the row the divers' floor is on. The floor and what is under it block the
+ * soft light, as the rock did. Where `behindWords` says words stood last frame, the map is dark, so they can be read
+ * over its brightest parts.
+ */
+export function drawBackdrop(frame: Frame, theme: Theme, along: (x: number) => number, floor: number, behindWords: (x: number, y: number) => boolean) {
+  const { width: W, height: H } = frame;
+  const height = Math.max(H, floor + 30);
+  const length = theme.section * theme.sections;
+  for (let x = 0; x < W; x++) {
+    const a = along(x);
+    if (a < 0) {
+      for (let y = 0; y < H; y++) frame.put(x, y, 0);
+      continue;
+    }
+    const wrapped = a % length;
+    const i = Math.floor(wrapped / theme.section);
+    const local = wrapped - i * theme.section;
+    const { color, glow } = section(theme, i, height, floor);
+    for (let y = 0; y < H; y++) {
+      const k = y * theme.section + local;
+      if (behindWords(x, y)) {
+        frame.emit = 0;
+        frame.block = -1;
+        frame.put(x, y, 1);
+        continue;
+      }
+      const bloom = glow[k]!;
+      frame.emit = bloom ? 200 : 0;
+      frame.block = y >= floor ? 224 : -1;
+      frame.put(x, y, color[k]!);
+      if (bloom && frame.glowColor[y * W + x]) frame.glowColor[y * W + x] = bloom;
+    }
+  }
+  frame.emit = 0;
+  frame.block = -1;
+}
+
+/** Where each section of a theme begins, from the way in: `places` names them in the same order. */
+export function sectionStart(theme: Theme, n: number): number {
+  return n * theme.section;
+}

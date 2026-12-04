@@ -6,8 +6,8 @@ import { isRoom, type Log } from "./ending";
 import { suitRows } from "./suits";
 import type { Part, Step, Ui } from "./ui";
 
-const WORN = "hadal.suit";
-const OWNED = "hadal.suits";
+const WORN = "ze_llion.suit";
+const OWNED = "ze_llion.suits";
 const ALL = Array.from({ length: SUITS }, (_, suit) => suit);
 const isColor = (suit: number) => Number.isInteger(suit) && suit >= 0 && suit < COLOR_SUITS;
 

@@ -16,7 +16,7 @@ export function drawOg(frame: Frame): Light[] {
   for (let i = 0; i < 4; i++) lights = scene.draw(frame, game, { items: [], choice: 0 }, 1, 10 + i, true);
 
   frame.emit = 110;
-  drawText(frame, FONTS.huge, "HADAL", 114, 43, (row) => (row < 8 ? 16 : row < 22 ? 15 : 14));
+  drawText(frame, FONTS.huge, "ZE_LLION", 114, 43, (row) => (row < 8 ? 16 : row < 22 ? 15 : 14));
   frame.emit = 0;
   drawText(frame, FONTS.tiny, en.title.tagline, 114, 43 + FONTS.huge.height + 6, 6);
   return lights;

@@ -41,7 +41,7 @@ const RARITY = {
   criteria: ["Nearly everyone says it first", "Most players would think of it", "Some players would think of it", "Few players would think of it"],
 };
 
-const SYSTEM = `You judge answers for Hadal, a deep-sea trivia game.
+const SYSTEM = `You judge answers for ze_llion, a deep-sea trivia game.
 
 How the game works: the player is shown a prompt such as "Name a country that borders Germany" and types one answer. A correct answer scores by its tier: "common" (what nearly everyone says first), "familiar" (what most players would think of), "uncommon" (what some players would think of), "rare" (what few players would think of) and "gem" (the rarest answers, which almost nobody thinks of). Every prompt has a list of accepted answers with their tiers, but the lists have gaps. The player's answer was not found in the list, and you rule on it. Your ruling is kept and reused for every later player who gives the same answer, so it must be one a careful quiz host would stand by.
 

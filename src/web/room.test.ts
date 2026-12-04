@@ -43,7 +43,7 @@ const real = { WebSocket: globalThis.WebSocket, location: globalThis.location };
 beforeEach(() => {
   FakeSocket.made = [];
   jest.useFakeTimers();
-  Object.assign(globalThis, { WebSocket: FakeSocket, location: { protocol: "http:", host: "hadal.test" } });
+  Object.assign(globalThis, { WebSocket: FakeSocket, location: { protocol: "http:", host: "zellion.test" } });
 });
 afterEach(() => {
   jest.useRealTimers();

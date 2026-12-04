@@ -10,7 +10,7 @@ export function zoneAt(depth: number): string {
 
 /** How a correct answer is described, by the points of its tier. */
 export function lightOf(rarity: number): string {
-  return t().dive.lights[Object.values(TIERS).findIndex((points) => rarity <= points)]!;
+  return t().dive.tiers[Object.values(TIERS).findIndex((points) => rarity <= points)]!;
 }
 
 export function formatMeters(meters: number): string {

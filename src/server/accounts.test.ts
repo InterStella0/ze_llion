@@ -6,7 +6,7 @@ import {
 } from "./accounts";
 import { migrate, sql } from "./db";
 
-// These tests need the database (`docker compose up -d db`). Their accounts are removed afterwards.
+// These tests need the database (`DATABASE_URL`). Their accounts are removed afterwards.
 await migrate();
 const made: string[] = [];
 const fresh = () => {

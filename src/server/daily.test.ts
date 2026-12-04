@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 import type { Pack } from "../shared/types";
-import { beaten, claim, dailyPrompts, dayOf, numberOf, pickDaily, record, standing, streakOf } from "./daily";
+import { DAILY_PROMPTS, beaten, claim, dailyPrompts, dayOf, numberOf, pickDaily, record, standing, streakOf } from "./daily";
 import { migrate, sql } from "./db";
 import { buildIndex } from "./game";
 
-// These tests need the database (`docker compose up -d db`). They use a day far in the past, whose rows are removed afterwards.
+// These tests need the database (`DATABASE_URL`). They use a day far in the past, whose rows are removed afterwards.
 await migrate();
 const DAY = "1999-01-01";
 const player = `test${crypto.randomUUID()}`;
@@ -31,10 +31,10 @@ test("a day runs from midnight to midnight in UTC+8", () => {
   expect(numberOf("2027-11-24")).toBe(366);
 });
 
-test("the daily dive asks one prompt from each of ten packs, the same all day and different the next", () => {
+test("the daily dive asks one prompt from each of seven packs, the same all day and different the next", () => {
   const today = pickDaily(packs, "2026-11-24", "en");
-  expect(today).toHaveLength(10);
-  expect(new Set(today.map((id) => id.split("/")[0])).size).toBe(10);
+  expect(today).toHaveLength(DAILY_PROMPTS);
+  expect(new Set(today.map((id) => id.split("/")[0])).size).toBe(DAILY_PROMPTS);
   expect(pickDaily(packs, "2026-11-24", "en")).toEqual(today);
   expect(pickDaily(packs, "2026-11-25", "en")).not.toEqual(today);
 });
@@ -50,7 +50,7 @@ test("the daily dive never asks a prompt asked only in swarms", () => {
   const marked = packs.map((pack, p) => swarmOnly(pack, p < 3));
   for (const day of ["2026-11-24", "2026-11-25", "2026-11-26"]) {
     const asked = pickDaily(marked, day, "en");
-    expect(asked).toHaveLength(10);
+    expect(asked).toHaveLength(DAILY_PROMPTS);
     expect(asked.every((id) => id.endsWith("/q0") && !["pack0/", "pack1/", "pack2/"].some((pack) => id.startsWith(pack)))).toBe(true);
   }
 });

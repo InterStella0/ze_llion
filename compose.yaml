@@ -1,51 +1,31 @@
-# Development: `docker compose up -d db` starts only the database; the game runs with `bun dev`.
-# Production: set POSTGRES_PASSWORD and HADAL_SECRET, then `docker compose up -d --build` runs both.
+# The game uses a Postgres it does not run itself: point DATABASE_URL at it (in `.env`, which compose and `bun dev` both read).
+# Development: `bun dev`. Production: set DATABASE_URL and ZE_LLION_SECRET, then `docker compose up -d --build`.
 services:
-  db:
-    image: postgres:18
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: hadal
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hadal}
-      POSTGRES_DB: hadal
-    volumes:
-      - db:/var/lib/postgresql
-    ports:
-      # Reachable from this machine only. 5433, because an installed Postgres often holds 5432.
-      - "127.0.0.1:5433:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hadal"]
-      interval: 2s
-      timeout: 2s
-      retries: 15
-
   app:
     build: .
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://hadal:${POSTGRES_PASSWORD:-hadal}@db:5432/hadal
+      # Required. The tables are made by the game's own migrations on start; the database and its user must exist.
+      # A Postgres on this machine is reached from the container as host.docker.internal, not localhost.
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL to the Postgres the game uses, e.g. postgres://ze_llion:secret@host.docker.internal:5432/ze_llion}
       # Seals the API keys players store: 32 characters or more, e.g. from `openssl rand -base64 32`.
       # Without it the game runs but keeps no keys. Changing it makes every stored key unreadable.
-      HADAL_SECRET: ${HADAL_SECRET:-}
+      ZE_LLION_SECRET: ${ZE_LLION_SECRET:-}
       # The instance's own Anthropic key: it turns on the daily dive, writes each day's prompts and runs the monthly
-      # update of the prompts that grow. Without it there is no daily dive. HADAL_DAILY_MODEL is the model it writes
+      # update of the prompts that grow. Without it there is no daily dive. ZE_LLION_DAILY_MODEL is the model it writes
       # with, claude-opus-5-5 if unset.
-      HADAL_DAILY_KEY: ${HADAL_DAILY_KEY:-}
-      HADAL_DAILY_MODEL: ${HADAL_DAILY_MODEL:-}
+      ZE_LLION_DAILY_KEY: ${ZE_LLION_DAILY_KEY:-}
+      ZE_LLION_DAILY_MODEL: ${ZE_LLION_DAILY_MODEL:-}
       # The client id of the instance's Discord app (Developer Portal > OAuth2), so the game can run as a Discord Activity.
       # With its client secret too, players sign in with Discord, there and on the website.
-      HADAL_DISCORD_CLIENT_ID: ${HADAL_DISCORD_CLIENT_ID:-}
-      HADAL_DISCORD_CLIENT_SECRET: ${HADAL_DISCORD_CLIENT_SECRET:-}
+      ZE_LLION_DISCORD_CLIENT_ID: ${ZE_LLION_DISCORD_CLIENT_ID:-}
+      ZE_LLION_DISCORD_CLIENT_SECRET: ${ZE_LLION_DISCORD_CLIENT_SECRET:-}
       # Behind Cloudflare with a cache rule that keeps the page (/) at its edge: the server clears that copy each time it
       # starts. The token needs only the Zone > Cache Purge permission. Leave them unset when the page is not cached.
-      HADAL_URL: ${HADAL_URL:-}
+      ZE_LLION_URL: ${ZE_LLION_URL:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       CLOUDFLARE_PURGE_TOKEN: ${CLOUDFLARE_PURGE_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${PORT:-3000}:3000"
-    depends_on:
-      db:
-        condition: service_healthy
-
-volumes:
-  db:

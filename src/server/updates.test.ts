@@ -5,7 +5,7 @@ import { migrate, sql } from "./db";
 import { saveSystemPack } from "./system";
 import { apply, saveSources } from "./updates";
 
-// These tests need the database (`docker compose up -d db`). Their packs and sources are removed afterwards.
+// These tests need the database (`DATABASE_URL`). Their packs and sources are removed afterwards.
 await migrate();
 const stem = `test${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const ids = [stem, `zh-${stem}`, `tw-${stem}`];

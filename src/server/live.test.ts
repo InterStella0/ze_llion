@@ -6,10 +6,10 @@ import { buildIndex } from "./game";
 import { saveKey } from "./keys";
 import { judgeLive, question, settle, shown } from "./live";
 
-// These tests need the database (`docker compose up -d db`). No request leaves this machine:
+// These tests need the database (`DATABASE_URL`). No request leaves this machine:
 // stand-ins for Anthropic's API and for Jev's answer here, with whatever `reply` and `jev` say.
 await migrate();
-process.env.HADAL_SECRET = "a secret for the tests, long enough";
+process.env.ZE_LLION_SECRET = "a secret for the tests, long enough";
 const KEY = "sk-ant-test-0123456789";
 const JEV_KEY = "jev-test-0123456789";
 // Rulings are kept by prompt, so each run of these tests asks a prompt of its own.

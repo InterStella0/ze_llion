@@ -111,7 +111,7 @@ export async function accountIdOfDiscord(discordId: string): Promise<string | nu
 
 /**
  * A new account for a Discord user, with no password. Its name is made from their Discord username, which may have
- * letters a Hadal name cannot (`_` and `.`), and digits are added to it while it is taken.
+ * letters a ze_llion name cannot (`_` and `.`), and digits are added to it while it is taken.
  */
 export async function signUpWithDiscord(discordId: string, discordName: string, words: Words = en, guest?: Partial<GuestSuits>): Promise<Entry> {
   const base = discordName.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, USERNAME_MAX).padEnd(3, "0");

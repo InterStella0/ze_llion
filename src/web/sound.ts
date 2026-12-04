@@ -10,7 +10,7 @@ export const LEVELS = ["master", "music", "effects", "ambient"] as const;
 export type Level = (typeof LEVELS)[number];
 type Kind = Exclude<Level, "master">;
 
-const STORED = "hadal.soundLevels";
+const STORED = "ze_llion.soundLevels";
 /** Browsers allow a page no sound until the player has pressed a key, clicked or tapped. */
 const GESTURES = ["keydown", "mousedown", "touchend"];
 

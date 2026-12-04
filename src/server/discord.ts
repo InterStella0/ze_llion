@@ -1,14 +1,14 @@
 const API = "https://discord.com/api/v10";
-const CLIENT_ID = process.env.HADAL_DISCORD_CLIENT_ID ?? "";
-const CLIENT_SECRET = process.env.HADAL_DISCORD_CLIENT_SECRET ?? "";
+const CLIENT_ID = process.env.ZE_LLION_DISCORD_CLIENT_ID ?? "";
+const CLIENT_SECRET = process.env.ZE_LLION_DISCORD_CLIENT_SECRET ?? "";
 /** Signing in with Discord takes both; the client id alone lets the game run as an Activity, with no one signed in. */
 export const DISCORD_SIGN_IN = !!(CLIENT_ID && CLIENT_SECRET);
 export const DISCORD_CLIENT_ID = CLIENT_ID || null;
 
-/** `name` is the name Discord shows, and `username` the unique one, which a Hadal name is made from. */
+/** `name` is the name Discord shows, and `username` the unique one, which a ze_llion name is made from. */
 export type DiscordUser = { id: string; name: string; username: string };
 
-/** Discord's own page that asks the player to let Hadal know who they are, and sends them back to `redirect` with a code. */
+/** Discord's own page that asks the player to let ze_llion know who they are, and sends them back to `redirect` with a code. */
 export function authorizeUrl(redirect: string, state: string): string {
   const query = new URLSearchParams({ client_id: CLIENT_ID, response_type: "code", redirect_uri: redirect, scope: "identify", state, prompt: "none" });
   return `https://discord.com/oauth2/authorize?${query}`;

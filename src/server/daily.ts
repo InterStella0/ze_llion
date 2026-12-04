@@ -1,18 +1,13 @@
 import { LANGUAGES, type Language } from "../shared/language";
-import type { DailyStanding, GamePrompt, Pack, Prompt } from "../shared/types";
+import { PROMPTS_PER_DIVE, type DailyStanding, type GamePrompt, type Pack, type Prompt } from "../shared/types";
 import { sql } from "./db";
 import { playOf, shuffle, type PromptIndex } from "./game";
+import { DAY_MS, dayOf, numberOf } from "../shared/day";
 
-/** A day of the daily dive runs from midnight to midnight in UTC+8 (owner, 2026-11-24). */
-const DAY_OFFSET_MS = 8 * 60 * 60 * 1000;
-/** The day of daily dive #1. */
-const FIRST_DAY = "2026-11-24";
-export const DAILY_PROMPTS = 10;
+export { DAY_MS, dayOf, numberOf };
+export const DAILY_PROMPTS = PROMPTS_PER_DIVE;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export const DAY_MS = 86_400_000;
-export const dayOf = (time = Date.now()) => new Date(time + DAY_OFFSET_MS).toISOString().slice(0, 10);
-export const numberOf = (day: string) => Math.round((Date.parse(day) - Date.parse(FIRST_DAY)) / DAY_MS) + 1;
 export const isDay = (text: string) => DAY.test(text) && !Number.isNaN(Date.parse(text));
 
 /** The same numbers in [0, 1) for the same seed: Mulberry32, by Tommy Ettinger (public domain). */
@@ -29,7 +24,7 @@ export function seeded(seed: string): () => number {
 /** Themes the daily dive, which everyone plays, never asks: too few players know them to start (owner, 2026-12-04). */
 const NOT_DAILY = new Set(["language"]);
 
-/** One prompt from each of ten packs, in an order: the same for the same packs, day and language. */
+/** One prompt from each of `DAILY_PROMPTS` packs, in an order: the same for the same packs, day and language. */
 export function pickDaily(packs: Pack[], day: string, language: Language): string[] {
   const random = seeded(`${day}/${language}`);
   const asked = packs
@@ -45,7 +40,7 @@ export function pickDaily(packs: Pack[], day: string, language: Language): strin
 export const PACK_PREFIX: Record<Language, string> = { en: "", "zh-CN": "zh-", "zh-TW": "tw-" };
 
 /**
- * The day's themes, in the order they are asked: ten English packs that have both Chinese packs, each pack with prompts
+ * The day's themes, in the order they are asked: `DAILY_PROMPTS` English packs that have both Chinese packs, each pack with prompts
  * normal play asks. A pack asked only in swarms is no theme: its prompt would be written for, and asked in, normal play.
  */
 export function dailyThemes(packs: Record<Language, Pack[]>, day: string): string[] {

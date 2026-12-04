@@ -1,11 +1,11 @@
 ---
-name: write-hadal-pack
-description: Write or fix a trivia pack for Hadal, the deep-sea diving trivia game, as a JSON file the player uploads in the game. Use when the user asks for a Hadal pack, a pack of prompts and answers for Hadal, or pastes problems Hadal reported about a pack.
+name: write-ze-llion-pack
+description: Write or fix a trivia pack for ze_llion, the deep-sea diving trivia game, as a JSON file the player uploads in the game. Use when the user asks for a ze_llion pack, a pack of prompts and answers for ze_llion, or pastes problems ze_llion reported about a pack.
 ---
 
-# Writing a Hadal pack
+# Writing a ze_llion pack
 
-Hadal shows the player a prompt such as "Name a country that borders Germany" and they type one
+ze_llion shows the player a prompt such as "Name a country that borders Germany" and they type one
 answer. A correct answer scores by its tier: the answers few players think of take the diver
 deepest. An answer that is not in the pack counts as wrong, so a list with gaps punishes exactly
 the well-informed players the game is meant to reward.
@@ -33,7 +33,7 @@ for. Give back one JSON file named after the pack's id, such as `rivers-of-europ
 }
 ```
 
-Hadal refuses a pack that breaks any of these:
+ze_llion refuses a pack that breaks any of these:
 
 - No fields other than the ones above, and `play` (see "Swarm" below). `aliases` and `play` may
   be left out.
@@ -96,7 +96,7 @@ Answers
   at least one, and seldom more than three.
 
 Swarm
-- In Hadal's swarm mode everyone gets the same prompt at once and types as many answers as they
+- In ze_llion's swarm mode everyone gets the same prompt at once and types as many answers as they
   can before the air runs out. A wrong answer costs nothing, and players who give the same answer
   split its points. Each prompt's `play` lists where it is asked: `"normal"` is every other mode,
   `"swarm"` is swarm. A prompt without it is asked in every mode but swarm, and in swarm too only
@@ -119,6 +119,6 @@ as a player who knows the topic only a little, and replace any that fail the poi
 
 ## Fixing a pack
 
-When the player uploads the pack, Hadal lists every problem it finds at once. If they paste that
+When the player uploads the pack, ze_llion lists every problem it finds at once. If they paste that
 list back, fix all of it and give the whole file again. Keep the pack's `id` unchanged: uploading
 a pack with the id of one the player already has replaces that pack.

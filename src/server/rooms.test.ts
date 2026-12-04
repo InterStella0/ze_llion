@@ -36,7 +36,7 @@ const lake: Prompt = { id: "one", text: "Name a lake", answers: [{ text: "Baikal
 usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 const DEFAULT_SETTINGS = { ...SHARED_DEFAULTS, builtIn: ["seas", "lakes"] };
 
-// The tests of the host's packs and keys need the database (`docker compose up -d db`). Their accounts are removed afterwards.
+// The tests of the host's packs and keys need the database (`DATABASE_URL`). Their accounts are removed afterwards.
 await migrate();
 const made: string[] = [];
 const account = async () => {
@@ -377,7 +377,7 @@ test("the host chooses which built-in packs to play, and may choose none until t
 });
 
 test("judging can be turned on only by a host who keeps a key", async () => {
-  process.env.HADAL_SECRET = "a secret for the tests, long enough";
+  process.env.ZE_LLION_SECRET = "a secret for the tests, long enough";
   const id = await account();
   const { host } = await room(id);
   await say(host, { type: "settings", settings: { judging: true } });
@@ -436,7 +436,7 @@ test("the host passes the crown", async () => {
 });
 
 test("the host's own packs and judge stay theirs when the crown passes", async () => {
-  process.env.HADAL_SECRET = "a secret for the tests, long enough";
+  process.env.ZE_LLION_SECRET = "a secret for the tests, long enough";
   const id = await account();
   const pack = { id: "rivers", name: "Rivers", prompts: [{ id: "africa", text: "Name a river in Africa", answers: [{ text: "Nile", tier: "common" }, { text: "Okavango", tier: "gem" }] }] };
   expect(await savePack(id, JSON.stringify(pack))).toEqual([]);

@@ -101,7 +101,7 @@ const PROPOSE: Anthropic.Beta.BetaToolUnion = {
 /** The same for every theme of a day, so that it is read from the cache after the first. */
 async function system(packs: Record<Language, Pack[]>): Promise<string> {
   const { guide, skill } = await guides();
-  return `You write prompts for Hadal, a deep-sea diving trivia game. A prompt such as "Name a country that borders Germany" is shown and the player types one answer. A correct answer scores by its tier: the answers few players think of take the diver deepest. An answer that is not listed counts as wrong, so a list with gaps punishes exactly the well-read players the game rewards.
+  return `You write prompts for ze_llion, a deep-sea diving trivia game. A prompt such as "Name a country that borders Germany" is shown and the player types one answer. A correct answer scores by its tier: the answers few players think of take the diver deepest. An answer that is not listed counts as wrong, so a list with gaps punishes exactly the well-read players the game rewards.
 
 Every day the game's daily dive asks everyone the same ten new prompts, one from each of ten of its built-in packs, and when the day is over each joins its pack for good. You write one of them: a new prompt for the pack the message names, in English, then in Simplified Chinese and in Traditional Chinese as written in Taiwan.
 
@@ -133,7 +133,7 @@ ${promptList(packs.en)}
 /** The reviewer's: the guide and the game's prompts, but nothing of the writer's research, for a fresh and strict read. */
 async function reviewerSystem(packs: Record<Language, Pack[]>): Promise<string> {
   const { guide } = await guides();
-  return `You review a prompt proposed for one of the built-in packs of Hadal, a trivia game in which the player types one answer to a prompt and rarer correct answers score more. The prompt was written by Claude for the game's daily dive, and nobody else checks it before players see it. Its answers are not written yet.
+  return `You review a prompt proposed for one of the built-in packs of ze_llion, a trivia game in which the player types one answer to a prompt and rarer correct answers score more. The prompt was written by Claude for the game's daily dive, and nobody else checks it before players see it. Its answers are not written yet.
 
 Accept it only if it meets every one of the eight points of a good prompt in the guide below, avoids the patterns the guide says to avoid, and asks for no set the game already asks: not the same set, nearly the same set, a subset or a superset of one (every built-in prompt is listed at the end). Asking about the same subject as another prompt is fine.
 
@@ -327,7 +327,7 @@ async function writeDay(client: Anthropic, day: string, packs: Record<Language, 
  * Kept on `globalThis` because `bun --hot` runs this module afresh on every change, and a writing it had begun goes on:
  * a second would pay for every prompt twice.
  */
-const state = ((globalThis as { hadalDailyWriter?: { running: boolean; timer?: ReturnType<typeof setInterval> } }).hadalDailyWriter ??= { running: false });
+const state = ((globalThis as { zeLlionDailyWriter?: { running: boolean; timer?: ReturnType<typeof setInterval> } }).zeLlionDailyWriter ??= { running: false });
 
 /**
  * With the instance's key, every 10 minutes and now: brings the prompts of the days that are over into their packs, runs
