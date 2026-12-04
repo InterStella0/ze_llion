@@ -1,0 +1,78 @@
+/* The terms and the privacy policy: plain reading pages in the game's colours. */
+:root {
+  color-scheme: dark;
+  --water: #0a0d18;
+  --text: #9cc0d6;
+  --strong: #d6fff0;
+  --dim: #4d7396;
+  --amber: #f5c15a;
+  --line: #16223b;
+}
+
+body {
+  margin: 0;
+  background: var(--water);
+  color: var(--text);
+  font: 17px/1.6 system-ui, sans-serif;
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 4rem;
+}
+
+h1 {
+  color: var(--amber);
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0 0 0.25rem;
+}
+
+h2 {
+  color: var(--strong);
+  font-size: 1.2rem;
+  margin: 2.25rem 0 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+strong {
+  color: var(--strong);
+}
+
+a {
+  color: var(--amber);
+}
+
+code {
+  color: var(--strong);
+  font-size: 0.9em;
+}
+
+.updated,
+nav {
+  color: var(--dim);
+}
+
+li + li {
+  margin-top: 0.35rem;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.4rem 0.6rem 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+th {
+  color: var(--strong);
+}

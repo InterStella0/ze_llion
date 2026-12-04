@@ -1,7 +1,7 @@
 import { CHAT_MAX, MAX_PLAYERS } from "../shared/room";
 import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
-import { connect, inDiscord, openLink, present, useSite, type Presence } from "./discord";
+import { connect, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
@@ -144,6 +144,8 @@ const credits = (): Step => ({
     { kind: "note", text: t().about.madeBy },
     { kind: "note", text: t().about.creatures },
     { kind: "press", id: "source", label: t().about.link, says: t().about.source, press: () => openLink(REPO) },
+    { kind: "press", id: "terms", label: t().about.terms, press: () => openLink(`${siteAddress()}/terms`) },
+    { kind: "press", id: "privacy", label: t().about.privacy, press: () => openLink(`${siteAddress()}/privacy`) },
   ],
 });
 /** The version the page was loaded with, and whether a newer one is out: a running game is never reloaded unasked. */

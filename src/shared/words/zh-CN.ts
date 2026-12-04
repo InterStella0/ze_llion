@@ -71,7 +71,7 @@ export const zhCN: Words = {
     lockedSays: (way: string) => `未解锁的潜水服：${way}`,
     notYours: "你还没有解锁这件潜水服",
   },
-  about: { link: "在 GitHub 上开源", madeBy: "Hadal 由 seria 制作", creatures: "海洋生物由 NekuMeow 绘制", source: "在 GitHub 上查看源代码" },
+  about: { link: "在 GitHub 上开源", madeBy: "Hadal 由 seria 制作", creatures: "海洋生物由 NekuMeow 绘制", source: "在 GitHub 上查看源代码", terms: "服务条款（英文）", privacy: "隐私政策（英文）" },
   leaving: {
     title: "离开这次下潜？",
     stay: "继续",

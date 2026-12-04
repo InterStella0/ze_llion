@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy policy · Hadal</title>
+    <meta name="description" content="What Hadal keeps about you, why, and how to have it removed." />
+    <link rel="icon" type="image/png" href="../favicon.png" />
+    <link rel="stylesheet" href="./legal.css" />
+  </head>
+  <body>
+    <main>
+      <nav><a href="/">Hadal</a> · <a href="/terms">Terms of service</a></nav>
+      <h1>Privacy policy</h1>
+      <p class="updated">Last updated 4 December 2026</p>
+
+      <p>
+        Hadal is a trivia game made and run by seria, at <a href="https://hadal.seria.moe">hadal.seria.moe</a> and as an
+        Activity inside Discord. This page says what the game keeps about you, why, who else sees it, and how to have it
+        removed. Hadal has no ads and no analytics, and nothing about you is sold or shared for marketing.
+      </p>
+      <p>
+        Hadal is open source, so you can check every word of this against the code at
+        <a href="https://github.com/seriaati/hadal">github.com/seriaati/hadal</a>.
+      </p>
+
+      <h2>Playing without an account</h2>
+      <p>You can play without signing up. The game then keeps only:</p>
+      <ul>
+        <li>
+          <strong>A random browser id</strong> in a cookie. It lets the daily dive count your first try of the day once,
+          and lets a room's host keep out someone they banned. It is not linked to your name or to anything outside
+          Hadal.
+        </li>
+        <li><strong>Your daily dive</strong>: how deep your scored dive of each day went, kept with that browser id.</li>
+        <li>
+          <strong>Settings in your browser</strong> (language, sound, picture quality, the suits you unlocked and your
+          last room's settings). These stay on your device; the server never receives most of them.
+        </li>
+      </ul>
+
+      <h2>Your account</h2>
+      <p>If you make an account, the game keeps:</p>
+      <ul>
+        <li><strong>Your username</strong>, which other players can see.</li>
+        <li>
+          <strong>Your password, only as a one-way hash</strong> (Argon2id). Nobody, including us, can read your password
+          from it. An account made with Discord has no password.
+        </li>
+        <li><strong>Sessions</strong>: while you are signed in, a hash of the token in your cookie. A session lasts 30 days.</li>
+        <li><strong>Your suits</strong>: the ones you unlocked and the one you wear.</li>
+        <li><strong>Your daily dives</strong>, as above, kept with your account instead of the browser id.</li>
+        <li><strong>Your own packs</strong>: the packs you upload, and the packs Claude writes for you.</li>
+        <li><strong>The date the account was made.</strong></li>
+      </ul>
+
+      <h2>Signing in with Discord</h2>
+      <p>
+        If you sign in with Discord, or link Discord to your account, Discord tells the game your Discord user id, your
+        username and your display name. You choose whether to allow this on Discord's own screen.
+      </p>
+      <ul>
+        <li><strong>The game keeps your Discord user id</strong>, linked to your Hadal account, so that you can sign in with it again.</li>
+        <li>
+          <strong>Your Discord name is not kept.</strong> It is used to suggest a username for a new account and a
+          nickname in rooms, and is forgotten after 15 minutes if you make no account.
+        </li>
+        <li>
+          <strong>Inside Discord, the game also asks to set your activity status</strong>, so friends can see what you
+          are doing in Hadal (for example "Chaos · 1,240 m"). The permission Discord gives for this is passed to the game
+          in your Discord app and not kept on Hadal's server.
+        </li>
+      </ul>
+      <p>You can unlink Discord from your account on the website if your account has a password.</p>
+
+      <h2>API keys</h2>
+      <p>
+        You can give the game your own Anthropic or Jev API key, so that Claude can write packs for you and the live
+        judge can rule on answers a pack does not list. A key you give:
+      </p>
+      <ul>
+        <li>is stored encrypted, used only for your own requests, and never sent back to your browser or written to a log;</li>
+        <li>keeps a note of why its last request failed, if it did, so the game can tell you;</li>
+        <li>is deleted when you press "Forget key".</li>
+      </ul>
+      <p>
+        Requests made with your key go to that provider under your own account with them, and their terms and privacy
+        policy apply: <a href="https://www.anthropic.com/legal/privacy">Anthropic</a> receives the prompt, its listed
+        answers and the answer you typed, or the topic and instructions of a pack you ask for; Jev (typesafe.ai)
+        receives the prompt, its listed answers and the answer you typed. While Claude writes a pack for you, the game
+        keeps what you asked for and how much of your key it has used, until the pack is done.
+      </p>
+
+      <h2>Answers</h2>
+      <p>
+        The game counts how often each answer is given to its built-in prompts, right or wrong, to learn how rare an
+        answer really is and which right answers a pack is missing. <strong>These counts do not say who gave an
+        answer.</strong> Rulings of the live judge are kept the same way, shared by all players. Please don't type
+        anything personal as an answer.
+      </p>
+
+      <h2>Rooms</h2>
+      <p>
+        In a multiplayer room, the other players see your nickname, your suit, what you say in the room's chat and the
+        answers you give. Chat is not kept once it has been passed on. The server's logs note when players join and
+        leave rooms, by nickname, to help fix connection problems; logs are kept only for a limited time.
+      </p>
+
+      <h2>Your IP address</h2>
+      <p>
+        Your IP address is used, and held only in the server's memory for 15 minutes, to limit wrong password attempts.
+        It is not stored in the game's database. The website runs behind Cloudflare, which sees it as any website's
+        network provider does; inside Discord, Discord's proxy stands between you and the game, so the game does not see
+        it at all.
+      </p>
+
+      <h2>Cookies</h2>
+      <p>Hadal uses only the cookies it needs to work. None of them track you on other sites.</p>
+      <table>
+        <tr><th>Cookie</th><th>What it is for</th><th>Kept for</th></tr>
+        <tr><td><code>session</code></td><td>Keeps you signed in</td><td>30 days</td></tr>
+        <tr><td><code>browser</code></td><td>The random browser id described above</td><td>400 days</td></tr>
+        <tr><td><code>language</code></td><td>The language you chose</td><td>400 days</td></tr>
+        <tr><td><code>discord</code></td><td>Tells the server the game is running inside Discord</td><td>Until you close Discord</td></tr>
+        <tr><td><code>discord-state</code></td><td>Protects signing in with Discord on the website</td><td>10 minutes</td></tr>
+        <tr><td><code>discord-waiting</code></td><td>Remembers a Discord sign-in while you choose to make or link an account</td><td>15 minutes</td></tr>
+      </table>
+
+      <h2>Who else handles your data</h2>
+      <ul>
+        <li><strong>Cloudflare</strong> delivers the website and protects it from attacks.</li>
+        <li><strong>Discord</strong>, when you play inside Discord or sign in with it. Discord's own privacy policy applies to your use of Discord.</li>
+        <li><strong>Anthropic and Jev</strong>, only with your own API key, as described above.</li>
+        <li><strong>The server the game runs on</strong>, which stores the database.</li>
+      </ul>
+      <p>
+        The daily dive's prompts are written by Claude with the game's own key; nothing about players is sent for that.
+      </p>
+
+      <h2>How long data is kept</h2>
+      <p>
+        Your account and what belongs to it are kept until you delete it. Sessions end after 30 days. The
+        anonymous answer counts and the live judge's rulings are kept, since they belong to no one.
+      </p>
+
+      <h2>Seeing, changing or deleting your data</h2>
+      <p>
+        You can forget your API keys and unlink Discord in the game at any time. To delete your account, open Account in
+        the game and press <strong>Delete account</strong> twice. That deletes it at once, for good, with everything
+        linked to it: sessions, packs, API keys, suits, daily dives and the link to Discord.
+      </p>
+      <p>
+        To get a copy of what the game holds about you, or if you can no longer sign in, open an issue at
+        <a href="https://github.com/seriaati/hadal/issues">github.com/seriaati/hadal/issues</a>. Issues there are public,
+        so write only your username and what you want, nothing private. We'll reply with a way to confirm the account is
+        yours.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        You must be at least 13 to make an account, and old enough to use Discord where you live if you play there.
+        Younger players may play as guests. If you believe a child under 13 has made an account, open an issue and it
+        will be deleted.
+      </p>
+
+      <h2>Security</h2>
+      <p>
+        Passwords are hashed, session tokens and API keys are never stored readable, and the site is served over HTTPS.
+        No system is perfectly safe; if something about your data goes wrong, it will be said publicly on GitHub.
+      </p>
+
+      <h2>Changes</h2>
+      <p>
+        If this policy changes, this page will say so and change its date. A change that uses your data in a new way will
+        also be announced in the game's repository before it takes effect.
+      </p>
+
+      <h2>Contact</h2>
+      <p>Questions about this policy: open an issue at <a href="https://github.com/seriaati/hadal/issues">github.com/seriaati/hadal/issues</a>.</p>
+    </main>
+  </body>
+</html>

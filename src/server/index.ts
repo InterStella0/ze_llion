@@ -1,5 +1,7 @@
 import app from "../web/index.html";
 import reviewPage from "../web/review/index.html";
+import privacyPage from "../web/legal/privacy.html";
+import termsPage from "../web/legal/terms.html";
 import type { BunRequest, Server } from "bun";
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
 import { DISCORD_COOKIE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
@@ -476,6 +478,8 @@ const server = Bun.serve({
       if (server.upgrade(req, { headers, data: { accountId, browser, language: languageOf(req), send() {} } })) return;
       return new Response("Expected a WebSocket", { status: 400 });
     },
+    "/terms": termsPage,
+    "/privacy": privacyPage,
     "/dev/review": DEV_MODE ? reviewPage : () => new Response("Not found", { status: 404 }),
     "/api/dev/review": {
       GET: async () => (DEV_MODE ? Response.json(await reviewList()) : new Response("Not found", { status: 404 })),

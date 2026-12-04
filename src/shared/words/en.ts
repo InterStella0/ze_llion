@@ -82,7 +82,7 @@ export const en = {
     lockedSays: (way: string) => `A locked suit: ${way}`,
     notYours: "you have not unlocked that suit",
   },
-  about: { link: "Open source on GitHub", madeBy: "Hadal is made by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub" },
+  about: { link: "Open source on GitHub", madeBy: "Hadal is made by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub", terms: "Terms of service", privacy: "Privacy policy" },
   leaving: {
     title: "Leave the dive?",
     stay: "Continue",
