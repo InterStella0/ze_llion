@@ -1,19 +1,19 @@
 import type { Kill } from "../crowd";
 import type { Frame } from "./frame";
 import { FONTS, drawText, measure } from "./font";
-import { KILL_ICONS } from "./killfeed";
+import { SMALL_KILL_ICONS as KILL_ICONS } from "./killfeed";
 
 /** A human's name in the feed, a zombie's, and the world's: as the art's preview draws them. */
 const HUMAN = 7;
 const ZOMBIE = 15;
 /** The box behind each line. */
 const BOX = 2;
-/** How tall a line's box is, and how far one line is from the next. */
-const LINE = 16;
-export const FEED_PITCH = LINE + 2;
+/** How tall a line's box is (the words with their descenders, a pixel over and under), and how far one line is from the next. */
+const LINE = 10;
+export const FEED_PITCH = LINE + 1;
 /** The most letters of a name shown; a longer one is cut, and ends in dots. */
-const LETTERS = 14;
-const GAP = 3;
+const LETTERS = 12;
+const GAP = 2;
 
 type Piece = { text: string; color: number } | { icon: string[] };
 
@@ -36,29 +36,32 @@ const widthOf = (pieces: Piece[]) =>
   pieces.reduce((sum, piece) => sum + ("icon" in piece ? piece.icon[0]!.length : measure(FONTS.medium, piece.text)), 0) + GAP * (pieces.length - 1);
 
 /**
- * The feed's lines, the newest at the bottom, each ending at `right` and none wider than `room`: names are cut shorter
- * where they must be. Returns the row under the last line.
+ * The newest of `kills` that fit between `top` and `bottom`, the newest at the bottom, each ending at `right` and none
+ * wider than `room`: names are cut shorter where they must be. Returns the row of the highest line drawn.
  */
-export function drawFeed(frame: Frame, kills: Kill[], right: number, top: number, room: number): number {
+export function drawFeed(frame: Frame, kills: Kill[], right: number, top: number, bottom: number, room: number): number {
   const { medium } = FONTS;
-  let y = top;
-  for (const kill of kills) {
+  const lines = Math.max(0, Math.floor((bottom - top + 1) / FEED_PITCH));
+  const drawn = lines ? kills.slice(-lines) : [];
+  const first = bottom + 1 - drawn.length * FEED_PITCH + 1;
+  let y = first;
+  for (const kill of drawn) {
     let letters = LETTERS;
     let pieces = piecesOf(kill, letters);
     while (widthOf(pieces) + 6 > room && letters > 3) pieces = piecesOf(kill, --letters);
     const width = widthOf(pieces);
-    let x = right - 3 - width;
-    for (let j = 0; j < LINE; j++) for (let i = x - 3; i < right; i++) frame.put(i, y + j, BOX);
+    let x = right - 2 - width;
+    for (let j = 0; j < LINE; j++) for (let i = x - 2; i < right; i++) frame.put(i, y + j, BOX);
     for (const piece of pieces) {
       if ("icon" in piece) {
         frame.sprite(piece.icon, x, y + ((LINE - piece.icon.length) >> 1));
         x += piece.icon[0]!.length + GAP;
       } else {
-        drawText(frame, medium, piece.text, x, y + ((LINE - medium.height) >> 1), piece.color);
+        drawText(frame, medium, piece.text, x, y + 1, piece.color);
         x += measure(medium, piece.text) + GAP;
       }
     }
     y += FEED_PITCH;
   }
-  return y;
+  return first;
 }

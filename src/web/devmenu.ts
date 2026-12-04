@@ -126,7 +126,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
     menu.replaceChildren(
       hide,
       line("Answer in tier", Object.entries(TIERS).map(([tier, points]) => button(tier, () => void answer(tools, points)))),
-      line("Air", [button("Run out", () => asking(game) && (game.air = 0))]),
+      line("Hold", [button("Run out", () => asking(game) && (game.air = 0))]),
       line("Dive", [button("End", () => endDive(game))]),
       line("Creature", [creatures(tools)]),
       line("Suit", suits(tools)),

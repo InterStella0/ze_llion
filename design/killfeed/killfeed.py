@@ -5,7 +5,7 @@ white), "D" (its dark detail), "E" (an eye) and "X" (blood or eyes); a dark outl
 
 The feed's names are the players on zegraph's busiest server right now (a ZE round is one server's players).
 
-Run as `python3 -I killfeed.py <out dir>`: writes icons.png (10x), feed.png (a kill feed at 4x) and icons.txt.
+Run as `python3 -I killfeed.py <out dir>`: writes icons.png (10x), feed.png (a kill feed at 4x), icons.txt, and the game-size icons-small.txt and icons-small.png.
 """
 import json
 import random
@@ -96,6 +96,53 @@ HEADSHOT = [
 ]
 
 ICONS = {"skull": SKULL, "zombie": ZOMBIE, "negev": NEGEV, "ak47": AK47, "headshot": HEADSHOT}
+
+# The same icons at the game's size, seven rows high, so a line of the feed is as tall as its words.
+SMALL = {
+    "skull": [
+        "W.....W",
+        ".WWWWW.",
+        "WW.W.WW",
+        ".WWWWW.",
+        "..W.W..",
+        ".W...W.",
+        "W.....W",
+    ],
+    "zombie": [
+        ".WW.....",
+        ".WX.....",
+        "WWWWWWW.",
+        ".WW.....",
+        ".WW.....",
+        ".W.W....",
+        "W...W...",
+    ],
+    "negev": [
+        "........WWW.......W.",
+        "WW...WWWWWWWWWWWWWWW",
+        "WWWWWWWWWDWDWDWWW...",
+        "WWW..WW.WDDW........",
+        "WW...W..WDDW........",
+        "........WWWW........",
+    ],
+    "ak47": [
+        "................W.",
+        "......WWWWWWWWWWWW",
+        "WW...WWWWWWWWWWW..",
+        "WWWWWWWWWW.WW.....",
+        "WWW...WW...WW.....",
+        "......W.....W.....",
+    ],
+    "headshot": [
+        "..WWW..X.",
+        ".WWWWW..X",
+        "WWWWW...X",
+        ".EWWW.X..",
+        "WWWWW....",
+        ".WWWW....",
+        "..WW.....",
+    ],
+}
 
 
 def finish(rows):
@@ -195,6 +242,14 @@ def main(out):
     out.mkdir(parents=True, exist_ok=True)
     done = {name: finish(rows) for name, rows in ICONS.items()}
     (out / "icons.txt").write_text("".join(f"{name}:\n" + "\n".join(rows) + "\n\n" for name, rows in done.items()))
+    small = {name: finish(rows) for name, rows in SMALL.items()}
+    (out / "icons-small.txt").write_text("".join(f"{name}:\n" + "\n".join(rows) + "\n\n" for name, rows in small.items()))
+    sheet = [["2"] * (sum(len(r[0]) for r in small.values()) + 4 * 6) for _ in range(9 + 8)]
+    x = 4
+    for rows in small.values():
+        paste(sheet, rows, x, 4)
+        x += len(rows[0]) + 4
+    save(sheet, out / "icons-small.png", 10)
 
     gap = 4
     width = sum(len(r[0]) for r in done.values()) + gap * (len(done) + 1)

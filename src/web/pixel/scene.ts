@@ -1425,15 +1425,13 @@ export class Scene {
     say(large, depth, W - 8, H - 22, amber(14), true);
     frame.emit = 0;
     say(tiny, t().dive.distance, W - 8 - measure(large, depth) - 5, H - 13, 6, true);
-    // Alone, the humans left and the kill feed, under the prompt on the right: a room's dive is the room's.
+    // Alone, the humans left: a room's dive is the room's.
     if (!this.turn) {
       const left = String(humansLeft(game.crowd));
       frame.emit = 160;
       say(large, left, 8, H - 22, amber(14));
       frame.emit = 0;
       say(tiny, t().dive.humans, 8 + measure(large, left) + 5, H - 13, 6);
-      const kills = shown(game.crowd).slice(wide ? -4 : -3);
-      drawFeed(frame, kills, W - 4, this.hudBottom + 6, wide ? W - x : W - 8);
     }
     // In "longest" the player's own hearts, then the bar that wins one more (none with the most hearts).
     const hearts = this.turn?.hearts;
@@ -1500,6 +1498,8 @@ export class Scene {
     const result = game.result;
     /** Where what the player types ahead of their turn goes. */
     let below: number;
+    /** The lowest row the words above reach. */
+    let lowest = 0;
     const tellTurn = () => {
       if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - 9, 18);
       else if (turn ? turn.yours : swarm) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
@@ -1599,11 +1599,16 @@ export class Scene {
         key(x, y + 12, game.round + 1 === game.prompts.length ? t().dive.endDive : t().dive.keepGoing);
       }
       below = y + 12;
+      // Where the key to go on is, or will be.
+      lowest = y + 24;
     }
     if (turn?.ahead && !this.glance) {
       const { end, y } = sayWrapped(tiny, plain(turn.ahead), below, 5);
       if (Math.floor(time * 2.5) % 2 === 0) for (let j = 0; j < tiny.height; j++) frame.put(end, y + j, 5);
     }
+    // Alone, the kill feed: on the right, over the distance and under all the words above, as many of its newest
+    // lines as fit there. A glance has the diver there.
+    if (!turn && !this.glance) drawFeed(frame, shown(game.crowd).slice(wide ? -4 : -3), W - 4, Math.max(lowest, below) + 3, H - 29, wide ? W - x : W - 8);
   }
 }
 
