@@ -151,6 +151,11 @@ export const zhTW: Words = {
     scoredDive: (depth: string) => `計分的那次：${depth}`,
     streak: (days: number) => `連續 ${days} 天`,
     beaten: (percent: number) => `比今天 ${percent}% 的潛水員潛得更深`,
+    share: "分享成績",
+    copied: "已複製",
+    notCopied: "瀏覽器無法複製",
+    notShared: "瀏覽器無法分享",
+    shared: (number: number) => `Hadal ~ 每日下潛 #${number}`,
     moreAnswers: (n: number) => `其他 ${n} 個`,
   },
 

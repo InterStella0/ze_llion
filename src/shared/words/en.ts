@@ -180,6 +180,12 @@ export const en = {
     /** Under the daily dive's number: days in a row, today among them, from 2. */
     streak: (days: number) => `${days} days in a row`,
     beaten: (percent: number) => `deeper than ${percent}% of today's divers`,
+    share: "Share the result",
+    copied: "Copied",
+    notCopied: "the browser would not copy it",
+    notShared: "the browser would not share it",
+    /** The first line of the result shared as text, over the depth, the lamps and the game's address. */
+    shared: (number: number) => `Hadal ~ daily dive #${number}`,
     /** In a swarm, after the answers to a prompt that fit on the end screen: how many more there are. */
     moreAnswers: (n: number) => `${n} more`,
   },

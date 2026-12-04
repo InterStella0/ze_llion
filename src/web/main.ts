@@ -260,10 +260,12 @@ talk.addEventListener("keydown", (event) => {
 });
 // The cog and the title menu are drawn, not page controls, so the pointer is tested against them here.
 let hovered: "cog" | "admin" | "update" | null = null;
-const onPointer = (event: PointerEvent) => {
+const framePoint = (event: MouseEvent) => {
   const at = canvas.getBoundingClientRect();
-  const x = (event.clientX - at.left) / display.scale;
-  const y = (event.clientY - at.top) / display.scale;
+  return { x: (event.clientX - at.left) / display.scale, y: (event.clientY - at.top) / display.scale };
+};
+const onPointer = (event: PointerEvent) => {
+  const { x, y } = framePoint(event);
   if (ending && done) {
     const spot = ending.at(x, y);
     canvas.style.cursor = spot ? "pointer" : "";
@@ -271,7 +273,7 @@ const onPointer = (event: PointerEvent) => {
     if (event.type === "pointermove" && !(event.pointerType === "mouse" && (event.movementX || event.movementY))) return;
     if (spot) ending.choose(spot);
     if (event.type === "pointerdown" && spot === "back") closeEnding();
-    else if (event.type === "pointerdown" && spot) ending.enter();
+    else if (event.type === "pointerdown" && spot && spot !== "share") ending.enter();
     return;
   }
   const cog = overIcon(frame, x, y, 0);
@@ -314,6 +316,11 @@ addEventListener("mousedown", keepFocus);
 canvas.addEventListener("pointerdown", onPointer);
 canvas.addEventListener("pointermove", onPointer);
 canvas.addEventListener("pointerleave", () => (hovered = null));
+// A finger lets the page share only once it lifts, not as it touches: so the line that shares acts on the click.
+canvas.addEventListener("click", (event) => {
+  const { x, y } = framePoint(event);
+  if (ending && done && ending.at(x, y) === "share") ending.enter();
+});
 
 let ended: Log | null = null;
 let done = false;

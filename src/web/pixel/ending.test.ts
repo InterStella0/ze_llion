@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createGame } from "../state";
-import { Ending, type RoomLog } from "./ending";
+import { Ending, sharedText, type RoomLog } from "./ending";
 import { Frame } from "./frame";
 
 const frame = (width: number, height: number) => {
@@ -10,6 +10,7 @@ const frame = (width: number, height: number) => {
 };
 const WIDE = frame(320, 180);
 const PHONE = frame(195, 422);
+const SMALL_PHONE = frame(150, 320);
 
 /** A single player's dive of ten prompts, the third and eighth lost to the air, the fifth the rarest. */
 function dive() {
@@ -92,4 +93,52 @@ test("the suits a dive unlocked come after its lamps, once, with the focus on th
   expect(ending.focus).toBe("back");
   expect(ending.enter()).toBe(false);
   expect(ending.unveil(1)).toBe(false);
+});
+
+/** The player's scored daily dive: the dive above with its rarities made the tiers' points. */
+function daily() {
+  const points = [60, 30, 0, 30, 100, 10, 85, 0, 60, 10];
+  const made = dive();
+  return {
+    ...made,
+    depth: 3850,
+    daily: { day: "2026-12-04", number: 11, scored: true, depth: null, streak: 3 },
+    results: points.map((rarity) => ({ answer: rarity ? "an answer" : "", rarity, correct: rarity > 0 })),
+  };
+}
+
+test("a scored daily dive's line that shares stands left of the line back where both fit, and over it where not", () => {
+  const wide = new Ending(daily());
+  wide.move("down", WIDE);
+  expect(wide.focus).toBe("back");
+  wide.move("left", WIDE);
+  expect(wide.focus).toBe("share");
+  expect(wide.move("left", WIDE)).toBe(false);
+  wide.move("down", WIDE);
+  expect(wide.focus).toEqual({ line: 0, lamp: 0 });
+
+  const phone = new Ending(daily());
+  phone.move("down", SMALL_PHONE);
+  phone.move("down", SMALL_PHONE);
+  expect(phone.focus).toBe("share");
+  phone.move("down", SMALL_PHONE);
+  expect(phone.focus).toBe("back");
+  phone.move("up", SMALL_PHONE);
+  expect(phone.focus).toBe("share");
+});
+
+test("only the scored daily dive has a line that shares", () => {
+  const replay = new Ending({ ...daily(), daily: { ...daily().daily, scored: false } });
+  replay.move("down", WIDE);
+  expect(replay.move("left", WIDE)).toBe(false);
+  expect(replay.focus).toBe("back");
+});
+
+test("the copied result has a square for each lamp, by its tier", () => {
+  expect(sharedText(daily(), "hadal.example").split("\n")).toEqual([
+    "Hadal ~ daily dive #11",
+    "3,850\u00a0m ~ Midnight zone",
+    "🟨🟧⬛🟧💎🟫🟦⬛🟨🟫",
+    "hadal.example",
+  ]);
 });

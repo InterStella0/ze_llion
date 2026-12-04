@@ -222,6 +222,11 @@ export class Display {
     const height = Math.max(1, Math.ceil(tall / scale));
     if (width === this.shadeCanvas.width && height === this.shadeCanvas.height) return;
     frame.resize(width, height);
+    this.size(width, height, scale);
+  }
+
+  /** Sizes the canvases for a frame of `width` by `height` shown `scale` times its size. */
+  size(width: number, height: number, scale: number) {
     this.shadeCanvas.width = this.bloomCanvas.width = width;
     this.shadeCanvas.height = this.bloomCanvas.height = height;
     this.pixels.width = width * 2;
@@ -332,4 +337,25 @@ export class Display {
       g.drawImage(this.bloomCanvas, 0, 0, width, height);
     }
   }
+}
+
+/** A frame drawn as one image, `scale` times its size, with its light laid over it as the screen shows it: a picture to share. */
+export function still(frame: Frame, lights: Light[], scale: number): HTMLCanvasElement {
+  const pixels = document.createElement("canvas");
+  const glow = document.createElement("canvas");
+  const display = new Display(pixels, glow);
+  display.glow = "high";
+  display.size(frame.width, frame.height, scale);
+  display.present(frame, lights);
+  const picture = document.createElement("canvas");
+  picture.width = frame.width * scale;
+  picture.height = frame.height * scale;
+  const g = picture.getContext("2d")!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(pixels, 0, 0, picture.width, picture.height);
+  // As the page lays the canvas of light over the pixels (.glow in styles.css).
+  g.globalCompositeOperation = "screen";
+  g.imageSmoothingEnabled = true;
+  g.drawImage(glow, 0, 0, picture.width, picture.height);
+  return picture;
 }

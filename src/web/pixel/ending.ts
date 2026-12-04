@@ -5,7 +5,7 @@ import { formatMeters, lightOf, zoneAt } from "../depth";
 import { t } from "../language";
 import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
-import { dither, hash, type Frame, type Light } from "./frame";
+import { Frame, dither, hash, still, type Light } from "./frame";
 import { FRY, LAMP_DEAD, LAMP_LIT } from "./scene";
 import { SUIT_COLORS, suitRows } from "./suits";
 import { drawMark } from "./ui";
@@ -22,8 +22,8 @@ type Diver = RoomLog["divers"][number];
 /** A string of lamps on screen: `count` lamps of one line from its `from`th, hung on a rope at `y`. */
 type Row = { line: number; from: number; count: number; y: number; sag: number };
 type Lamp = { line: number; lamp: number };
-/** A lamp, a suit the dive unlocked, or the line back. */
-type Spot = Lamp | { suit: number } | "back";
+/** A lamp, a suit the dive unlocked, the line that shares a daily dive's result, or the line back. */
+type Spot = Lamp | { suit: number } | "share" | "back";
 const isLamp = (spot: Spot): spot is Lamp => typeof spot === "object" && "line" in spot;
 
 /** How long the sea takes to fade to black once the divers are back at the surface, and each lamp to rise into its row. */
@@ -59,7 +59,16 @@ const SUIT_STAGGER = 0.35;
 const SUIT_RISE = 0.6;
 const SUIT_FROM = 14;
 const BURST_SECONDS = 0.8;
+/** How long the line that shares says it copied, and how long a refusal stands when the browser would not. */
+const COPIED_SECONDS = 2;
+const REFUSED_SECONDS = 4;
+/** Between the line that shares and the line back, where they stand side by side. */
+const LEAVING_GAP = 24;
 const SPARK = [".a.", "aca", ".a."];
+/** The picture shared of a daily dive: its frame's size, and how many pixels of the picture make one of the frame (1200 by 632 in all, as a link preview is). */
+const CARD = { width: 300, height: 158, scale: 4 };
+/** Long enough after the divers surfaced for the whole screen to have come in. */
+const LONG_AFTER = 10;
 
 const { tiny, medium, large } = FONTS;
 
@@ -73,6 +82,15 @@ const mint = (tall: number) => (row: number) => (row < tall * 0.22 ? 11 : row < 
 const ease = (t: number) => 1 - (1 - t) ** 3;
 /** How rare a lamp burns: a swarm's lamp holds the points of all a diver's answers to a prompt, which can pass the rarest answer's. */
 const glow = (hung: Hung) => Math.min(TIERS.gem, hung.rarity);
+
+/** By how many tiers an answer reached: 0 is a lamp left unlit, 5 a gem. */
+const SHARED_LAMPS = ["⬛", "🟫", "🟧", "🟨", "🟦", "💎"];
+
+/** A daily dive's result as text to paste elsewhere: the dive, its depth, a square for each lamp, and where to play. */
+export function sharedText(game: Game, address: string): string {
+  const lamps = game.results.map((result) => SHARED_LAMPS[result.correct ? Object.values(TIERS).filter((points) => points <= result.rarity).length : 0]);
+  return [t().ending.shared(game.daily!.number), `${formatMeters(game.depth)} ~ ${zoneAt(game.depth)}`, lamps.join(""), address].join("\n");
+}
 
 /**
  * The screen that ends a dive. The lamp in focus says what lit it. In a room every diver has a row of their own, the
@@ -98,6 +116,12 @@ export class Ending {
   point = { x: 0, y: 0 };
   /** When the lamps gave way to the suits the dive unlocked, in the seconds of `draw`'s `time`. */
   private unveiled: number | null = null;
+  /** What sharing last said, when, in the same seconds, and whether it was a refusal. */
+  private told: { at: number; words: string; refused: boolean } | null = null;
+  /** The picture of the result, made once, as soon as all it shows is known. */
+  private picture: Promise<Blob> | null = null;
+  /** Drawn as that picture: without the details of a lamp or the lines under the lamps, and with the game's name. */
+  private pictured = false;
 
   constructor(
     private log: Log,
@@ -130,7 +154,7 @@ export class Ending {
   set focus(spot: Spot) {
     this.spot = spot;
     if (isLamp(spot)) this.lastLamp = spot;
-    else if (spot !== "back") this.lastSuit = spot.suit;
+    else if (typeof spot === "object") this.lastSuit = spot.suit;
   }
 
   /** The lamp whose details are shown: the one in focus, or the one last in focus while the line back has it. */
@@ -138,25 +162,51 @@ export class Ending {
     return this.lastLamp && this.lines[this.lastLamp.line]![this.lastLamp.lamp]!;
   }
 
+  /** Only the player's scored daily dive offers its result to share. */
+  private get shares(): boolean {
+    return !isRoom(this.log) && !!this.log.daily?.scored;
+  }
+
+  private labels() {
+    const words = t().ending;
+    return { share: words.share, back: isRoom(this.log) ? words.backToRoom : words.backToTitle };
+  }
+
+  /** The rows of lines under the lamps: the line that shares stands beside the line back where both fit, or else over it. */
+  private leaving(W: number): ("share" | "back")[][] {
+    if (!this.shares) return [["back"]];
+    const { share, back } = this.labels();
+    return measure(tiny, share) + LEAVING_GAP + measure(tiny, back) <= W - 16 ? [["share", "back"]] : [["share"], ["back"]];
+  }
+
   /** Says whether the focus moved. */
   move(way: "up" | "down" | "left" | "right", frame: Frame): boolean {
     const rows = this.rows(frame);
+    const leaving = this.leaving(frame.width);
     const was = this.focus;
     if (this.unveiled !== null) return this.moveAmongSuits(way);
     const at = rows.findIndex((row) => isLamp(was) && row.line === was.line && was.lamp >= row.from && was.lamp < row.from + row.count);
     if (way === "left" || way === "right") {
       const by = way === "left" ? -1 : 1;
-      if (!isLamp(was)) return false;
+      if (!isLamp(was)) {
+        const row = leaving.find((lines) => lines.some((line) => line === was));
+        const next = row?.[row.indexOf(was as "share" | "back") + by];
+        if (!next) return false;
+        this.focus = next;
+        return true;
+      }
       const lamp = was.lamp + by;
       if (lamp < 0 || lamp >= this.lines[was.line]!.length) return false;
       this.focus = { line: was.line, lamp };
     } else {
-      // Up and Down go round: from the last row to the line back, and from there to the first row.
-      const stops = [...rows.map((_, i) => i), -1];
-      const from = isLamp(was) ? at : stops.length - 1;
+      // Up and Down go round: from the last row of lamps to the lines under them, and from there to the first row.
+      const stops = [...rows.map((_, i) => i), ...leaving.map((_, i) => -1 - i)];
+      const from = isLamp(was) ? at : rows.length + leaving.findIndex((lines) => lines.some((line) => line === was));
       const next = stops[(from + (way === "up" ? -1 : 1) + stops.length) % stops.length]!;
-      if (next === -1) this.focus = "back";
-      else {
+      if (next < 0) {
+        const lines = leaving[-1 - next]!;
+        this.focus = lines.includes("back") ? "back" : lines[0]!;
+      } else {
         const row = rows[next]!;
         // The lamp in the same column, or the row's last if it is shorter.
         const column = isLamp(was) ? was.lamp - rows[at]!.from : 0;
@@ -173,7 +223,7 @@ export class Ending {
       this.focus = was === "back" ? { suit: this.fresh[0]! } : "back";
       return true;
     }
-    if (was === "back" || !("suit" in was)) return false;
+    if (typeof was !== "object" || !("suit" in was)) return false;
     const suit = this.fresh[this.fresh.indexOf(was.suit) + (way === "left" ? -1 : 1)];
     if (suit === undefined) return false;
     this.focus = { suit };
@@ -200,12 +250,53 @@ export class Ending {
     this.focus = spot;
   }
 
-  /** Enter on a new suit puts it on. Says whether it was one, so that Enter elsewhere leaves the screen. */
+  /** Enter on a new suit puts it on, and on the line that shares shares. Says whether it was either, so that Enter elsewhere leaves the screen. */
   enter(): boolean {
     const spot = this.focus;
-    if (spot === "back" || !("suit" in spot)) return false;
+    if (spot === "share") {
+      this.share();
+      return true;
+    }
+    if (typeof spot !== "object" || !("suit" in spot)) return false;
     this.wardrobe?.wear(spot.suit);
     return true;
+  }
+
+  /**
+   * On a phone the picture goes to the share sheet, with the text. Elsewhere both are copied: what they are pasted into
+   * takes the picture if it can, and the text if not. Both must start while the press still counts as the player's.
+   */
+  private share() {
+    if (isRoom(this.log)) return;
+    const words = t().ending;
+    const text = sharedText(this.log, location.host);
+    const picture = this.makePicture();
+    // The same clock as the time `draw` is given, which comes from requestAnimationFrame.
+    const tell = (said: string, refused: boolean) => (this.told = { at: performance.now() / 1000, words: said, refused });
+    const file = (blob: Blob) => new File([blob], "hadal.png", { type: "image/png" });
+    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file(new Blob())] })) {
+      // Closing the sheet without sharing is no refusal.
+      picture
+        .then((blob) => navigator.share({ files: [file(blob)], text }))
+        .catch((error: unknown) => (error as Error | undefined)?.name !== "AbortError" && tell(words.notShared, true));
+      return;
+    }
+    // A picture still being made is handed over as a promise: Safari copies only what is given during the press itself.
+    navigator.clipboard
+      .write([new ClipboardItem({ "image/png": picture, "text/plain": new Blob([text], { type: "text/plain" }) })])
+      .then(() => tell(words.copied, false), () => tell(words.notCopied, true));
+  }
+
+  private makePicture(): Promise<Blob> {
+    return (this.picture ??= new Promise((resolve, reject) => {
+      const frame = new Frame();
+      frame.resize(CARD.width, CARD.height);
+      const card = new Ending(this.log);
+      card.pictured = true;
+      card.focus = "back";
+      const lights = card.draw(frame, [], LONG_AFTER, 0);
+      still(frame, lights, CARD.scale).toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no picture was made"))), "image/png");
+    }));
   }
 
   private rows(frame: Frame): Row[] {
@@ -274,6 +365,8 @@ export class Ending {
    */
   draw(frame: Frame, sea: Light[], since: number, time: number): Light[] {
     const { width: W, height: H } = frame;
+    // Made ahead, since the share sheet must be opened during the press, which would not wait for it.
+    if (this.shares && !this.picture && !isRoom(this.log) && this.log.daily?.beaten !== undefined) this.makePicture().catch(() => {});
     if (this.wordsFrom.length !== H) {
       this.wordsFrom = new Int16Array(H);
       this.wordsTo = new Int16Array(H);
@@ -407,20 +500,51 @@ export class Ending {
 
     // Each part leaves its veil on the frame for the next to replace.
     this.drawHead(frame, since - arrived);
-    this.drawDetails(frame, since - arrived);
-    this.reveal(frame, coming(since - arrived, WORDS_AT.back));
-    const backY = H - (wide ? 14 : 22);
-    const back = isRoom(this.log) ? t().ending.backToRoom : t().ending.backToTitle;
-    const on = this.focus === "back";
-    const bx = (W >> 1) - (measure(tiny, back) >> 1);
-    if (on) drawMark(frame, bx - 6, backY);
-    if (on) this.point = { x: W >> 1, y: backY + 2 };
-    this.say(frame, tiny, back, bx, backY, on ? 16 : 7, false, on ? 70 : 0);
-    frame.veil = null;
-    // Room for a fingertip around the line.
-    this.spots.push({ spot: "back", x: bx - 10, y: backY - 6, w: measure(tiny, back) + 20, h: 17 });
+    if (this.pictured) this.drawSignature(frame);
+    else {
+      this.drawDetails(frame, since - arrived);
+      this.drawLeaving(frame, since - arrived, time);
+    }
     if (chaos) this.drawEyes(frame, since - arrived, time, lost);
     return lights;
+  }
+
+  /** The game's name and where it is played, under the lamps of the picture shared. */
+  private drawSignature(frame: Frame) {
+    const { width: W, height: H } = frame;
+    this.say(frame, large, "HADAL", W >> 1, H - 40, amber(large.height), true, 110);
+    this.say(frame, tiny, location.host.toUpperCase(), W >> 1, H - 20, 6, true);
+  }
+
+  /** The lines under the lamps: the one that shares a daily dive's result, and the one back. */
+  private drawLeaving(frame: Frame, after: number, time: number) {
+    const { width: W, height: H } = frame;
+    const backY = H - (W >= 300 ? 14 : 22);
+    const labels = this.labels();
+    const leaving = this.leaving(W);
+    const lines = leaving.flatMap((row, r) => {
+      const y = backY - (leaving.length - 1 - r) * 16;
+      let x = (W >> 1) - ((row.reduce((sum, line) => sum + measure(tiny, labels[line]), 0) + LEAVING_GAP * (row.length - 1)) >> 1);
+      return row.map((line) => {
+        const at = { line, x, y };
+        x += measure(tiny, labels[line]) + LEAVING_GAP;
+        return at;
+      });
+    });
+    const told = this.told;
+    const since = told ? time - told.at : Infinity;
+    this.reveal(frame, coming(after, WORDS_AT.back));
+    for (const { line, x, y } of lines) {
+      const on = this.focus === line;
+      const label = labels[line];
+      if (on) drawMark(frame, x - 6, y);
+      if (on) this.point = { x: x + (measure(tiny, label) >> 1), y: y + 2 };
+      this.say(frame, tiny, line === "share" && told && !told.refused && since < COPIED_SECONDS ? told.words : label, x, y, on ? 16 : 7, false, on ? 70 : 0);
+      // Room for a fingertip around the line.
+      this.spots.push({ spot: line, x: x - 10, y: y - 6, w: measure(tiny, label) + 20, h: 17 });
+    }
+    if (told?.refused && since < REFUSED_SECONDS) this.centred(frame, tiny, told.words, lines[0]!.y - 12, 18);
+    frame.veil = null;
   }
 
   /** The suits the dive unlocked, `after` seconds after the lamps sank away. */
