@@ -177,6 +177,9 @@ export const en = {
     daily: (number: number) => `Daily dive #${number}`,
     notScored: "not scored",
     scoredDive: (depth: string) => `your scored dive: ${depth}`,
+    /** Under the daily dive's number: days in a row, today among them, from 2. */
+    streak: (days: number) => `${days} days in a row`,
+    beaten: (percent: number) => `deeper than ${percent}% of today's divers`,
     /** In a swarm, after the answers to a prompt that fit on the end screen: how many more there are. */
     moreAnswers: (n: number) => `${n} more`,
   },

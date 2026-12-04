@@ -63,9 +63,9 @@ const SPARK = [".a.", "aca", ".a."];
 
 const { tiny, medium, large } = FONTS;
 
-function dailyWords({ number, scored, depth }: Daily): string {
+function dailyWords({ number, scored, depth, streak }: Daily): string {
   const words = t().ending;
-  if (scored) return words.daily(number);
+  if (scored) return streak > 1 ? `${words.daily(number)} ~ ${words.streak(streak)}` : words.daily(number);
   return [words.daily(number), words.notScored, ...(depth === null ? [] : [words.scoredDive(formatMeters(depth))])].join(" ~ ");
 }
 const amber = (tall: number) => (row: number) => (row < tall * 0.3 ? 16 : row < tall * 0.8 ? 15 : 14);
@@ -214,7 +214,8 @@ export class Ending {
     if (!this.divers.length) {
       const count = this.lines[0]!.length;
       const per = wide ? count : 5;
-      const top = (wide ? 10 : 40) + 40 + (isRoom(this.log) || !this.log.chaos ? 0 : 6);
+      const under = isRoom(this.log) ? 0 : this.log.chaos ? 6 : this.log.daily ? 8 : 0;
+      const top = (wide ? 10 : 40) + 40 + under;
       return Array.from({ length: Math.ceil(count / per) }, (_, i) => ({ line: 0, from: i * per, count: Math.min(per, count - i * per), y: top + i * 60, sag: 8 }));
     }
     const { top, pitch } = this.roomLayout(frame);
@@ -585,7 +586,10 @@ export class Ending {
     if (log.chaos) this.centred(frame, tiny, chaos, zone - 1 + rise(tiny, chaos), 18);
     if (log.daily) {
       const daily = dailyWords(log.daily);
-      this.centred(frame, tiny, daily, zone - 1 + rise(tiny, daily), 6);
+      const under = this.centred(frame, tiny, daily, zone - 1 + rise(tiny, daily), 6);
+      // The share of other divers comes once the dive's depth is kept, and room for it is left in the meantime.
+      const beaten = log.daily.beaten == null ? "" : t().ending.beaten(log.daily.beaten);
+      if (beaten) this.centred(frame, tiny, beaten, under - 1 + rise(tiny, beaten), 6);
     }
   }
 

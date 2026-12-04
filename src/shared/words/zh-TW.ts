@@ -149,6 +149,8 @@ export const zhTW: Words = {
     daily: (number: number) => `每日下潛 #${number}`,
     notScored: "不計分",
     scoredDive: (depth: string) => `計分的那次：${depth}`,
+    streak: (days: number) => `連續 ${days} 天`,
+    beaten: (percent: number) => `比今天 ${percent}% 的潛水員潛得更深`,
     moreAnswers: (n: number) => `其他 ${n} 個`,
   },
 

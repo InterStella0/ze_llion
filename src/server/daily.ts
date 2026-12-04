@@ -111,3 +111,15 @@ export async function streakOf(player: string, day = dayOf()): Promise<number> {
 export async function record(player: string, day: string, depth: number) {
   await sql`update daily_runs set depth = ${depth} where day = ${day} and player = ${player} and depth is null`;
 }
+
+/**
+ * The share, in whole percent, of the others whose scored dive of `day` has ended that the player's went deeper than: a
+ * tie is not beaten. Null until the player's has ended, or while no one else's has.
+ */
+export async function beaten(player: string, day: string): Promise<number | null> {
+  const [row] = await sql`
+    select count(*) filter (where runs.depth < mine.depth)::int as below, count(*)::int as others
+    from daily_runs runs, (select depth from daily_runs where day = ${day} and player = ${player} and depth is not null) mine
+    where runs.day = ${day} and runs.player <> ${player} and runs.depth is not null`;
+  return row && row.others ? Math.floor((100 * row.below) / row.others) : null;
+}

@@ -1,5 +1,5 @@
 import { DEFAULT_AIR, DROP_SECONDS, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
-import { METERS_PER_POINT, type DailyDive, type GamePrompt, type Verdict } from "../shared/types";
+import { METERS_PER_POINT, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
 
 /** Seconds of air the diver has for each prompt. Wrong answers can be retried until it runs out. */
 export const AIR_SECONDS = 18;
@@ -38,8 +38,11 @@ export type Swarming = {
 };
 export type Kind = "descend" | "chaos" | "swarm";
 
-/** A daily dive: which day's, and whether it is the player's scored one; if not, `depth` is how deep that one went. */
-export type Daily = Omit<DailyDive, "prompts">;
+/**
+ * A daily dive: which day's, and whether it is the player's scored one; if not, `depth` is how deep that one went.
+ * `beaten` comes once the scored one's depth is kept.
+ */
+export type Daily = Omit<DailyDive, "prompts"> & Partial<DailyRecorded>;
 
 export type Game = {
   phase: Phase;
@@ -120,8 +123,11 @@ export async function startDaily(game: Game): Promise<boolean> {
 
 /** Keeps how deep the scored daily dive went: when it ends, or when it is left, which ends it too. */
 function recordDaily(game: Game) {
-  if (!game.daily?.scored) return;
-  void fetch(`/api/daily/${game.daily.day}`, { method: "PUT", body: JSON.stringify({ depth: Math.round(game.depth) }) }).catch(() => {});
+  const daily = game.daily;
+  if (!daily?.scored) return;
+  void fetch(`/api/daily/${daily.day}`, { method: "PUT", body: JSON.stringify({ depth: Math.round(game.depth) }) })
+    .then((res) => (res.ok ? (res.json() as Promise<DailyRecorded>) : null))
+    .then((recorded) => recorded && (daily.beaten = recorded.beaten), () => {});
 }
 
 function fail(game: Game) {

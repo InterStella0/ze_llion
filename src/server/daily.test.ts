@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import type { Pack } from "../shared/types";
-import { claim, dailyPrompts, dayOf, numberOf, pickDaily, record, standing, streakOf } from "./daily";
+import { beaten, claim, dailyPrompts, dayOf, numberOf, pickDaily, record, standing, streakOf } from "./daily";
 import { migrate, sql } from "./db";
 import { buildIndex } from "./game";
 
@@ -13,7 +13,9 @@ afterAll(async () => {
   await sql`delete from daily_sets where day = ${DAY}`;
   await sql`delete from daily_runs where day = ${DAY}`;
   await sql`delete from daily_runs where player = ${streaker}`;
+  await sql`delete from daily_runs where day = ${RANKED_DAY}`;
 });
+const RANKED_DAY = "1999-03-01";
 const streaker = `test${crypto.randomUUID()}`;
 
 const packs: Pack[] = Array.from({ length: 13 }, (_, p) => ({
@@ -70,4 +72,19 @@ test("a streak counts the days in a row dived up to the day, and none if that da
   expect(await streakOf(streaker, "1999-02-04")).toBe(2);
   expect(await streakOf(streaker, "1999-02-01")).toBe(1);
   expect(await streakOf(streaker, "1999-02-06")).toBe(0);
+});
+
+test("a scored dive beats the share of the day's other ended dives it went deeper than, ties not counted", async () => {
+  const me = `test${crypto.randomUUID()}`;
+  await claim(me, RANKED_DAY);
+  expect(await beaten(me, RANKED_DAY)).toBeNull();
+  await record(me, RANKED_DAY, 3000);
+  expect(await beaten(me, RANKED_DAY)).toBeNull();
+  // A shallower dive, a tie, a deeper one, and one not ended yet.
+  for (const [depth, n] of [[1000, 1], [3000, 2], [5000, 3], [null, 4]] as const) {
+    await claim(`${me}-${n}`, RANKED_DAY);
+    if (depth !== null) await record(`${me}-${n}`, RANKED_DAY, depth);
+  }
+  expect(await beaten(me, RANKED_DAY)).toBe(33);
+  expect(await beaten(`${me}-3`, RANKED_DAY)).toBe(100);
 });

@@ -2,12 +2,12 @@ import app from "../web/index.html";
 import reviewPage from "../web/review/index.html";
 import type { BunRequest, Server } from "bun";
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
-import { MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
+import { MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
 import { SESSION_DAYS, accountIdOf, accountOf, isAdmin, signInFrom, signOut, relockSuit, signUp, unlockSuits, wearSuit, type Entry } from "./accounts";
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { heard } from "./counts";
-import { claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
+import { beaten, claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
 import { migrate } from "./db";
 import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
@@ -209,7 +209,7 @@ const server = Bun.serve({
           const { depth } = (await req.json()) as { depth: unknown };
           if (!isDay(req.params.day) || !Number.isInteger(depth) || (depth as number) < 0) return new Response("Bad depth", { status: 400 });
           await record(player, req.params.day, depth as number);
-          return new Response(null, { status: 204 });
+          return Response.json({ beaten: await beaten(player, req.params.day) } satisfies DailyRecorded);
         }),
     },
     "/api/answer": {

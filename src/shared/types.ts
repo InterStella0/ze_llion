@@ -54,6 +54,8 @@ export type DailyStanding = { number: number; dived: boolean; depth: number | nu
 /** A daily dive begun on `day`: `scored` only for the player's first of the day; `depth` is that one's, as in `DailyStanding`. */
 /** `streak` is how many days in a row, today among them, the player has dived the daily dive. */
 export type DailyDive = { day: string; number: number; scored: boolean; depth: number | null; streak: number; prompts: GamePrompt[] };
+/** Said once the scored dive's depth is kept: `beaten` is the percent of the day's other divers it went deeper than, or null. */
+export type DailyRecorded = { beaten: number | null };
 
 /** A correct answer scores its rarity in points; each point is this many metres. */
 export const METERS_PER_POINT = 11;
