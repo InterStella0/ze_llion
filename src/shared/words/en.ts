@@ -193,6 +193,18 @@ export const en = {
   /** What Discord shows the player doing, under the game's name. */
   presence: { surface: "At the surface", room: "Waiting in a room" },
 
+  /** The game's commands in Discord: what each does, as Discord lists it (at most 100 letters), and their replies. */
+  commands: {
+    hadal: "Dive into Hadal",
+    status: "See how you stand in today's daily dive",
+    share: "Share your result in today's daily dive",
+    notLinked: "Your Discord account is not linked to a Hadal account yet: open Hadal and sign in with Discord",
+    notDived: (number: number) => `You have not dived daily dive #${number} yet`,
+    diving: (number: number) => `You are diving daily dive #${number}`,
+    dived: (number: number, depth: string) => `Daily dive #${number}: ${depth}`,
+    nothingToShare: "Nothing to share yet: finish today's daily dive in Hadal first",
+  },
+
   account: {
     keys: {
       anthropic: { name: "Anthropic key", use: "An Anthropic key lets Claude write packs, and judge answers the packs miss" },

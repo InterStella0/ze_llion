@@ -161,6 +161,17 @@ export const zhCN: Words = {
 
   presence: { surface: "在水面", room: "在房间里等待" },
 
+  commands: {
+    hadal: "潜入 Hadal",
+    status: "查看你今天的每日下潜",
+    share: "分享你今天的每日下潜结果",
+    notLinked: "你的 Discord 还没有关联 Hadal 账号：打开 Hadal 并用 Discord 登录",
+    notDived: (number: number) => `你还没有参加每日下潜 #${number}`,
+    diving: (number: number) => `你正在进行每日下潜 #${number}`,
+    dived: (number: number, depth: string) => `每日下潜 #${number}：${depth}`,
+    nothingToShare: "还没有可分享的结果：先在 Hadal 完成今天的每日下潜",
+  },
+
   account: {
     keys: {
       anthropic: { name: "Anthropic 密钥", use: "有了 Anthropic 密钥，Claude 就能生成题库，并评判题库里没有的答案" },

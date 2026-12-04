@@ -11,6 +11,7 @@ import {
   unlockSuits, wearSuit, type Entry,
 } from "./accounts";
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
+import { DISCORD_COMMANDS, fromDiscord, interact } from "./commands";
 import { heard } from "./counts";
 import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
 import { migrate } from "./db";
@@ -319,6 +320,15 @@ const server = Bun.serve({
         req.cookies.set(SESSION, "", cookieOptions(req, 0));
         req.cookies.set(WAITING, wait(found.user), cookieOptions(req, WAITING_MINUTES / (24 * 60)));
         return Response.json({ access: found.token, account: null, name: found.user.name } satisfies DiscordEntry);
+      },
+    },
+    // Where Discord sends the game's commands (its app's Interactions Endpoint URL).
+    "/api/discord/interactions": {
+      POST: async (req) => {
+        if (!DISCORD_COMMANDS) return new Response("Not found", { status: 404 });
+        const body = await req.text();
+        if (!(await fromDiscord(req, body))) return new Response("Bad signature", { status: 401 });
+        return interact(JSON.parse(body));
       },
     },
     "/api/discord/start": {

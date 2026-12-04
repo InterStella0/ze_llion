@@ -104,6 +104,11 @@ export async function signInWithDiscord(discordId: string): Promise<Entry | null
   return openSession(row.id);
 }
 
+export async function accountIdOfDiscord(discordId: string): Promise<string | null> {
+  const [row] = await sql`select id from accounts where discord_id = ${discordId}`;
+  return row?.id ?? null;
+}
+
 /**
  * A new account for a Discord user, with no password. Its name is made from their Discord username, which may have
  * letters a Hadal name cannot (`_` and `.`), and digits are added to it while it is taken.
