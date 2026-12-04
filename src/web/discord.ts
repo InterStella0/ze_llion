@@ -4,6 +4,8 @@ import { DISCORD_COOKIE, type DiscordEntry } from "../shared/types";
 const query = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 /** Discord opens an Activity with `frame_id` in its address; the game opened anywhere else has none. */
 export const inDiscord = query.has("frame_id");
+/** Discord's id for this launch of the game in a channel, which everyone who opens it there shares. */
+export const instanceId = query.get("instance_id") ?? "";
 
 /**
  * Inside Discord the game is in an iframe of another site, where browsers keep only cookies that are SameSite=None and

@@ -179,6 +179,8 @@ export type ClientMessage =
   /** `settings` are those the host's browser remembers from their last room; the server keeps what still holds of them. */
   | { type: "create"; nickname: string; suit: number; settings?: Partial<RoomSettings> }
   | { type: "join"; code: string; nickname: string; suit: number; ghost?: boolean }
+  /** Inside Discord: joins the room of everyone who opened the game in the same channel, `instance` being Discord's id for that, or opens it. */
+  | { type: "channel"; instance: string; nickname: string; suit: number; ghost?: boolean; settings?: Partial<RoomSettings> }
   /** The page's connection closed, and it takes its place in the room back: player `id`, or if the room is gone, as one of these settings. */
   | { type: "back"; code: string; id: number; nickname: string; suit: number; ghost?: boolean; settings: Partial<RoomSettings> }
   | { type: "ready"; ready: boolean }

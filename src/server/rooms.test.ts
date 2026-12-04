@@ -788,3 +788,21 @@ test("in a swarm each player is sent only their own answers, chat may name no an
   leave(cal);
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });
+
+test("players who open the game in the same Discord channel share its room, which ends with them", async () => {
+  const instance = `i-${crypto.randomUUID()}`;
+  const [first, second, elsewhere] = [member(), member(), member()];
+  await say(first, { type: "channel", instance, nickname: "first", suit: 0 });
+  await say(second, { type: "channel", instance, nickname: "second", suit: 0 });
+  await say(elsewhere, { type: "channel", instance: `i-${crypto.randomUUID()}`, nickname: "elsewhere", suit: 0 });
+  expect(seen(second).code).toBe(seen(first).code);
+  expect(names(first)).toEqual(["first", "second"]);
+  expect(seen(first).players[0]!.host).toBe(true);
+  expect(seen(elsewhere).code).not.toBe(seen(first).code);
+  leave(first);
+  leave(second);
+  const later = member();
+  await say(later, { type: "channel", instance, nickname: "later", suit: 0 });
+  expect(names(later)).toEqual(["later"]);
+  expect(seen(later).code).not.toBe(seen(first).code);
+});

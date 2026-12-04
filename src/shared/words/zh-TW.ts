@@ -306,6 +306,8 @@ export const zhTW: Words = {
     codeLetters: "房間代碼只包含英文字母 A 到 Z",
     codeLength: (n: number) => `房間代碼是 ${n} 個字母`,
     joinIt: "加入房間",
+    channel: "加入這個頻道的房間",
+    channelHow: "在這個頻道打開 Hadal 的人都在同一個房間下潛",
     room: "房間",
     start: "開始下潛",
     callSays: (names: string) => `開始下潛：正在等待 ${names}，按下即可呼叫他們`,

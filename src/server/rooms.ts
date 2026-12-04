@@ -42,6 +42,8 @@ type Room = {
 const LETTERS = "ACDEFGHJKLMNPRSTUWYZ";
 const rooms = new Map<string, Room>();
 const places = new Map<Member, Room>();
+/** The room of each Discord channel the game is open in, by Discord's id for that launch of the game, which ends with it. */
+const channels = new Map<string, string>();
 let builtIn: PromptIndex = new Map();
 let builtInPacks: string[] = [];
 /** The ids of each language's built-in packs: a new room plays those of its host's language. */
@@ -352,6 +354,26 @@ export function lost(member: Member, code?: number) {
   );
 }
 
+/** The channel's room is the one its first player opened. */
+async function channel(member: Member, message: Extract<ClientMessage, { type: "channel" }>): Promise<Refusal | void> {
+  const instance = String(message.instance ?? "");
+  const open = () => {
+    const code = channels.get(instance);
+    return code && rooms.has(code) ? code : undefined;
+  };
+  if (!instance) return "no-room";
+  const code = open();
+  if (code) return enter(member, message, code);
+  const settings = await remembered(member, message.settings);
+  if (places.has(member) || member.closed) return;
+  // Another player in the channel may have opened its room meanwhile.
+  const opened = open();
+  if (opened) return enter(member, message, opened);
+  const refusal = enter(member, message, { settings });
+  if (!refusal) channels.set(instance, places.get(member)!.code);
+  return refusal;
+}
+
 /**
  * A page whose connection closed takes its player's place back. If the room is not there, the server has started
  * again since (a new version of the game): the first player back opens it again under its code, without the dive
@@ -395,6 +417,7 @@ export function leave(member: Member) {
   log(room, gone!, "left");
   if (!room.players.length) {
     rooms.delete(room.code);
+    for (const [instance, code] of channels) if (code === room.code) channels.delete(instance);
     return room.dive?.close();
   }
   farewell(room, gone!.id, "left");
@@ -421,6 +444,7 @@ export async function receive(member: Member, text: string) {
   }
   else if (message?.type === "join" && !room) refuse(enter(member, message, String(message.code ?? "")));
   else if (message?.type === "back" && !room) refuse(await back(member, message));
+  else if (message?.type === "channel" && !room) refuse(await channel(member, message));
   else if (message?.type === "settings" && room) refuse(await change(member, room, message.settings ?? {}));
   else if (message?.type === "start" && room) refuse(await start(member, room));
   else if (message?.type === "end" && room) end(member, room);

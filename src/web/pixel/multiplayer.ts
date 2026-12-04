@@ -1,7 +1,7 @@
 import { BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, airRange, type Refusal, type RoomPlayer, type RoomSettings, type RoomView } from "../../shared/room";
 import type { Language } from "../../shared/language";
 import { METERS_PER_POINT, NICKNAME_MAX, type PackSummary } from "../../shared/types";
-import { siteAddress } from "../discord";
+import { inDiscord, instanceId, siteAddress } from "../discord";
 import { currentLanguage, t } from "../language";
 import type { RoomLog } from "./ending";
 import { RoomClient, type Heard } from "../room";
@@ -165,6 +165,7 @@ export class MultiplayerPanel {
     // Asked each time: the language, and with it the built-in packs, may have changed.
     void fetch("/api/builtin").then(async (res) => res.ok && (this.builtIn = (await res.json()) as PackSummary[]));
     this.ui.go(this.first);
+    if (inDiscord) this.ui.go(this.channel, "enter");
   }
 
   joinByLink(code: string) {
@@ -489,7 +490,7 @@ export class MultiplayerPanel {
       return;
     }
     this.busy = false;
-    const entering = this.ui.top === this.create || this.ui.top === this.join;
+    const entering = this.ui.top === this.create || this.ui.top === this.join || this.ui.top === this.channel;
     if (message.type === "room") {
       this.air = null;
       this.sent = performance.now() / 1000;
@@ -676,7 +677,7 @@ export class MultiplayerPanel {
     return this.refused?.[0] === where ? [{ kind: "note", text: this.refused[1], bad: true }] : [];
   }
 
-  private enter(how: "create" | "join", ghost = false) {
+  private enter(how: "create" | "join" | "channel", ghost = false) {
     this.refused = null;
     this.full = false;
     const code = this.ui.value("code").trim();
@@ -688,7 +689,8 @@ export class MultiplayerPanel {
     }
     this.busy = true;
     const you = { nickname: this.ui.value("name").trim(), suit: this.wardrobe.worn };
-    this.client.send(how === "create" ? { type: "create", ...you, settings: rememberedSettings() } : { type: "join", code, ...you, ghost });
+    if (how === "channel") this.client.send({ type: "channel", instance: instanceId, ...you, ghost, settings: rememberedSettings() });
+    else this.client.send(how === "create" ? { type: "create", ...you, settings: rememberedSettings() } : { type: "join", code, ...you, ghost });
   }
 
   /** Without a secure page (plain http to another machine) browsers keep `navigator.clipboard` closed. */
@@ -723,6 +725,7 @@ export class MultiplayerPanel {
   private first = (): Step => ({
     title: t().rooms.title,
     rows: [
+      ...(inDiscord ? [{ kind: "press", id: "channel", label: t().rooms.channel, press: () => this.open(this.channel) } satisfies Part] : []),
       { kind: "press", id: "create", label: t().rooms.create, press: () => this.open(this.create) },
       { kind: "press", id: "join", label: t().rooms.join, press: () => this.open(this.join) },
       ...(this.note ? [{ kind: "note", text: this.note } as Part] : []),
@@ -731,7 +734,7 @@ export class MultiplayerPanel {
 
   private you(): Part[] {
     return [
-      { kind: "field", id: "name", label: t().rooms.name, max: NICKNAME_MAX, autocomplete: "nickname", start: this.account.account?.username },
+      { kind: "field", id: "name", label: t().rooms.name, max: NICKNAME_MAX, autocomplete: "nickname", start: this.account.account?.username ?? this.discordNickname() },
       ...this.refusal("name"),
       { kind: "press", id: "suit", label: t().rooms.suit, value: t().suits.names[this.wardrobe.worn], press: () => this.wardrobe.show() },
       ...this.refusal("end"),
@@ -742,6 +745,23 @@ export class MultiplayerPanel {
     title: t().rooms.create,
     busy: this.busy,
     rows: [...this.you(), { kind: "press", id: "enter", label: t().rooms.createIt, press: () => this.enter("create") }],
+  });
+
+  /** A name on Discord may have spaces and signs a nickname cannot. */
+  private discordNickname(): string | undefined {
+    return this.account.discordName?.replace(/[^\p{L}\p{M}\p{N}]/gu, "").slice(0, NICKNAME_MAX) || undefined;
+  }
+
+  private channel = (): Step => ({
+    title: t().rooms.channel,
+    busy: this.busy,
+    rows: [
+      { kind: "note", text: t().rooms.channelHow },
+      ...this.you(),
+      { kind: "press", id: "enter", label: t().rooms.joinIt, press: () => this.enter("channel") },
+      ...(this.full || this.refused?.[0] === "ghost" ? [{ kind: "press", id: "ghost", label: t().rooms.joinAsGhost, press: () => this.enter("channel", true) } as Part] : []),
+      ...this.refusal("ghost"),
+    ],
   });
 
   private join = (): Step => ({

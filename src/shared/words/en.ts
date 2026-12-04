@@ -344,6 +344,8 @@ export const en = {
     codeLetters: "a room code has only the letters A to Z",
     codeLength: (n: number) => `a room code has ${n} letters`,
     joinIt: "Join the room",
+    channel: "Join this channel's room",
+    channelHow: "Everyone who opens Hadal in this channel dives in one room",
     room: "Room",
     start: "Start the dive",
     /** Said for "Start the dive" while some are not ready: a press rings for them. */
