@@ -3,7 +3,8 @@ import { createGame } from "../state";
 import { Frame } from "./frame";
 import { MAX_PLAYERS } from "../../shared/room";
 import { SUITS } from "../../shared/suits";
-import { Scene, approach, lobbyPlaces, tierOf, type Crew } from "./scene";
+import { Scene, approach, lobbyPlaces, type Crew } from "./scene";
+import { tierOf } from "./tiers";
 import { SUIT_COLORS, suitRows } from "./suits";
 
 test("easing takes a share of the way, but never less than the least step, and never overshoots", () => {

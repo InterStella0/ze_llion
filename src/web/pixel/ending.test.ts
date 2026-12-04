@@ -142,3 +142,16 @@ test("the copied result has a square for each lamp, by its tier", () => {
     "zellion.example",
   ]);
 });
+
+test("the banner and the lamps fit on every screen, whichever side won", () => {
+  const won = dive();
+  const lost = { ...dive(), crowd: { ...dive().crowd, alive: [] } };
+  for (const log of [won, lost]) {
+    for (const size of [WIDE, PHONE, SMALL_PHONE]) {
+      const ending = new Ending(log);
+      expect(() => ending.draw(size, [], 10, 10)).not.toThrow();
+      // The words all stay on the frame.
+      for (let y = 0; y < size.height; y++) if (ending.wordsTo[y]! >= 0) expect(ending.wordsTo[y]!).toBeLessThanOrEqual(size.width + 2);
+    }
+  }
+});

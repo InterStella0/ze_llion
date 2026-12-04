@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { SWARM_HOLD, SWARM_PAUSE, SWARM_STEP } from "../shared/room";
-import { AIR_SECONDS, CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
+import { AIR_SECONDS, CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, ZOMBIES_WIN_UNDER, createGame, humansWon, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
 
 // Every test file runs in one process: the server's tests need the real `fetch` back.
 const realFetch = globalThis.fetch;
@@ -230,4 +230,14 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   expect(game.phase).toBe("ascent");
   expect(game.lamps.at(-1)).toEqual({ depth: 1265, lit: false, rarity: 0 });
   expect(game.results.at(-1)).toEqual({ answer: "", rarity: 0, correct: false, answers: [] });
+});
+
+test("the humans win the round with enough of them left, and never when a chaos dive ran out of air", () => {
+  const game = createGame();
+  game.crowd.alive = game.crowd.alive.slice(0, ZOMBIES_WIN_UNDER - 1);
+  expect(humansWon(game)).toBe(true);
+  game.crowd.alive.pop();
+  expect(humansWon(game)).toBe(false);
+  const chaos = { ...createGame(), chaos: true, results: [{ answer: "", rarity: 0, correct: false }] };
+  expect(humansWon(chaos)).toBe(false);
 });

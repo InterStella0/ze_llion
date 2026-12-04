@@ -113,7 +113,7 @@ export const en = {
     },
     /** A correct answer's tier, from the commonest answers to the rarest. */
     tiers: ["Doorhugger", "Defender", "Item Holder", "Leader", "Solo"],
-    depth: "Depth",
+    distance: "Distance",
     humans: "Humans",
     air: "Air",
     watching: (n: number) => `${n} watching`,
@@ -166,10 +166,17 @@ export const en = {
     ],
   },
   ending: {
+    humansWin: "Humans win the round",
+    zombiesWin: "Zombies win the round",
+    mvp: "MVP",
+    /** The player, as the MVP of a round they played alone. */
+    you: "You",
+    survived: (zombies: number) => `survived attacks from ${zombies} ${zombies === 1 ? "zombie" : "zombies"}`,
+    motherZombie: "the mother zombie",
+    rarest: (answer: string) => `rarest answer: ${answer}`,
     newSuit: "New suit",
     newSuits: "New suits",
     wear: "Wear it",
-    won: (names: string, count: number) => `${names} ${count > 1 ? "win" : "wins"}`,
     why: (deepest: boolean): string => (deepest ? "went deepest" : "lasted longest"),
     backToRoom: "Back to the room",
     backToTitle: "Back to the title",

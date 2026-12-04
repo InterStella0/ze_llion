@@ -10,6 +10,7 @@ import { SUITS, WORN, over } from "./suits";
 import { humansLeft, shown, stillHuman, type Crowd } from "../crowd";
 import { ZOMBIES } from "./zombies";
 import { drawFeed } from "./feed";
+import { tierGlow, tierInk, tierNote, tierOf } from "./tiers";
 import { drawBackdrop, todaysTheme, type Theme } from "./themes";
 import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, beam, humanGlow, humanOf, humanRows, standing } from "./people";
 import { drawCrown, drawMark, drawMuted } from "./ui";
@@ -30,6 +31,8 @@ const CHAIN_X = 84;
 const DIVER_X = 84;
 /** In a glance the diver stands this far in from the right edge, and the words stand left of it. */
 const GLANCE_LINE = 28;
+/** How many columns the humans run on past the last prompt as a dive ends on a map, to the escape. */
+const ESCAPE_COLUMNS = 180;
 /** On a wide screen on a map: as far on as a diver may stand before the words on the right would be over them. */
 const MAP_DIVER_X = 148;
 /** How the crowd behind the player stands: in rows, the first this far behind and each next one this much further. */
@@ -81,7 +84,6 @@ const RAYS = [[-2, 3], [6, 3]];
 const SPARKS = [[-1, 1], [5, 1], [-1, 5], [5, 5]];
 
 /** A lamp's tier, from 0 (common) to 4 (gem). A swarm's lamp holds the points of all its answers, which may pass a gem's. */
-export const tierOf = (rarity: number) => Math.max(0, Object.values(TIERS).filter((points) => points <= rarity).length - 1);
 /** The colour of the light a lamp lit by `rarity` gives. */
 export const lampLight = (rarity: number) => FLAMES[tierOf(rarity)]!.rgb;
 
@@ -472,6 +474,8 @@ export class Scene {
    * towards its place, when it came, and when it began to leave the row, pushed out by newer ones.
    */
   private row = new Map<string, { x: number; word: string; right: boolean; came: number; left?: number }>();
+  /** How deep the dive alone scored, while the humans run on past it to the escape; past it, the readout stops. */
+  private scored = Infinity;
   /** The middle of the diver in focus, on the frame, as last drawn. */
   focus = { x: 0, y: 0 };
   /** How starved of air the diver is, from 0 (fine) to 1 (out). */
@@ -488,6 +492,8 @@ export class Scene {
     this.dt = dt;
     const { width: W, height: H } = frame;
     const crew = this.crew;
+    /** The day's map, or null for the sea. On a map the players are humans on its floor, with flashlights; in the sea, divers on lines. */
+    const theme = this.theme === undefined ? todaysTheme() : this.theme;
     const places = lobbyPlaces(W);
     // At the end of a room's dive every diver is hauled up in view, spread along the boat as before it.
     const everyPlace = this.lobby || !!crew?.some((diver) => diver.hauled);
@@ -503,7 +509,16 @@ export class Scene {
       this.travel = null;
       this.across = 0;
       const gap = game.depth - this.depth;
-      if (game.phase === "ascent") {
+      if (theme && game.phase === "ascent") {
+        // On a map a dive ends as a ZE round does: the humans run on to the escape, and are not taken back to the start.
+        const t = Math.min(1, game.phaseTime / ascentSeconds(game.depth));
+        this.depth = depthAt(colOf(game.depth) + ESCAPE_COLUMNS * t * t);
+      } else if (theme && game.phase === "done") {
+        // The end screen stands over the escape, where the run ended.
+      } else if (theme && game.phase === "title") {
+        // A new dive starts at the way in at once.
+        this.depth = 0;
+      } else if (game.phase === "ascent") {
         const t = Math.min(1, game.phaseTime / ascentSeconds(game.depth));
         this.depth = game.depth * (1 - t * t * (3 - 2 * t));
       } else if (game.phase === "done") {
@@ -515,12 +530,12 @@ export class Scene {
       }
       diving = Math.abs(gap) > 4;
     }
+    // What is shown is what was scored, not how far the humans ran on to the escape.
+    this.scored = game.phase === "ascent" || game.phase === "done" ? game.depth : Infinity;
     const camera = colOf(this.depth);
     const scroll = camera - this.camera;
     this.camera = camera;
     const wide = W >= 300;
-    /** The day's map, or null for the sea. On a map the players are humans on its floor, with flashlights; in the sea, divers on lines. */
-    const theme = this.theme === undefined ? todaysTheme() : this.theme;
     // On a map the player stands further on, the other humans behind them, and the map reaches the left edge.
     const diverX = theme ? (wide ? MAP_DIVER_X : Math.round(W * 0.58)) : DIVER_X;
     const startCol = theme ? -diverX - 24 : START_COL;
@@ -998,7 +1013,7 @@ export class Scene {
     // In a room a name has its own place, or two on a narrow screen where its neighbours hang lower.
     const room = Math.round(this.gap) * (wide ? 1 : 2) - 6;
     // Where the depth at the bottom right begins: a name at the bottom edge goes above it rather than into it.
-    const depthLeft = game.phase === "title" ? W : W - 17 - measure(large, formatMeters(this.reading).toUpperCase()) - measure(tiny, t().dive.depth);
+    const depthLeft = game.phase === "title" ? W : W - 17 - measure(large, formatMeters(this.reading).toUpperCase()) - measure(tiny, t().dive.distance);
     const heartsRight = this.turn?.hearts == null ? 0 : 8 + this.ownWidth(W);
     /** Where each name's crown is, or would be. */
     const crowns = new Map<string, { x: number; y: number }>();
@@ -1256,7 +1271,7 @@ export class Scene {
 
   /** The depth shown. In a room it is the player's own, whoever is on screen; one who only watches sees the depth of the diver in focus. */
   private get reading(): number {
-    return this.turn ? (this.turn.ownDepth ?? this.held) : this.depth;
+    return this.turn ? (this.turn.ownDepth ?? this.held) : Math.min(this.depth, this.scored);
   }
 
   /** How wide the player's own hearts and bar are. */
@@ -1409,7 +1424,7 @@ export class Scene {
     frame.emit = 255;
     say(large, depth, W - 8, H - 22, amber(14), true);
     frame.emit = 0;
-    say(tiny, t().dive.depth, W - 8 - measure(large, depth) - 5, H - 13, 6, true);
+    say(tiny, t().dive.distance, W - 8 - measure(large, depth) - 5, H - 13, 6, true);
     // Alone, the humans left and the kill feed, under the prompt on the right: a room's dive is the room's.
     if (!this.turn) {
       const left = String(humansLeft(game.crowd));
@@ -1568,15 +1583,17 @@ export class Scene {
       const text = result.correct ? plain(result.answer) : t().dive.outOfAir;
       const font = fit([large, medium, tiny], text, room);
       const tall = font.height;
-      frame.emit = result.correct ? 255 : 0;
-      const last = sayWrapped(font, text, typingY, result.correct ? (row) => (row < tall * 0.22 ? 11 : row < tall * 0.8 ? 10 : 9) : 18);
+      // A right answer is in its tier's colour, and the rarer the brighter it shines.
+      frame.emit = result.correct ? tierGlow(result.rarity) : 0;
+      const last = sayWrapped(font, text, typingY, result.correct ? tierInk(result.rarity, tall) : 18);
       const gain = `+${formatMeters(result.rarity * METERS_PER_POINT)}`;
       const note = result.correct ? `~ ${lightOf(result.rarity)}` : "";
       let y = last.y + tall + 7 + rise(tiny, result.correct ? note : t().dive.noLight);
-      const end = say(tiny, result.correct ? gain : t().dive.noLight, x, y, result.correct ? 10 : 18);
+      const ink = result.correct ? tierNote(result.rarity) : 18;
+      const end = say(tiny, result.correct ? gain : t().dive.noLight, x, y, ink);
       frame.emit = 0;
-      if (end + 3 + measure(tiny, note) > W - 4) say(tiny, note, x, (y += 8 + rise(tiny, note)), result.correct ? 9 : 5);
-      else say(tiny, note, end + 3, y, result.correct ? 9 : 5);
+      if (end + 3 + measure(tiny, note) > W - 4) say(tiny, note, x, (y += 8 + rise(tiny, note)), ink);
+      else say(tiny, note, end + 3, y, ink);
       // In a room the next turn comes by itself. Over a phone's keyboard there may be no room above the depth: its own Enter key is there.
       if (!turn && !this.glance && !diving && game.phase === "verdict" && game.phaseTime > 0.6 && y + 23 <= H - 24) {
         key(x, y + 12, game.round + 1 === game.prompts.length ? t().dive.endDive : t().dive.keepGoing);

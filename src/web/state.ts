@@ -81,6 +81,12 @@ export const fullAir = (game: Game) => (game.swarm ? SWARM_AIR_SECONDS : game.ch
 const swarming = (): Swarming => ({ mine: [], repeated: false, spentAt: null, played: null });
 /** Whether a chaos dive ended because the air ran out. */
 export const lostDive = (game: Game) => game.chaos && game.results.at(-1)?.correct === false;
+/** With fewer humans than this left at the end, the player among them, the zombies win the round. */
+export const ZOMBIES_WIN_UNDER = 8;
+/** The humans left as a dive ends, the player among them: those still to turn are lost already. */
+export const survivors = (game: Game) => game.crowd.alive.length + 1;
+/** Whether the humans won the round: enough of them are left, and the player did not run out of air in chaos. */
+export const humansWon = (game: Game) => !lostDive(game) && survivors(game) >= ZOMBIES_WIN_UNDER;
 
 export function ascentSeconds(depth: number): number {
   return 1 + 2 * Math.min(1, depth / 5000);

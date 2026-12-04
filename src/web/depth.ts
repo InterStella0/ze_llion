@@ -1,4 +1,4 @@
-import { TIERS } from "../shared/types";
+import { tierOf } from "./pixel/tiers";
 import { t } from "./language";
 
 /** The depth in metres at which each of the real ocean zones begins, from the surface down. */
@@ -10,7 +10,7 @@ export function zoneAt(depth: number): string {
 
 /** How a correct answer is described, by the points of its tier. */
 export function lightOf(rarity: number): string {
-  return t().dive.tiers[Object.values(TIERS).findIndex((points) => rarity <= points)]!;
+  return t().dive.tiers[tierOf(rarity)]!;
 }
 
 export function formatMeters(meters: number): string {

@@ -4,11 +4,14 @@ import { HUMANS_AT_START, METERS_PER_POINT, TIERS } from "../../shared/types";
 import { formatMeters, lightOf, zoneAt } from "../depth";
 import { siteHost } from "../discord";
 import { t } from "../language";
-import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
+import { CHAOS_AIR_SECONDS, humansWon, lostDive, survivors, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { Frame, dither, hash, still, type Light } from "./frame";
-import { FRY, LAMP_DEAD, drawLitLamp, lampLight, tierOf } from "./scene";
+import { FRY, LAMP_DEAD, drawLitLamp, lampLight } from "./scene";
+import { tierGlow, tierInk, tierNote, tierOf } from "./tiers";
 import { SUIT_COLORS, suitRows } from "./suits";
+import { humanGlow, humanOf, humanRows } from "./people";
+import { ZOMBIES } from "./zombies";
 import { drawMark } from "./ui";
 import type { Wardrobe } from "./wardrobe";
 
@@ -71,7 +74,57 @@ const CARD = { width: 300, height: 158, scale: 4 };
 /** Long enough after the divers surfaced for the whole screen to have come in. */
 const LONG_AFTER = 10;
 
+/**
+ * The banner at the top, as a ZE server ends a round: a plate that says which side won with a fact of the round under
+ * it, then a strip with the round's MVP. Heights in pixels, and the gap between the two.
+ */
+const PLATE = 24;
+const STRIP = 18;
+const BANNER_GAP = 3;
+const BANNER = PLATE + BANNER_GAP + STRIP;
+/** The MVP's picture, a square with a border. */
+const AVATAR = 16;
+const CHEVRONS = ["x..x..", ".x..x.", "..x..x", ".x..x.", "x..x.."];
+/** Each side's colours: the plate, its mesh and its ends, the fact, the strip and its squares, and the MVP's name and the line under it. */
+const SIDES = {
+  humans: { plate: 3, mesh: 4, edge: 7, title: 7, fact: 7, strip: 4, cells: 5, name: 7, under: 6 },
+  zombies: { plate: 12, mesh: 13, edge: 15, title: 15, fact: 16, strip: 12, cells: 13, name: 16, under: 14 },
+};
+/** What the banner says: who won, a fact, the MVP's name and picture (with the characters of it that glow), and a line about them. */
+type Round = { side: keyof typeof SIDES; fact: string; mvp: string; avatar: string[]; glows?: string; under: string };
+
+const nameHash = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
+
+/** A square of `size` from the top of a sprite, around its head. */
+function portrait(rows: string[], size = AVATAR - 2): string[] {
+  const top = Math.max(0, rows.findIndex((row) => /[^.]/.test(row)));
+  let from = Infinity;
+  let to = -1;
+  for (const row of rows.slice(top, top + 6)) {
+    for (let i = 0; i < row.length; i++) if (row[i] !== ".") (from = Math.min(from, i)), (to = Math.max(to, i));
+  }
+  const left = Math.round((from + to + 1 - size) / 2);
+  return rows.slice(top, top + size).map((row) => Array.from({ length: size }, (_, i) => row[left + i] ?? ".").join(""));
+}
+const humanAvatar = (suit: number) => {
+  const kind = humanOf(suit);
+  return { avatar: portrait(humanRows(kind, 0, 0, true)), glows: humanGlow(kind) };
+};
+const zombieAvatar = (name: string) => {
+  const all = Object.values(ZOMBIES);
+  const zombie = all[nameHash(name) % all.length]!;
+  return { avatar: portrait(zombie.frames[0]!), glows: zombie.glow };
+};
+
 const { tiny, medium, large } = FONTS;
+
+/** `text` cut to `width`, ending in dots when it was cut. */
+function clip(font: Font, text: string, width: number): string {
+  if (measure(font, text) <= width) return text;
+  const chars = [...text];
+  while (chars.length > 1 && measure(font, `${chars.join("")}...`) > width) chars.pop();
+  return `${chars.join("").trimEnd()}...`;
+}
 
 function dailyWords({ number, scored, depth, streak }: Daily): string {
   const words = t().ending;
@@ -79,7 +132,6 @@ function dailyWords({ number, scored, depth, streak }: Daily): string {
   return [words.daily(number), words.notScored, ...(depth === null ? [] : [words.scoredDive(formatMeters(depth))])].join(" ~ ");
 }
 const amber = (tall: number) => (row: number) => (row < tall * 0.3 ? 16 : row < tall * 0.8 ? 15 : 14);
-const mint = (tall: number) => (row: number) => (row < tall * 0.22 ? 11 : row < tall * 0.8 ? 10 : 9);
 const ease = (t: number) => 1 - (1 - t) ** 3;
 /** How rare a lamp burns: a swarm's lamp holds the points of all a diver's answers to a prompt, which can pass the rarest answer's. */
 const glow = (hung: Hung) => Math.min(TIERS.gem, hung.rarity);
@@ -310,8 +362,8 @@ export class Ending {
     if (!this.divers.length) {
       const count = this.lines[0]!.length;
       const per = wide || this.glance ? count : 5;
-      const under = isRoom(this.log) ? 0 : this.log.chaos ? 6 : this.log.daily ? 8 : 0;
-      const top = this.headTop(W) + 40 + under;
+      const under = isRoom(this.log) ? 0 : (this.log.chaos ? 8 : 0) + (this.log.daily ? 16 : 0);
+      const top = this.bannerTop(W) + BANNER + 12 + under;
       return Array.from({ length: Math.ceil(count / per) }, (_, i) => ({ line: 0, from: i * per, count: Math.min(per, count - i * per), y: top + i * 60, sag: 8 }));
     }
     const { top, pitch, fit } = this.roomLayout(frame);
@@ -342,33 +394,30 @@ export class Ending {
     return { left: names + 4, gap, shown: Math.floor(room / gap) };
   }
 
-  /** Where a single player's depth stands. */
-  private headTop(W: number): number {
-    return W >= 300 ? 10 : this.glance ? 8 : 40;
+  /** Where the banner starts. */
+  private bannerTop(W: number): number {
+    return isRoom(this.log) ? (W >= 300 ? 4 : 8) : W >= 300 ? 8 : this.glance ? 8 : 40;
+  }
+
+  /** A wide screen has no room for the strip over six rows of a room: the MVP goes in the plate. */
+  private compact(W: number): boolean {
+    return W >= 300 && this.divers.length > 3;
   }
 
   private headHeight(W: number): number {
-    const chaos = isRoom(this.log) && this.log.mode === "chaos";
-    const why = wrap(tiny, this.whyWords(), W - 16).length;
-    return 6 + wrap(medium, this.winnerWords(), W - 16).length * 11 + 8 + (why - 1) * 9 + (chaos ? 8 : 0);
+    return this.bannerTop(W) + (this.compact(W) ? PLATE : BANNER);
   }
 
   private detailsTop(frame: Frame): number {
-    if (!this.divers.length) return this.rows(frame).at(-1)!.y + 50;
+    if (!this.divers.length) return this.rows(frame).at(-1)!.y + (frame.width >= 300 ? 44 : 50);
     return this.roomLayout(frame).details;
-  }
-
-  private winnerWords(): string {
-    if (!isRoom(this.log)) return "";
-    const won = this.divers.filter((diver) => diver.won).map((diver) => plain(diver.name));
-    return t().ending.won(t().list(won), won.length);
   }
 
   /** What won it, and how deep they got. */
   private whyWords(): string {
     if (!isRoom(this.log)) return "";
     const deepest = Math.max(0, ...this.divers.filter((diver) => diver.won).map((diver) => diver.depth));
-    return `${t().ending.why(this.log.mode === "deepest" || this.log.mode === "swarm")} ~ ${formatMeters(deepest)} ~ ${zoneAt(deepest)}`;
+    return `${t().ending.why(this.log.mode === "deepest" || this.log.mode === "swarm")} ~ ${formatMeters(deepest)}`;
   }
 
   /**
@@ -711,30 +760,125 @@ export class Ending {
   private drawHead(frame: Frame, after: number) {
     const W = frame.width;
     const log = this.log;
-    this.reveal(frame, coming(after, WORDS_AT.head));
-    if (isRoom(log)) {
-      const y = this.centred(frame, medium, this.winnerWords(), 6, 16, 70, 11);
-      this.reveal(frame, coming(after, WORDS_AT.under));
-      const under = this.centred(frame, tiny, this.whyWords(), y + 1, 6);
-      if (log.mode === "chaos") this.centred(frame, tiny, t().ending.chaosRoom, under - 1 + rise(tiny, t().ending.chaosRoom), 18);
-      return;
-    }
-    const top = this.headTop(W);
-    this.say(frame, large, formatMeters(log.depth).toUpperCase(), W >> 1, top, amber(14), true, 255);
+    const zone = this.drawBanner(frame, after) + 4;
+    if (isRoom(log)) return;
     this.reveal(frame, coming(after, WORDS_AT.under));
-    const place = this.centred(frame, tiny, zoneAt(log.depth), top + 18, 6);
-    // Those still to turn as the dive ended are lost already.
-    const humans = t().ending.humansLeft(log.crowd.alive.length + 1, HUMANS_AT_START);
-    const zone = this.centred(frame, tiny, humans, place - 1 + rise(tiny, humans), 15);
     const chaos = lostDive(log) ? t().ending.signalLost : t().ending.chaosAir(CHAOS_AIR_SECONDS);
-    if (log.chaos) this.centred(frame, tiny, chaos, zone - 1 + rise(tiny, chaos), 18);
+    const after_ = log.chaos ? this.centred(frame, tiny, chaos, zone + rise(tiny, chaos), 18) - 1 : zone;
     if (log.daily) {
       const daily = dailyWords(log.daily);
-      const under = this.centred(frame, tiny, daily, zone - 1 + rise(tiny, daily), 6);
+      const under = this.centred(frame, tiny, daily, after_ + rise(tiny, daily), 6);
       // The share of other divers comes once the dive's depth is kept, and room for it is left in the meantime.
       const beaten = log.daily.beaten == null ? "" : t().ending.beaten(log.daily.beaten);
       if (beaten) this.centred(frame, tiny, beaten, under - 1 + rise(tiny, beaten), 6);
     }
+  }
+
+  /** Which side won the round, and who was its MVP. */
+  private round(): Round {
+    const words = t().ending;
+    const log = this.log;
+    if (isRoom(log)) {
+      const winners = this.divers.filter((diver) => diver.won);
+      const mvp = winners[0] ?? this.divers[0];
+      // The humans win while one of them is still in: in a dive that puts divers out, the zombies win once all are.
+      const allOut = (log.mode === "longest" || log.mode === "chaos") && this.divers.every((diver) => diver.outAt !== null);
+      const rarest = this.lines.flat().reduce<Hung | null>((best, hung) => (hung.answer && (!best || hung.rarity > best.rarity) ? hung : best), null);
+      return {
+        side: allOut ? "zombies" : "humans",
+        fact: log.mode === "chaos" ? words.chaosRoom : rarest ? words.rarest(plain(rarest.answer!)) : "",
+        mvp: winners.length ? t().list(winners.map((diver) => plain(diver.name))) : plain(mvp?.name ?? ""),
+        ...humanAvatar(mvp?.suit ?? 0),
+        under: this.whyWords(),
+      };
+    }
+    const left = survivors(log);
+    const fact = `${words.humansLeft(left, HUMANS_AT_START)} ~ ${formatMeters(log.depth)}`;
+    if (humansWon(log)) return { side: "humans", fact, mvp: words.you, ...humanAvatar(this.wardrobe?.worn ?? 0), under: words.survived(HUMANS_AT_START - left) };
+    // The zombies' MVP is the mother zombie, the first to turn.
+    const mother = log.crowd.zombies[0] ?? log.crowd.doomed[0];
+    return { side: "zombies", fact, mvp: mother ? plain(mother) : words.you, ...zombieAvatar(mother ?? ""), under: mother ? words.motherZombie : t().dive.outOfAir };
+  }
+
+  /** The banner from the top: the plate, and the strip with the MVP unless the screen is too short for it. Returns the y under it. */
+  private drawBanner(frame: Frame, after: number): number {
+    const W = frame.width;
+    const top = this.bannerTop(W);
+    const round = this.round();
+    const side = SIDES[round.side];
+    const words = t().ending;
+    const compact = this.compact(W);
+    const fact = compact ? [`${words.mvp} ${round.mvp}`, round.under].join(" ~ ") : round.fact;
+
+    // The plate: the title spread out between chevrons where it fits, closer together where it does not.
+    const title = (round.side === "humans" ? words.humansWin : words.zombiesWin).toUpperCase();
+    const chars = [...title];
+    const room = W - 8;
+    const spread = (gap: number) => chars.reduce((sum, char) => sum + measure(medium, char), 0) + (medium.gap + gap) * (chars.length - 1);
+    const gap = [2, 1, 0].find((gap) => spread(gap) + 2 * 14 + 12 <= room) ?? 0;
+    const titleWidth = spread(gap);
+    const chevrons = titleWidth + 2 * 14 + 12 <= room;
+    const factLine = clip(tiny, fact, room - 12);
+    const width = Math.min(room, Math.max(titleWidth + (chevrons ? 2 * 14 : 0) + 12, measure(tiny, factLine) + 16));
+    const left = (W - width) >> 1;
+    this.reveal(frame, coming(after, WORDS_AT.head));
+    for (let y = top; y < top + PLATE; y++) {
+      for (let x = left; x < left + width; x++) {
+        const end = x - left < 2 || left + width - 1 - x < 2;
+        frame.put(x, y, end ? side.edge : dither(x, y, 0.125) ? side.mesh : side.plate);
+      }
+    }
+    let x = (W - titleWidth) >> 1;
+    if (chevrons) {
+      this.chevrons(frame, x - 13, top + 5, side.title, false);
+      this.chevrons(frame, x + titleWidth + 7, top + 5, side.title, true);
+    }
+    for (const char of chars) {
+      this.say(frame, medium, char, x, top + 4, side.title, false, 110);
+      x += measure(medium, char) + medium.gap + gap;
+    }
+    this.say(frame, tiny, factLine, W >> 1, top + 15, side.fact, true);
+    frame.veil = null;
+    if (compact) return top + PLATE;
+
+    // The strip, fading out to both sides, with the MVP's picture, the tag, their name and a line under it.
+    const y0 = top + PLATE + BANNER_GAP;
+    this.reveal(frame, coming(after, WORDS_AT.under));
+    const fadeOver = W * 0.2;
+    for (let y = y0; y < y0 + STRIP; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!dither(x, y, Math.min(1, Math.min(x, W - 1 - x) / fadeOver))) continue;
+        const cx = Math.floor(x / 6);
+        const cy = Math.floor((y - y0) / 6);
+        const cell = x % 6 !== 5 && (y - y0) % 6 !== 5 && hash(cx, cy + 31) < 0.3 && dither(x, y, 0.5);
+        frame.put(x, y, cell ? side.cells : side.strip);
+      }
+    }
+    const tag = words.mvp;
+    const tagWidth = measure(tiny, tag) + 4;
+    const textRoom = room - AVATAR - 4;
+    const name = clip(medium, round.mvp, textRoom - tagWidth - 3);
+    const under = clip(tiny, round.under, textRoom);
+    const group = AVATAR + 4 + Math.max(tagWidth + 3 + measure(medium, name), measure(tiny, under));
+    const ax = (W - group) >> 1;
+    for (let j = 0; j < AVATAR; j++) for (let i = 0; i < AVATAR; i++) frame.put(ax + i, y0 + 1 + j, i % (AVATAR - 1) && j % (AVATAR - 1) ? 1 : side.edge);
+    frame.emit = 40;
+    frame.sprite(round.avatar, ax + 1, y0 + 2, round.glows);
+    frame.emit = 0;
+    const tx = ax + AVATAR + 4;
+    for (let j = 0; j < 7; j++) for (let i = 0; i < tagWidth; i++) frame.put(tx + i, y0 + 2 + j, side.edge);
+    this.say(frame, tiny, tag, tx + 2, y0 + 3, side.plate);
+    this.say(frame, medium, name, tx + tagWidth + 3, y0 + 2, side.name, false, 70);
+    this.say(frame, tiny, under, tx, y0 + 11, side.under);
+    frame.veil = null;
+    return y0 + STRIP;
+  }
+
+  /** Two chevrons pointing in to the title: right from its left, or left (`back`) from its right. */
+  private chevrons(frame: Frame, x: number, y: number, color: number, back: boolean) {
+    frame.emit = 110;
+    CHEVRONS.forEach((row, j) => [...row].forEach((char, i) => char === "x" && frame.put(x + (back ? row.length - 1 - i : i), y + j, color)));
+    frame.emit = 0;
   }
 
   private drawName(frame: Frame, row: Row, ready: boolean) {
@@ -769,7 +913,7 @@ export class Ending {
     const font = lines.length > 1 ? tiny : fit([large, medium, tiny], lines[0]!, W - 16);
     lines.forEach((line, i) => {
       if (i) y += pitch(tiny, line, tiny.height + 4);
-      this.say(frame, font, line, W >> 1, y, hung.answer ? mint(font.height) : 18, true, hung.answer ? 255 : 0);
+      this.say(frame, font, line, W >> 1, y, hung.answer ? tierInk(glow(hung), font.height) : 18, true, hung.answer ? tierGlow(glow(hung)) : 0);
     });
     const gain = `+${formatMeters(hung.rarity * METERS_PER_POINT)}`;
     const light = lightOf(glow(hung));
@@ -779,8 +923,9 @@ export class Ending {
       this.centred(frame, tiny, t().dive.noLight, y, 18);
       return;
     }
-    if (measure(tiny, note) <= W - 16) this.centred(frame, tiny, note, y, 10);
-    else this.centred(frame, tiny, light, this.centred(frame, tiny, gain, y, 10) + rise(tiny, light), 9);
+    const ink = tierNote(glow(hung));
+    if (measure(tiny, note) <= W - 16) this.centred(frame, tiny, note, y, ink);
+    else this.centred(frame, tiny, light, this.centred(frame, tiny, gain, y, ink) + rise(tiny, light), ink);
   }
 
   /** A swarm's answers to a prompt on one line, or as many as two lines of the smallest letters hold, then how many more. */
