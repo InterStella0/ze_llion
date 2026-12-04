@@ -8,10 +8,18 @@ You can play Hadal for free at [hadal.seria.moe](https://hadal.seria.moe).
 
 ## Features
 
-- Original visual style made from scratch.
+- Original look, music and sound made from scratch.
 - Custom packs support, and create packs using LLMs.
-- Real-time answer judgement using jev.
-- More game modes.
+- Multiplayer: Have fun with your friends with packs that you all know.
+- Game modes:
+  - Daily: New unseen prompts every day, written by AI.
+  - Chaos: Short time, hardcore mode with minor horror elements.
+  - Swarm: Answer as many correct answers as you can.
+  - Custom: Play with packs you choose.
+- Live judging of answers a pack doesn't list using [Jev](https://en.wikipedia.org/wiki/Jev_(AI_model)).
+- 30+ unique diver suits with various unlock methods.
+- Supports English, Simplified Chinese and Traditional Chinese.
+- Open source and self-hostable, with no ads.
 
 ## License
 
