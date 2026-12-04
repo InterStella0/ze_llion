@@ -86,9 +86,10 @@ const PROPOSE: Anthropic.Beta.BetaToolUnion = {
   input_schema: {
     type: "object",
     additionalProperties: false,
-    required: ["text", "source", "edges", "swarm", "swarm_reasons"],
+    required: ["text", "starters", "source", "edges", "swarm", "swarm_reasons"],
     properties: {
       text: { type: "string", description: `The prompt in English, at most ${MAX_PROMPT_LENGTH} characters` },
+      starters: { type: "string", description: "Three answers an ordinary adult with no interest in the pack's subject would give within twenty seconds" },
       source: { type: "string", description: "The source that lists the whole set, and about how many answers it has" },
       edges: { type: "string", description: "Five answers a player might argue for, and how the prompt's own words rule each in or out" },
       swarm: { type: "boolean", description: 'Whether the prompt also passes "A good swarm prompt" in the guide, so that it is asked in swarms as well as in normal play' },
@@ -107,7 +108,8 @@ Every day the game's daily dive asks everyone the same ten new prompts, one from
 How the built-in packs are made is below: docs/PACKS.md, the guide to a good prompt, answer list and tiers, and the curate-pack skill, the steps a curator follows. Follow both, with these differences:
 - You work alone and nobody reviews your prompt before players see it. Where the skill says to show the owner or let them choose, decide yourself, and check your own work as strictly as the owner would.
 - There are no files, no review page and no players' counts yet. The skill's commands are tools here: \`tools/table.ts\` is wikipedia_tables, \`tools/members.ts\` is wikipedia_links, \`tools/names.ts\` is answer_names and \`tools/signals.ts\` is answer_reads. You can also search the web and read pages. The game checks the pack format itself when you are done.
-- Draft several candidate prompts, test each against the eight points of a good prompt, and choose the best one. Propose it with propose_prompt before writing any answers: a strict reviewer accepts or rejects it. Then build the accepted prompt's complete answer list from sources, add aliases, and tier it.
+- Everyone plays the daily dive, and nobody chose its themes: most of its players have no special interest in the pack's subject. So point 5 of a good prompt weighs most here: an ordinary adult who knows no more of the subject than most people can name two or three answers within twenty seconds. Prefer a well-known set within the theme to a tidy official list few have heard of (the bird order Galliformes, the EU's food sweeteners, the languages of one family), even if its edges take more work to pin.
+- Draft several candidate prompts, test each against the eight points of a good prompt, and choose the one most players can start on. Propose it with propose_prompt before writing any answers: a strict reviewer accepts or rejects it. Then build the accepted prompt's complete answer list from sources, add aliases, and tier it.
 - Your prompt is asked in normal play. Say when you propose it whether it also passes "A good swarm prompt" in the guide; if you and the reviewer both say it does, it is asked in swarms too, in all three languages.
 - Every answer is written in three languages, so choose a set of at most about 500 answers.
 - The prompt must not ask for the same set as any prompt the game has, nor nearly the same set, nor a subset or superset of one: every built-in prompt is listed at the end, by pack. Asking about the same subject is fine; asking for the same things is not.
@@ -136,6 +138,8 @@ async function reviewerSystem(packs: Record<Language, Pack[]>): Promise<string> 
 Accept it only if it meets every one of the eight points of a good prompt in the guide below, avoids the patterns the guide says to avoid, and asks for no set the game already asks: not the same set, nearly the same set, a subset or a superset of one (every built-in prompt is listed at the end). Asking about the same subject as another prompt is fine.
 
 Be strict, and reject when in doubt. Try to break it as the guide says: think of answers a player could fairly argue for, and check that the prompt's own words rule each one in or out. Reject a set whose edges are left to judgement, or that no single source lists whole. "Name a kind of cake" is such a prompt: is a birthday cake a kind of cake, or vanilla cake, or a Jaffa Cake? Nobody can list every cake, so a fair answer would be marked wrong.
+
+Test point 5 as strictly as the edges. Everyone plays the daily dive, and nobody chose its themes: most of its players have no special interest in the pack's subject. Picture an ordinary adult who knows no more of it than most people, and reject the prompt unless they could name two or three answers within twenty seconds. The writer names three such answers; reject if they are not what that player would think of. A tidy official list few have heard of (the bird order Galliformes, the EU's food sweeteners, the languages of one family) fails however well its edges hold.
 
 Then say whether the prompt also passes every point of "A good swarm prompt" in the guide, apart from whether you accept it; the writer says what it thinks and why. Say it does only if an ordinary player could type ten answers in thirty seconds and the players' answers would differ; when in doubt, say it does not, and the prompt is asked in normal play only.
 
@@ -243,7 +247,7 @@ export async function writePrompt(client: Anthropic, theme: string, day: string,
       // Refused before it is paid for, and not counted against the attempt.
       if (proposed.length > MAX_PROMPT_LENGTH) return `Rejected: the prompt is ${proposed.length} characters, and may have at most ${MAX_PROMPT_LENGTH}`;
       const swarm = input.swarm === true;
-      const content = `Pack: ${pack.name} (${theme})\nProposed prompt: ${proposed}\nThe source that lists the whole set: ${String(input.source)}\nAnswers a player might argue for, and how the prompt rules each: ${String(input.edges)}\nSuits swarms, as the writer judges it: ${swarm ? "yes" : "no"}. ${String(input.swarm_reasons)}`;
+      const content = `Pack: ${pack.name} (${theme})\nProposed prompt: ${proposed}\nAnswers an ordinary adult with no interest in the subject would give: ${String(input.starters)}\nThe source that lists the whole set: ${String(input.source)}\nAnswers a player might argue for, and how the prompt rules each: ${String(input.edges)}\nSuits swarms, as the writer judges it: ${swarm ? "yes" : "no"}. ${String(input.swarm_reasons)}`;
       const verdict = (await askOnce<Review>(client, reviewerText, content, REVIEW_SCHEMA, spend)) ?? { accepted: false, reasons: ["the review could not be had: propose it again"], swarm: false };
       const swarmed = swarm && verdict.swarm;
       console.log(`daily ${day}: ${theme}: "${proposed}" ${verdict.accepted ? `accepted${swarmed ? " for swarms too" : ""}` : "rejected"}: ${verdict.reasons.join(" / ")}`);

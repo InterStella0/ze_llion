@@ -64,7 +64,7 @@ const answers = [
 
 const propose = (id: string, text: string, swarm = false): Partial<Anthropic.Beta.BetaMessage> => ({
   stop_reason: "tool_use",
-  content: [{ type: "tool_use", id, name: "propose_prompt", input: { text, source: "a list", edges: "none", swarm, swarm_reasons: "none" }, caller: { type: "direct" } }],
+  content: [{ type: "tool_use", id, name: "propose_prompt", input: { text, starters: "Nile, Amazon, Yangtze", source: "a list", edges: "none", swarm, swarm_reasons: "none" }, caller: { type: "direct" } }],
 });
 const verdict = (accepted: boolean, swarm = false) => json({ accepted, reasons: [accepted ? "a closed set" : "its edges are left to judgement"], swarm });
 const said = (sent: Anthropic.Beta.BetaMessageParam[][]) => JSON.stringify(sent);
