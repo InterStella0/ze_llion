@@ -1,21 +1,19 @@
 import type { Light } from "./frame";
-import { HUMANS, type Human } from "./humans";
+import { PEOPLE, dress, glowOf, skinOf, type PersonKind } from "./skins";
 
 /**
  * On a map the players are humans, each holding a flashlight that throws its beam ahead, the way they go. Which human a
- * player is follows the suit they wear, until the wardrobe has humans of its own.
+ * player is, and in what colours, follows the suit they wear: see `SKINS`.
  */
-export type HumanKind = keyof typeof HUMANS;
-const KINDS = Object.keys(HUMANS) as HumanKind[];
-
-export const humanOf = (suit: number): HumanKind => KINDS[((suit % KINDS.length) + KINDS.length) % KINDS.length]!;
 
 /** Where each human's hand is, from the top left of their sprite: the flashlight is held there. */
-const HAND: Record<HumanKind, [x: number, y: number]> = {
+const HAND: Record<PersonKind, [x: number, y: number]> = {
   armoured: [17, 13],
   hooded: [17, 13],
   shark: [16, 13],
   chrome: [20, 12],
+  troll: [20, 13],
+  brawler: [20, 10],
 };
 
 /** Columns walked for each frame of a walk cycle: a stride is about 6, so the feet keep to the floor. */
@@ -27,20 +25,21 @@ export function walkRows(walk: string[][], along: number): string[] {
   return walk[((at % walk.length) + walk.length) % walk.length]!;
 }
 
-/** The frame of a human's idle at `time`; one whose light is out has stopped moving. */
-export function humanRows(kind: HumanKind, time: number, slot: number, still: boolean): string[] {
-  const human: Human = HUMANS[kind];
-  const at = still ? 0 : Math.floor(time * human.fps + slot * 1.7);
-  return human.frames[((at % human.frames.length) + human.frames.length) % human.frames.length]!;
+/** The frame of the idle of the human in `suit` at `time`; one whose light is out has stopped moving. */
+export function humanRows(suit: number, time: number, slot: number, still: boolean): string[] {
+  const skin = skinOf(suit);
+  const { frames, fps } = PEOPLE[skin.kind];
+  const at = still ? 0 : Math.floor(time * fps + slot * 1.7);
+  return dress(frames[((at % frames.length) + frames.length) % frames.length]!, skin);
 }
-export const humanGlow = (kind: HumanKind) => HUMANS[kind].glow;
-/** The frame of a human's walk `along` columns from anywhere. */
-export const humanWalk = (kind: HumanKind, along: number) => walkRows(HUMANS[kind].walk, along);
+export const humanGlow = (suit: number) => glowOf(skinOf(suit));
+/** The frame of the walk of the human in `suit`, `along` columns from anywhere. */
+export const humanWalk = (suit: number, along: number) => dress(walkRows(PEOPLE[skinOf(suit).kind].walk, along), skinOf(suit));
 
-/** The top left of a human standing with their feet on row `ground`, and their hand. */
-export function standing(kind: HumanKind, x: number, ground: number, rows: string[]): { top: number; hand: { x: number; y: number } } {
+/** The top left of the human in `suit` standing with their feet on row `ground`, and their hand. */
+export function standing(suit: number, x: number, ground: number, rows: string[]): { top: number; hand: { x: number; y: number } } {
   const top = ground - rows.length;
-  const [hx, hy] = HAND[kind];
+  const [hx, hy] = HAND[skinOf(suit).kind];
   return { top, hand: { x: x + hx, y: top + hy } };
 }
 

@@ -5,7 +5,8 @@ import { MAX_PLAYERS } from "../../shared/room";
 import { SUITS } from "../../shared/suits";
 import { Scene, approach, lobbyPlaces, type Crew } from "./scene";
 import { tierOf } from "./tiers";
-import { SUIT_COLORS, suitRows } from "./suits";
+import { SKINS, SUIT_COLORS } from "./skins";
+import { humanRows, humanWalk } from "./people";
 import { GATES, LEVEL } from "./themes/mars";
 
 test("easing takes a share of the way, but never less than the least step, and never overshoots", () => {
@@ -67,9 +68,14 @@ test("in a room every place along the boat is in view, from the narrowest frame 
   }
 });
 
-test("every suit the game knows has a diver drawn in it, of the diver's width, and a colour that stands for it", () => {
+test("every suit the game knows is a human in colours of its own, of the humans' width, with a colour that stands for it", () => {
+  expect(SKINS).toHaveLength(SUITS);
   expect(SUIT_COLORS).toHaveLength(SUITS);
-  for (let suit = 0; suit < SUITS; suit++) for (const row of suitRows(suit)) expect(row).toHaveLength(21);
+  for (let suit = 0; suit < SUITS; suit++) {
+    for (const rows of [humanRows(suit, 0, 0, true), humanWalk(suit, 0)]) for (const row of rows) expect(row).toMatch(/^[.0-7tTmwrRoacvxgGl]{21}$/);
+  }
+  const looks = new Set(Array.from({ length: SUITS }, (_, suit) => humanRows(suit, 0, 0, true).join("\n")));
+  expect(looks.size).toBe(SUITS);
 });
 
 test("a lamp burns as the tier its points reached, and a swarm's sum past a gem's burns as a gem", () => {

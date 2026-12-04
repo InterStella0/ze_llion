@@ -7,7 +7,8 @@ repeat upward, so the same art fits a short desktop frame or a tall phone one.
 
 Run as `python3 -I mars.py <out dir>`: writes mars_1x.png (the whole strip at game size), mars_x3.png, mars_sections.png
 (each section at 2x, with its name), mars_game.png (one desktop frame with a human and a zombie), mars_phone.png (a tall
-phone frame), mars_gates.png (the airlock's door and the lift's car as they open and go up) and mars_palette.png.
+phone frame), mars_gates.png (the airlock's door and the lift's car as they open and go up), mars_bunker.png (the
+bunker's floor door as it slides shut) and mars_palette.png.
 """
 import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -60,7 +61,11 @@ SECTIONS = ["Red yard", "Cargo bay", "Shutter hall", "Concrete tunnel", "Airlock
 # vending room and the bunker one more. LEVEL rows a floor; the drawing is CLIMB rows taller than a frame, the ground
 # floor at the bottom.
 LEVEL = 42
-CLIMB = 2 * LEVEL
+UPSTAIRS = 2 * LEVEL                 # the vending room's floor, where the lift goes up to
+RAMP_FROM, RAMP_RUN = 20, 80          # in the bunker: the foot of the ramp up into it, and its length
+RAMP_UNDER = 8                        # how far up the ramp, under the bunker's floor, its opening starts
+RAISE = RAMP_RUN // 2                 # the ramp climbs half a row a column, to the bunker's floor
+CLIMB = UPSTAIRS + RAISE
 LEVELS = [0, 0, 0, 1, 1, 1, 2, 2]   # each section's floor where it begins, in floors up from the ground
 TALL = [0, 0, 1, 0, 0, 1, 0, 0]     # how many more floors high it is
 STAIRS_FROM, STAIR_STEP, STAIR_RISE, STAIR_STEPS = 124, 8, 6, 7   # in the shutter hall; the last step is the landing
@@ -81,7 +86,7 @@ class Strip:
     def at(self, i):
         """Section i's floor and ceiling: a floor higher a level up, the ceiling over the top floor it reaches."""
         self.floor = self.ground - LEVEL * LEVELS[i]
-        self.ceil = 20 + LEVEL * (2 - LEVELS[i] - TALL[i])
+        self.ceil = 20 + CLIMB - LEVEL * (LEVELS[i] + TALL[i]) - (RAISE if i == len(SECTIONS) - 1 else 0)
 
     def put(self, x, y, c):
         if 0 <= x < self.w and 0 <= y < self.h:
@@ -582,12 +587,12 @@ def bunker(s, x0, shut=0.3):
     an opening in it. A horizontal blast door slides across the opening to shut the ramp off from the zombies.
     shut is how far it has slid across, from 0 (in its pocket in the floor, open) to 1 (the opening sealed)."""
     entry = s.floor                       # the vending room's floor, where the ramp starts
-    rise, run = 40, 80                    # the ramp climbs half a row a column
+    rise, run = RAISE, RAMP_RUN           # the ramp climbs half a row a column
     slab = 8                              # the bunker floor's thickness
-    rx0 = x0 + 20
+    rx0 = x0 + RAMP_FROM
     rx1 = rx0 + run
     top = entry - rise                    # the bunker's floor
-    ox0, ox1 = rx0 + 8, rx1               # the opening: where the ramp is too high to walk under the floor
+    ox0, ox1 = rx0 + RAMP_UNDER, rx1      # the opening: where the ramp is too high to walk under the floor
     s.ceiling(x0, x0 + SEC, base="N1", seam="R0", speck="N2", panel=60)
     for y in range(s.ceil + 1, top):
         for x in range(x0, x0 + SEC):
@@ -750,7 +755,7 @@ render(strip, 3, 0, SEC, [(zombie, 22, feet - len(zombie), GAME_RGB), (human, 96
 
 # A phone held upright: about 150 columns and twice as many rows. The walls simply go higher.
 tall = build(300 + CLIMB)
-render(tall, 2, 7 * SEC + 40, 7 * SEC + 190, [(human, 7 * SEC + 70, tall.ground - CLIMB + 3 - len(human), GAME_RGB)]) \
+render(tall, 2, 7 * SEC + 40, 7 * SEC + 190, [(human, 7 * SEC + 150, tall.ground - CLIMB + 3 - len(human), GAME_RGB)]) \
     .save(f"{out}/mars_phone.png")
 
 # The airlock's door and the lift's car, shut and down, half way, and open and up.
@@ -760,6 +765,14 @@ sheet = Image.new("RGB", (gates[0].width, (gates[0].height + 8) * len(gates)), (
 for i, p in enumerate(gates):
     sheet.paste(p, (0, i * (p.height + 8)))
 sheet.save(f"{out}/mars_gates.png")
+
+# The bunker's floor door, open, half way across and shut.
+steps = [build(180 + CLIMB, shut=k) for k in (0.0, 0.5, 1.0)]
+doors = [label(render(b, 2, 6 * SEC + 160, 8 * SEC), f"floor door at {k}") for b, k in zip(steps, (0.0, 0.5, 1.0))]
+sheet = Image.new("RGB", (doors[0].width, (doors[0].height + 8) * len(doors)), (5, 6, 11))
+for i, p in enumerate(doors):
+    sheet.paste(p, (0, i * (p.height + 8)))
+sheet.save(f"{out}/mars_bunker.png")
 
 sw = Image.new("RGB", (len(NAMES) * 24, 40), (5, 6, 11))
 d = ImageDraw.Draw(sw)

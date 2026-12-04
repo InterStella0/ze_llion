@@ -27,12 +27,23 @@ export const SECTIONS = 8;
 export const LENGTH = SECTION * SECTIONS;
 
 /**
- * The base climbs: up the stairs in the shutter hall to the tunnel and the airlock one floor up, then up in the lift to
- * the vending room and the bunker one more. `LEVEL` rows a floor; a run of the base climbs `CLIMB`, and the next run
- * starts as high as the last ended. The drawing is `CLIMB` rows taller than the frame, the ground floor at the bottom.
+ * The base climbs: up the stairs in the shutter hall to the tunnel and the airlock one floor up, up in the lift to the
+ * vending room one more (`UPSTAIRS`), and up the ramp into the bunker. `LEVEL` rows a floor; a run of the base climbs
+ * `CLIMB`, and the next run starts as high as the last ended. The drawing is `CLIMB` rows taller than the frame, the
+ * ground floor at the bottom.
  */
 export const LEVEL = 42;
-export const CLIMB = 2 * LEVEL;
+export const UPSTAIRS = 2 * LEVEL;
+/**
+ * The way into the bunker, the last section, in columns from the way in: the foot of the ramp, how long it is (it climbs
+ * half a row a column, under the bunker's floor and up through an opening in it), and where a round ends: the humans
+ * stop there to hold the bunker, and its floor door slides shut over the ramp behind them. The opening starts `under`
+ * columns up the ramp: below that the ramp is under the bunker's floor, low enough to stand on under it.
+ */
+export const RAMP = { from: 7 * SECTION + 20, run: 80, to: 7 * SECTION + 226, under: 8 };
+/** How far the ramp climbs: the bunker's floor is this far above the vending room's. */
+export const RAISE = RAMP.run / 2;
+export const CLIMB = UPSTAIRS + RAISE;
 /** Each section's floor, in floors up from the ground, where it begins, and how many more floors high it is. */
 const LEVELS = [0, 0, 0, 1, 1, 1, 2, 2];
 const TALL = [0, 0, 1, 0, 0, 1, 0, 0];
@@ -60,6 +71,8 @@ export function riseAt(local: number, state: (section: number) => number): numbe
   if (local < STAIRS.from + (STAIRS.steps - 1) * STAIRS.step) return (div(local - STAIRS.from, STAIRS.step) + 1) * STAIRS.rise;
   if (local < SHAFT.from) return LEVEL;
   if (local <= SHAFT.to) return LEVEL + int(state(5) * LEVEL);
+  if (local < RAMP.from) return UPSTAIRS;
+  if (local < RAMP.from + RAMP.run) return UPSTAIRS + div(local - RAMP.from + 1, 2);
   return CLIMB;
 }
 
@@ -113,10 +126,10 @@ class Strip {
     this.glow = new Uint8Array(w * h);
   }
 
-  /** Section `i`'s floor and ceiling: a floor higher a level up, the ceiling over the top floor it reaches. */
+  /** Section `i`'s floor and ceiling: a floor higher a level up, the ceiling over the top floor it reaches (the bunker's over its own raised floor). */
   section(i: number) {
     this.floor = this.ground - LEVEL * LEVELS[i]!;
-    this.ceil = 20 + LEVEL * (2 - LEVELS[i]! - TALL[i]!);
+    this.ceil = 20 + CLIMB - LEVEL * (LEVELS[i]! + TALL[i]!) - (i === SECTIONS - 1 ? RAISE : 0);
   }
 
   private at(x: number, y: number): number {
@@ -587,54 +600,76 @@ function vendingRoom(s: Strip, x0: number) {
 }
 
 /**
- * The way down in the last section, in columns from the way in: where the ramp starts at the floor, how long it slopes
- * (half a row a column), and where the landing at its foot ends. A round ends there: the humans go down and hold it.
+ * The bunker the humans hold: the ramp climbs from the vending room, under the bunker's floor, and comes up through an
+ * opening in it. A horizontal blast door slides across the opening to shut the ramp off from the zombies: `shut` is how
+ * far it has slid, from 0 (in its pocket in the floor, open) to 1 (the opening sealed).
  */
-export const RAMP = { from: 7 * SECTION + 116, run: 52, to: 7 * SECTION + 202 };
-
-function bunker(s: Strip, x0: number) {
+function bunker(s: Strip, x0: number, shut: number) {
+  const entry = s.floor; // the vending room's floor, where the ramp starts
+  const [rise, run] = [RAISE, RAMP.run];
+  const slab = 8; // the bunker floor's thickness
+  const rx0 = x0 + (RAMP.from % SECTION);
+  const rx1 = rx0 + run;
+  const top = entry - rise; // the bunker's floor
+  const [ox0, ox1] = [rx0 + RAMP.under, rx1]; // the opening: where the ramp is too high to walk under the floor
   s.ceiling(x0, x0 + SECTION, N1, R0, N2, 60);
-  for (let y = s.ceil + 1; y < s.floor; y++) {
-    for (let x = x0; x < x0 + SECTION; x++) s.put(x, y, (s.floor - y) % 40 === 0 || (rnd(div(x, 9), div(y, 6)) < 0.22 && dither(x, y, 0.22)) ? N1 : N2);
+  for (let y = s.ceil + 1; y < top; y++) {
+    for (let x = x0; x < x0 + SECTION; x++) s.put(x, y, (top - y) % 40 === 0 || (rnd(div(x, 9), div(y, 6)) < 0.22 && dither(x, y, 0.22)) ? N1 : N2);
   }
-  // A pilaster with a warm light on it, and a pipe down to a switch box.
-  s.rect(x0 + 50, s.ceil + 1, x0 + 90, s.floor - 1, N3);
-  s.rect(x0 + 91, s.ceil + 1, x0 + 92, s.floor - 1, N1);
-  s.tube(x0 + 58, s.floor - 70, 24, D1, D1, N1);
-  s.pool(x0 + 70, s.floor - 70, 70, 60, 2.0);
-  for (let yy = s.ceil + 1; yy < s.floor - 60; yy++) s.put(x0 + 112, yy, R2);
-  s.rect(x0 + 109, s.floor - 60, x0 + 115, s.floor - 52, R2);
-  s.emit(x0 + 112, s.floor - 57, R4, X);
-  s.plate(x0, x0 + SECTION, [N1, N2, N3, D0], [R0, N1, N2]);
-  // The way down: an opening in the floor, a ramp sloping down to the right, and a door at its foot.
-  const [hx0, hx1] = [x0 + (RAMP.from % SECTION), x0 + (RAMP.to % SECTION)];
-  const run = RAMP.run; // the ramp's length; it drops half a row a column
-  const land = s.floor + div(run, 2); // the landing at the foot of the ramp
-  for (let y = s.floor; y < s.h; y++) {
-    for (let x = hx0; x < hx1; x++) s.put(x, y, y < s.floor + 3 ? K : (x - hx0) % 4 === 0 ? S2 : S1); // the passage below
-  }
-  for (let x = hx0; x < hx1; x++) {
-    const top = s.floor + div(Math.min(x - hx0, run), 2);
-    for (let y = top; y < s.h; y++) {
-      const d = y - top;
-      s.put(x, y, d === 0 ? (x - hx0 < run ? D0 : N3) : d < 3 ? ((x + 2 * y) % 5 ? N3 : N2) : dither(x, y, Math.min(1, (d - 3) / 10)) ? R0 : N1);
+  // Under the bunker's floor: the steel passage the ramp climbs out of.
+  for (let y = top; y < entry; y++) for (let x = x0; x < rx1; x++) s.put(x, y, (x - x0) % 4 === 0 ? S2 : S1);
+  s.plate(x0, rx1, [N1, N2, N3, D0], [R0, N1, N2]);
+  for (let x = rx0; x < rx1; x++) {
+    const surface = entry - div(x - rx0 + 1, 2);
+    for (let y = surface; y < entry; y++) {
+      const d = y - surface;
+      s.put(x, y, d === 0 ? D0 : d < 3 ? ((x + 2 * y) % 5 ? N3 : N2) : dither(x, y, Math.min(1, (d - 3) / 10)) ? R0 : N1);
     }
   }
-  s.rect(hx0 - 2, s.floor - 1, hx0 - 1, s.floor + 2, N3); // the lip at the top of the ramp
-  // The door at the bottom: a steel frame under a hazard lintel, with a lit window.
-  const [dx0, dx1] = [hx1 - 18, hx1 - 2];
-  s.hazard(dx0 - 2, s.floor + 3, dx1 + 1, s.floor + 4, 2);
-  s.rect(dx0 - 2, s.floor + 5, dx1 + 1, land - 1, S0);
-  s.rect(dx0, s.floor + 5, dx1 - 1, land - 1, S4);
-  s.rect(dx0 + 7, s.floor + 5, dx0 + 8, land - 1, S2); // where the two leaves meet
-  for (let y = s.floor + 8; y < s.floor + 12; y++) for (const x of [dx0 + 3, dx0 + 4, dx0 + 11, dx0 + 12]) s.emit(x, y, B3, B3);
-  s.pool(div(dx0 + dx1, 2), s.floor + 10, 30, 14, 1.4, hx0, hx1 - 1);
-  // The way out closing at the far right: a blast door coming down.
-  const bx = x0 + 204;
-  s.rect(bx, s.ceil + 1, x0 + SECTION - 1, s.floor - 26, S3);
-  for (let y = s.ceil + 1; y < s.floor - 26; y++) if (y % 8 === 0) s.rect(bx, y, x0 + SECTION - 1, y, S2);
-  s.hazard(bx, s.floor - 33, x0 + SECTION - 1, s.floor - 26);
-  s.rect(bx, s.floor - 25, x0 + SECTION - 1, s.floor - 1, K);
+  // The bunker's floor over the passage, and the shadow under it.
+  for (let y = top; y < top + slab; y++) {
+    const d = y - top;
+    for (let x = x0; x < ox0; x++) s.put(x, y, d === 0 ? D0 : d < 3 && (x + 2 * y) % 5 ? N3 : d < 3 ? N2 : N1);
+  }
+  s.rect(x0, top + slab, ox0 - 1, top + slab, K);
+  s.rect(ox0 - 1, top, ox0 - 1, top + slab - 1, N3); // the opening's edge
+  // The bunker's floor past the opening, solid down to the entry's floor.
+  s.floor = top;
+  s.plate(ox1, x0 + SECTION, [N1, N2, N3, D0], [R0, N1, N2]);
+  s.rect(ox1, top + 9, x0 + SECTION - 1, entry - 1, N1);
+  s.rect(ox1, top, ox1, top + slab - 1, N3);
+  // The blast door: a steel slab sliding out of its pocket in the floor, its leading edge striped.
+  const lead = ox1 - int((ox1 - ox0) * shut);
+  if (lead < ox1) {
+    for (let y = top; y < top + 6; y++) {
+      const d = y - top;
+      for (let x = lead; x < ox1; x++) s.put(x, y, d === 0 ? S5 : d === 5 ? S1 : (x - lead) % 12 ? S3 : S2);
+    }
+    s.hazard(lead, top + 1, Math.min(ox1 - 1, lead + 5), top + 4, 2);
+    s.rect(lead, top + 6, ox1 - 1, top + 6, K); // its shadow on the ramp
+  }
+  s.rect(ox1 - 2, top + 1, ox1 + 2, top + 4, S0); // the pocket's mouth
+  // A red lamp on the wall over the opening, warning the door is closing.
+  const lx = div(ox0 + ox1, 2);
+  s.rect(lx - 4, top - 30, lx + 4, top - 29, S1);
+  for (const [y, half] of [[top - 34, 2], [top - 33, 3], [top - 32, 3], [top - 31, 3]] as const) {
+    for (let x = lx - half; x <= lx + half; x++) s.emit(x, y, Math.abs(x - lx) < half ? R4 : R3, X);
+  }
+  s.pool(lx, top - 32, 44, 30, 1.4);
+  // Inside: a pilaster with a warm light, a pipe down to a switch box, and the end wall the humans hold against.
+  s.rect(x0 + 116, s.ceil + 1, x0 + 152, top - 1, N3);
+  s.rect(x0 + 153, s.ceil + 1, x0 + 154, top - 1, N1);
+  s.tube(x0 + 122, top - 60, 24, D1, D1, N1);
+  s.pool(x0 + 134, top - 60, 70, 60, 2.0);
+  for (let yy = s.ceil + 1; yy < top - 50; yy++) s.put(x0 + 188, yy, R2);
+  s.rect(x0 + 185, top - 50, x0 + 191, top - 42, R2);
+  s.emit(x0 + 188, top - 47, R4, X);
+  s.rect(x0 + 226, s.ceil + 1, x0 + SECTION - 1, top - 1, N1);
+  s.rect(x0 + 226, s.ceil + 1, x0 + 226, top - 1, N3);
+  for (let y = s.ceil + 4; y < top - 2; y += 10) {
+    s.put(x0 + 232, y, N2);
+    s.put(x0 + 236, y, N2);
+  }
 }
 
 const DRAW: ((s: Strip, x0: number, state: number) => void)[] = [redYard, cargoBay, shutterHall, concreteTunnel, airlock, lift, vendingRoom, bunker];

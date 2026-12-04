@@ -1,12 +1,13 @@
 // All rights reserved, not under the AGPL: see ASSETS.md.
 /**
  * Whether the game draws the Mars base as mars.py does: `bun design/environments/check.ts`. It has the script build the
- * base for a frame 180 rows high, with the airlock's door and the lift's car shut, half way and open, and compares every
- * pixel, and every glow, with the game's own drawing (src/web/pixel/themes/mars.ts). Run it after changing either.
+ * base for a frame 180 rows high, with the airlock's door, the lift's car and the bunker's floor door shut, half way and
+ * open, and compares every pixel, and every glow, with the game's own drawing (src/web/pixel/themes/mars.ts). Run it
+ * after changing either.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { CLIMB, COLORS, GATES, SECTIONS, SECTION, drawSection } from "../../src/web/pixel/themes/mars";
+import { CLIMB, COLORS, GATES, RAMP, SECTIONS, SECTION, drawSection } from "../../src/web/pixel/themes/mars";
 
 const H = 180 + CLIMB;
 const STATES = [0, 0.5, 1];
@@ -17,7 +18,7 @@ sys.argv = ["mars.py", ${JSON.stringify(dir)}]
 script = runpy.run_path(${JSON.stringify(`${import.meta.dir}/mars.py`)})
 out = []
 for k in ${JSON.stringify(STATES)}:
-    s = script["build"](${H}, k, k)
+    s = script["build"](${H}, k, k, k)
     out.append({"floor": s.floor, "g": s.g, "glow": [[x, y, c] for (x, y), c in s.glow.items()]})
 print(json.dumps(out))
 `;
@@ -32,7 +33,7 @@ for (const [n, want] of wants.entries()) {
   const state = STATES[n]!;
   const glows = new Map(want.glow.map(([x, y, c]) => [`${x},${y}`, c]));
   for (let i = 0; i < SECTIONS; i++) {
-    const { color, glow } = drawSection(i, H, want.floor, GATES.some((gate) => gate.section === i) ? state : 0);
+    const { color, glow } = drawSection(i, H, want.floor, GATES.some((gate) => gate.section === i) || i === Math.floor(RAMP.from / SECTION) ? state : 0);
     for (let y = 0; y < H; y++) {
       for (let k = 0; k < SECTION; k++) {
         const x = i * SECTION + k;

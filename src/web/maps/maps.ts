@@ -1,6 +1,7 @@
 import { dayOf, numberOf } from "../../shared/day";
 import { en } from "../../shared/words/en";
 import { THEMES, riseAt, themeOf, type Theme } from "../pixel/themes";
+import { createPreview } from "./preview";
 import { createWalker, type Walker } from "./walker";
 
 /**
@@ -311,3 +312,6 @@ walker = createWalker(
   },
   player,
 );
+createPreview({ theme: themeNow, zoom: () => shown, canvas, strip }, walker, player);
+// Its row takes height from the strip: the zoom that fits is found again.
+if (!settings.zoom) changed();

@@ -1,11 +1,13 @@
 import { PALETTE, SPRITE_COLORS } from "../pixel/frame";
-import { HUMANS, type Human } from "../pixel/humans";
-import { humanRows, humanWalk, standing, type HumanKind } from "../pixel/people";
+import { SUITS } from "../../shared/suits";
+import { t } from "../language";
+import { humanGlow, humanRows, humanWalk, standing } from "../pixel/people";
+import { skinOf } from "../pixel/skins";
 import type { Theme } from "../pixel/themes";
 
 /**
  * A human on the map viewer (`/dev/maps`) to walk along it with the keys, as the game moves them: on the floor under
- * their middle, up the stairs, held at a gate until it is done, carried up by the lift, and down the ramp at the end.
+ * their middle, up the stairs, held at a gate until it is done, carried up by the lift, and up the ramp into the bunker at the end.
  * Gates are set off as the human comes to them and set again once they are back before them, as in the game.
  */
 
@@ -38,10 +40,16 @@ export type Walker = {
   place: () => void;
   /** Back to the way in, every gate shut. */
   reset: () => void;
+  /** Where the human's middle is, in columns from the way in; the row their feet are on in the drawing; and their suit. */
+  along: () => number;
+  feet: () => number;
+  suit: () => number;
+  /** How far a section's gate is drawn as gone: the slider's or the human's, whichever is further. */
+  shown: (section: number) => number;
 };
 
 const STORED = "ze_llion.dev.maps.walker";
-type Saved = { along: number; kind: HumanKind; ramp: boolean };
+type Saved = { along: number; suit: number; ramp: boolean };
 function load(): Partial<Saved> {
   try {
     return JSON.parse(localStorage.getItem(STORED) ?? "{}") as Partial<Saved>;
@@ -53,7 +61,7 @@ function load(): Partial<Saved> {
 export function createWalker(map: MapView, controls: HTMLElement): Walker {
   const saved = load();
   let along = saved.along ?? MIDDLE + 20;
-  let kind: HumanKind = saved.kind && saved.kind in HUMANS ? saved.kind : "armoured";
+  let suit = Number.isInteger(saved.suit) && saved.suit! >= 0 && saved.suit! < SUITS ? saved.suit! : 0;
   let takeRamp = saved.ramp ?? true;
   let facing = 1;
   /** Whether the human moved in the last step, and so walks rather than standing, and how far they have walked. */
@@ -72,9 +80,9 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
   map.strip.append(sprite);
 
   const pick = document.createElement("select");
-  for (const name of Object.keys(HUMANS)) pick.append(new Option(name, name));
-  pick.value = kind;
-  pick.addEventListener("change", () => ((kind = pick.value as HumanKind), save(), draw()));
+  for (let one = 0; one < SUITS; one++) pick.append(new Option(`${t().suits.names[one]} (${skinOf(one).kind})`, String(one)));
+  pick.value = String(suit);
+  pick.addEventListener("change", () => ((suit = Number(pick.value)), save(), draw()));
   const ramp = document.createElement("input");
   ramp.type = "checkbox";
   ramp.checked = takeRamp;
@@ -90,12 +98,12 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
     return made;
   };
   const rampLabel = label("", ramp);
-  rampLabel.append(" Take the ramp");
+  rampLabel.append(" Stop in the bunker");
   controls.append(label("Player ", pick), rampLabel, back, where);
 
   function save() {
     try {
-      localStorage.setItem(STORED, JSON.stringify({ along, kind, ramp: takeRamp } satisfies Saved));
+      localStorage.setItem(STORED, JSON.stringify({ along, suit, ramp: takeRamp } satisfies Saved));
     } catch {}
   }
 
@@ -107,19 +115,16 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
     const at = gates.get(section);
     return gate && at !== undefined ? Math.min(1, Math.max(0, (time - at - gate.wait) / gate.open)) : 0;
   };
-  /** What the map is drawn with: the slider or the human, whichever has it further gone. */
+  /** What the map is drawn with: the slider or the human, whichever has it further gone. The bunker's floor door goes with the slider. */
   const shown = (section: number) => {
     const theme = map.theme();
-    return theme.gates.some((gate) => gate.section === section) ? Math.max(map.slider(), gateOf(section)) : 0;
+    const moves = theme.gates.some((gate) => gate.section === section) || section === Math.floor(theme.ramp.from / theme.section);
+    return moves ? Math.max(map.slider(), gateOf(section)) : 0;
   };
 
-  /** Rows above the ground floor the floor is under the human's middle, and rows under it on the ramp. */
+  /** Rows above the ground floor the floor is under the human's middle, up the ramp into the bunker too. */
   function floorAt(col: number): number {
-    const theme = map.theme();
-    const local = col % length();
-    let rows = theme.rise(local, shown);
-    if (takeRamp && local >= theme.ramp.from && local < theme.ramp.to) rows -= Math.floor(Math.min(local - theme.ramp.from, theme.ramp.run) / 2);
-    return rows;
+    return map.theme().rise(col % length(), shown);
   }
 
   /** Where the human may go towards `to`: gates are set off as they are come to and hold the human back till done. */
@@ -131,7 +136,7 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
         if (to >= gate.trigger && !gates.has(gate.section)) gates.set(gate.section, time);
         if (from <= gate.stop && to > gate.stop && Math.max(map.slider(), gateOf(gate.section)) < 1) to = gate.stop;
       }
-      // Down the ramp the round ends, at the door at its foot.
+      // Up the ramp, in the bunker, the round ends: the humans stop at its end wall to hold it.
       if (takeRamp && from < theme.ramp.to && to > theme.ramp.to - MIDDLE - 2) to = Math.max(from, Math.min(to, theme.ramp.to - MIDDLE - 2));
     }
     return Math.max(MIDDLE, Math.min(map.columns() - MIDDLE - 1, to));
@@ -158,13 +163,12 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
 
   function draw() {
     const zoom = map.zoom();
-    const human: Human = HUMANS[kind];
-    const idle = walking ? humanWalk(kind, walked) : humanRows(kind, time, 0, false);
+    const idle = walking ? humanWalk(suit, walked) : humanRows(suit, time, 0, false);
     const rows = facing < 0 ? idle.map((row) => [...row].reverse().join("")) : idle;
     const w = rows[0]!.length;
     const left = Math.round(along) - MIDDLE;
     const feet = map.ground() - floorAt(Math.round(along));
-    const { top } = standing(kind, left, feet, rows);
+    const { top } = standing(suit, left, feet, rows);
     if (sprite.width !== w || sprite.height !== rows.length) [sprite.width, sprite.height] = [w, rows.length];
     const ctx = sprite.getContext("2d")!;
     ctx.clearRect(0, 0, w, rows.length);
@@ -176,7 +180,8 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
       }),
     );
     // The suit's glow, roughly as the game blooms it.
-    sprite.style.filter = human.glow ? `drop-shadow(0 0 ${zoom * 1.5}px ${PALETTE[SPRITE_COLORS[human.glow]!]}aa)` : "";
+    const glow = humanGlow(suit);
+    sprite.style.filter = glow ? `drop-shadow(0 0 ${zoom * 1.5}px ${PALETTE[SPRITE_COLORS[glow]!]}aa)` : "";
     Object.assign(sprite.style, {
       left: `${map.canvas.offsetLeft + left * zoom}px`,
       top: `${map.canvas.offsetTop + top * zoom}px`,
@@ -247,5 +252,5 @@ export function createWalker(map: MapView, controls: HTMLElement): Walker {
     save();
   }
 
-  return { gate: gateOf, place: draw, reset };
+  return { gate: gateOf, place: draw, reset, along: () => along, feet: () => map.ground() - floorAt(Math.round(along)), suit: () => suit, shown };
 }

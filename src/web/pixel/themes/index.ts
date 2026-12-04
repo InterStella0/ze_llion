@@ -20,8 +20,8 @@ export type Theme = {
    * `state` is how far the section's gate has gone, from 0 to 1.
    */
   draw: (i: number, height: number, ground: number, state: number) => mars.Drawn;
-  /** The way down a round ends at, in columns from the way in, in the first run of the sections: see `mars.RAMP`. */
-  ramp: { from: number; run: number; to: number };
+  /** The ramp up into the bunker a round ends at, in columns from the way in, in the first run of the sections: see `mars.RAMP`. */
+  ramp: { from: number; run: number; to: number; under: number };
   /** How many rows a run of the sections climbs: the next run starts as high as the last ended. */
   climb: number;
   /** How many rows above the start of its run the floor is, `local` columns into it, with its gates as `state` says. */
@@ -55,14 +55,6 @@ export function riseAt(theme: Theme, along: number, state: GateState = SHUT): nu
   const length = theme.section * theme.sections;
   const run = Math.floor(along / length);
   return run * theme.climb + theme.rise(along - run * length, (section) => state(run, section));
-}
-
-/** How many rows under the floor the ground is `along` columns from the way in: on the ramp it slopes down to its landing. */
-export function dropAt(theme: Theme, along: number): number {
-  const length = theme.section * theme.sections;
-  const at = (((along % length) + length) % length) - theme.ramp.from;
-  if (at < 0 || along < 0 || at >= theme.ramp.to - theme.ramp.from) return 0;
-  return Math.floor(Math.min(at, theme.ramp.run) / 2);
 }
 
 /** The game's own colours come first: the themes' come after them, each theme's after the one before. */

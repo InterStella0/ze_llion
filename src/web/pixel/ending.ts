@@ -7,10 +7,10 @@ import { t } from "../language";
 import { CHAOS_AIR_SECONDS, humansWon, lostDive, survivors, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { Frame, dither, hash, still, type Light } from "./frame";
-import { FRY, LAMP_DEAD, drawLitLamp, lampLight } from "./scene";
-import { tierGlow, tierInk, tierNote, tierOf } from "./tiers";
-import { SUIT_COLORS, suitRows } from "./suits";
-import { humanGlow, humanOf, humanRows } from "./people";
+import { SMALL_TRIGGER_UNPRESSED, TRIGGER_UNPRESSED, drawPressedTrigger, pressedTrigger, triggerLight } from "./triggers";
+import { tierGlow, tierInk, tierNote } from "./tiers";
+import { SUIT_COLORS } from "./skins";
+import { humanGlow, humanRows } from "./people";
 import { ZOMBIES } from "./zombies";
 import { drawMark } from "./ui";
 import type { Wardrobe } from "./wardrobe";
@@ -23,8 +23,8 @@ export const isRoom = (log: Log): log is RoomLog => "divers" in log;
 /** `answer` is null when the air ran out first. `answers` are all of a swarm's right answers to the prompt, the rarest first. */
 export type Hung = { prompt: string; pack: string | null; answer: string | null; rarity: number; answers?: string[] };
 type Diver = RoomLog["divers"][number];
-/** A string of lamps on screen: `count` lamps of one line from its `from`th, hung on a rope at `y`. */
-type Row = { line: number; from: number; count: number; y: number; sag: number };
+/** A row of triggers on screen: `count` triggers of one line from its `from`th, wired to a conduit along the wall at `y`. */
+type Row = { line: number; from: number; count: number; y: number };
 type Lamp = { line: number; lamp: number };
 /** A lamp, a suit the dive unlocked, the line that shares a daily dive's result, or the line back. */
 type Spot = Lamp | { suit: number } | "share" | "back";
@@ -44,13 +44,9 @@ const WORDS_AT = { head: 0, under: 0.1, names: 0.2, details: 0.3, back: 0.45 };
 const WORDS_SECONDS = 0.4;
 /** How far a part of the words that comes in at `at` has come, `after` seconds after the lamps arrived: 1 once it is whole. */
 const coming = (after: number, at: number) => (after - at) / WORDS_SECONDS;
-/** How many pixels a lamp's chain hangs from the rope. */
-const CHAIN = 4;
+/** How many pixels of cable run from the conduit down to a trigger's panel. */
+const CABLE = 4;
 const UNDER = [".a.", "aaa"];
-/** The small lamps of a room's rows on a wide screen, where six rows of full lamps would not fit. */
-/** By tier, as the full lamps burn (`FLAMES` in scene.ts). */
-const PIPS_LIT = [[".R.", "ror", "ror", ".R."], [".R.", "oao", "oao", ".R."], [".R.", "aca", "aca", ".R."], [".R.", "TmT", "TmT", ".R."], [".R.", "mwm", "mwm", ".R."]];
-const PIP_DEAD = [".5.", "5.5", "5.5", ".5."];
 const EYE = (look: number) => [".7x7.", ["x0x77", "7x0x7", "77x0x"][look + 1]!, ".777."];
 const EYE_SHUT = [".....", ".rrr.", "....."];
 /** Where the eyes open, as shares of the screen's width and height: in the dark the words and lamps leave free. */
@@ -107,8 +103,7 @@ function portrait(rows: string[], size = AVATAR - 2): string[] {
   return rows.slice(top, top + size).map((row) => Array.from({ length: size }, (_, i) => row[left + i] ?? ".").join(""));
 }
 const humanAvatar = (suit: number) => {
-  const kind = humanOf(suit);
-  return { avatar: portrait(humanRows(kind, 0, 0, true)), glows: humanGlow(kind) };
+  return { avatar: portrait(humanRows(suit, 0, 0, true)), glows: humanGlow(suit) };
 };
 const zombieAvatar = (name: string) => {
   const all = Object.values(ZOMBIES);
@@ -364,11 +359,11 @@ export class Ending {
       const per = wide || this.glance ? count : 5;
       const under = isRoom(this.log) ? 0 : (this.log.chaos ? 8 : 0) + (this.log.daily ? 16 : 0);
       const top = this.bannerTop(W) + BANNER + 12 + under;
-      return Array.from({ length: Math.ceil(count / per) }, (_, i) => ({ line: 0, from: i * per, count: Math.min(per, count - i * per), y: top + i * 60, sag: 8 }));
+      return Array.from({ length: Math.ceil(count / per) }, (_, i) => ({ line: 0, from: i * per, count: Math.min(per, count - i * per), y: top + i * 60 }));
     }
     const { top, pitch, fit } = this.roomLayout(frame);
     const shown = this.columns(W).shown;
-    return this.divers.slice(0, fit).map((_, line) => ({ line, from: this.offset, count: Math.max(0, Math.min(shown, this.lines[line]!.length - this.offset)), y: top + line * pitch, sag: 2 }));
+    return this.divers.slice(0, fit).map((_, line) => ({ line, from: this.offset, count: Math.max(0, Math.min(shown, this.lines[line]!.length - this.offset)), y: top + line * pitch }));
   }
 
   private roomLayout(frame: Frame) {
@@ -493,20 +488,22 @@ export class Ending {
     let order = 0;
     const room = this.divers.length > 0;
     const small = room && this.roomLayout(frame).small;
-    const chain = small ? 2 : CHAIN;
+    const cable = small ? 2 : CABLE;
     for (const row of rows) {
       const cols = this.columns(W);
       const gap = room ? cols.gap : Math.min(wide ? 28 : 34, Math.floor((W - 16) / Math.max(1, row.count)));
       const xs = Array.from({ length: row.count }, (_, k) => (room ? cols.left + k * gap + ((gap - 5) >> 1) : Math.round(W / 2 + (k - (row.count - 1) / 2) * gap) - 2));
       const left = room ? cols.left - 4 : 0;
-      const ropeAt = (x: number) => row.y + Math.round(row.sag * (1 - ((x - (left + W) / 2) / ((W - left) / 2)) ** 2));
+      // A lost run's conduit is torn off after its last trigger, the cable hanging loose out of it.
       const cut = lost && row.from + row.count === this.lines[0]!.length ? xs.at(-1)! + 9 : W;
       if (since > RISE_FROM) {
         for (let x = left; x < cut; x++) {
-          const near = since > arrived && xs.some((lx, k) => this.lines[row.line]![row.from + k]!.answer && Math.abs(lx + 2 - x) < 6);
-          frame.put(x, ropeAt(x), near ? (x % 3 === 2 ? 13 : 14) : x % 3 === 2 ? 3 : 4);
+          const live = since > arrived && xs.some((lx, k) => this.lines[row.line]![row.from + k]!.answer && Math.abs(lx + 2 - x) < 6);
+          const clamp = (x - left) % 24 === 12;
+          frame.put(x, row.y, clamp ? 6 : live ? 14 : 5);
+          frame.put(x, row.y + 1, clamp ? 5 : live ? 13 : 3);
         }
-        if (cut < W) for (let j = 1; j < 12; j++) frame.put(cut + (j > 7 ? 1 : 0), ropeAt(cut) + j, j % 3 === 2 ? 3 : 4);
+        if (cut < W) for (let j = 2; j < 12; j++) frame.put(cut + (j > 7 ? 1 : 0), row.y + j, j % 3 === 2 ? 3 : 4);
       }
       this.reveal(frame, coming(since - arrived, WORDS_AT.names));
       if (room) this.drawName(frame, row, since > arrived);
@@ -516,30 +513,27 @@ export class Ending {
         const hung = this.lines[row.line]![lamp]!;
         const rarity = glow(hung);
         const on = !this.glance && isLamp(this.focus) && this.focus.line === row.line && this.focus.lamp === lamp;
-        const top = ropeAt(lx + 2);
+        const top = row.y + 1;
         const t = Math.max(0, Math.min(1, (since - RISE_FROM - stagger * order++) / RISE_SECONDS));
         if (t <= 0) return;
-        const y = Math.round(top + chain + 1 + (1 - ease(t)) * (H - top + 10));
-        if (t >= 1) for (let j = 1; j <= chain; j++) frame.put(lx + 2, top + j, hung.answer ? (j % 2 ? 13 : 12) : 3);
+        const y = Math.round(top + cable + 1 + (1 - ease(t)) * (H - top + 10));
+        if (t >= 1) for (let j = 1; j <= cable; j++) frame.put(lx + 2, top + j, hung.answer ? (j % 2 ? 13 : 12) : 3);
         frame.block = 166;
         if (small) {
           frame.emit = hung.answer ? 60 + rarity * 1.9 : 0;
-          frame.sprite(hung.answer ? PIPS_LIT[tierOf(rarity)]! : PIP_DEAD, lx + 1, y, hung.answer ? "oacTmw" : undefined);
+          const pressed = pressedTrigger(rarity, true);
+          frame.sprite(hung.answer ? pressed.rows : SMALL_TRIGGER_UNPRESSED, lx + 1, y, hung.answer ? pressed.glow : undefined);
           frame.emit = 0;
-          if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + rarity * 0.12, rgb: lampLight(rarity), strength: 0.06 + (rarity / 100) * 0.25 });
+          if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + rarity * 0.12, rgb: triggerLight(rarity), strength: 0.06 + (rarity / 100) * 0.25 });
         } else if (hung.answer && chaos && hash(lamp * 13 + 5, Math.floor(time * 9)) < 0.06) {
-          drawLitLamp(frame, rarity, lx, y, time, true);
+          drawPressedTrigger(frame, rarity, lx, y, time, true);
         } else if (hung.answer) {
           frame.emit = 100 + rarity;
-          drawLitLamp(frame, rarity, lx, y, time);
-          if (!room) {
-            frame.emit = 150;
-            frame.sprite(FRY, lx + 1, y + 8);
-          }
+          drawPressedTrigger(frame, rarity, lx, y, time);
           frame.emit = 0;
           // Rows of a room hang close together, and their light would run into one glare.
-          lights.push({ x: lx + 2.5, y: y + 3, radius: (12 + rarity * 0.22) * (room ? 0.8 : 1.3), rgb: lampLight(rarity), strength: (0.1 + (rarity / 100) * 0.4) * (room ? 0.6 : 1) });
-        } else frame.sprite(LAMP_DEAD, lx, y);
+          lights.push({ x: lx + 2.5, y: y + 3, radius: (12 + rarity * 0.22) * (room ? 0.8 : 1.3), rgb: triggerLight(rarity), strength: (0.1 + (rarity / 100) * 0.4) * (room ? 0.6 : 1) });
+        } else frame.sprite(TRIGGER_UNPRESSED, lx, y);
         frame.block = -1;
         if (on) this.point = { x: lx + 2, y: y + 3 };
         if (since < arrived) return;
@@ -637,13 +631,13 @@ export class Ending {
       const risen = ease(Math.min(1, since / SUIT_RISE));
       const on = !this.glance && typeof this.focus === "object" && "suit" in this.focus && this.focus.suit === suit;
       const bob = risen >= 1 ? Math.round(Math.sin(time * 1.6 + i * 2)) : 0;
-      const sprite = suitRows(suit);
+      const sprite = humanRows(suit, time, i, false);
       const y = feet - sprite.length + Math.round((1 - risen) * SUIT_FROM) + bob;
       this.burst(frame, cx, feet - 14, since, i);
       this.twinkle(frame, cx, feet - 14, time, i, risen);
       this.reveal(frame, risen);
       frame.emit = on ? 50 : 30;
-      frame.sprite(sprite, cx - (sprite[0]!.length >> 1), y);
+      frame.sprite(sprite, cx - (sprite[0]!.length >> 1), y, humanGlow(suit));
       frame.emit = 0;
       frame.veil = null;
       lights.push({ x: cx, y: feet - 14, radius: 26 + (on ? 6 : 0), rgb: [255, 190, 110], strength: (on ? 0.4 : 0.28) * risen });

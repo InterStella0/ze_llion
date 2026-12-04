@@ -3,7 +3,7 @@ import { TIERS, type Account, type GuestSuits } from "../../shared/types";
 import { t } from "../language";
 import type { AccountPanel } from "./account";
 import { isRoom, type Log } from "./ending";
-import { suitRows } from "./suits";
+import { humanRows } from "./people";
 import type { Part, Step, Ui } from "./ui";
 
 const WORN = "ze_llion.suit";
@@ -125,7 +125,7 @@ export class Wardrobe {
       const has = this.has(suit);
       const worn = suit === this.worn;
       const way = words.ways[suit - COLOR_SUITS] ?? "";
-      return { kind: "suit", id: `suit:${suit}`, rows: suitRows(suit), dark: !has, worn, press: () => this.wear(suit), says: has ? words.says(words.names[suit]!, worn) : words.lockedSays(way) };
+      return { kind: "suit", id: `suit:${suit}`, rows: humanRows(suit, 0, 0, true), dark: !has, worn, press: () => this.wear(suit), says: has ? words.says(words.names[suit]!, worn) : words.lockedSays(way) };
     });
     // The foot tells of the suit in focus, or of the one worn while the pointer is over nothing.
     const shown = ALL.find((suit) => this.ui.focused(`suit:${suit}`)) ?? this.worn;

@@ -158,6 +158,14 @@ const NARROWEST = 144;
  */
 const WIDE_LAYOUT = 300;
 
+/**
+ * Screen pixels per pixel of the frame, for a window `seen` pixels across and `full` high, with `ratio` device pixels to
+ * a screen pixel. Upright, in whole device pixels so that every pixel of the frame is as big as the next.
+ */
+export function frameScale(seen: number, full: number, ratio: number): number {
+  return full > seen ? Math.max(2, Math.min(Math.floor((seen * ratio) / NARROWEST), Math.floor((full * ratio) / 216), Math.floor(3 * ratio)) / ratio) : Math.max(2, Math.floor(Math.min(seen / 240, full / 180, seen / WIDE_LAYOUT)));
+}
+
 /** The part of the window that can be seen, in screen pixels from the top left of the page: a phone's keyboard hides the rest. */
 export function visible() {
   const view = window.visualViewport;
@@ -224,9 +232,7 @@ export class Display {
     if (seen !== this.tallest.width || !matchMedia("(pointer: coarse)").matches) this.tallest = { width: seen, height: tall };
     this.tallest.height = Math.max(this.tallest.height, tall);
     const full = this.tallest.height;
-    const ratio = devicePixelRatio || 1;
-    // Upright, in whole device pixels so that every pixel of the frame is as big as the next.
-    const scale = full > seen ? Math.max(2, Math.min(Math.floor((seen * ratio) / NARROWEST), Math.floor((full * ratio) / 216), Math.floor(3 * ratio)) / ratio) : Math.max(2, Math.floor(Math.min(seen / 240, full / 180, seen / WIDE_LAYOUT)));
+    const scale = frameScale(seen, full, devicePixelRatio || 1);
     this.scale = scale;
     // A window with no size (as some phones report for a moment) keeps the frame of one pixel: an empty image cannot be made.
     const width = Math.max(1, Math.ceil(seen / scale));

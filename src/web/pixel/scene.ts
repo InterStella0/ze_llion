@@ -11,8 +11,8 @@ import { humansLeft, shown, stillHuman, type Crowd } from "../crowd";
 import { ZOMBIES } from "./zombies";
 import { drawFeed } from "./feed";
 import { tierGlow, tierInk, tierNote, tierOf } from "./tiers";
-import { drawBackdrop, dropAt, riseAt, todaysTheme, type GateState, type Theme } from "./themes";
-import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, beam, humanGlow, humanOf, humanRows, humanWalk, standing, walkRows } from "./people";
+import { drawBackdrop, riseAt, todaysTheme, type GateState, type Theme } from "./themes";
+import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, beam, humanGlow, humanRows, humanWalk, standing, walkRows } from "./people";
 import { drawCrown, drawMark, drawMuted } from "./ui";
 
 /**
@@ -26,31 +26,43 @@ function colOf(depth: number): number {
 function depthAt(col: number): number {
   return (col / 50 + Math.sqrt(2000)) ** 2 - 2000;
 }
+/**
+ * For the map viewer (`/dev/maps`): the depth at which, alone on a map in a frame `width` across, the human has their
+ * middle `along` columns from the way in. Never above the surface, so the first columns are seen as a dive starts.
+ */
+export function depthOnMap(along: number, width: number): number {
+  const diverX = width >= 300 ? MAP_DIVER_X : Math.round(width * 0.58);
+  return Math.max(0, depthAt(along - 10 - diverX - 24));
+}
 const CHAIN_X = 84;
 /** The screen column of the left edge of the diver in focus: the world moves past them. */
 const DIVER_X = 84;
 /** In a glance the diver stands this far in from the right edge, and the words stand left of it. */
 const GLANCE_LINE = 28;
 /**
- * On a map a dive ends as a ZE round does: the humans run on to the ramp, down it to the door at its foot, and hold it.
- * They run on `RUN_ON_COLUMNS` columns in `RUN_ON` seconds; the screen goes dark for `CUT` either side of the cut to the
- * ramp, which comes into view with the player `RAMP_LEAD` columns before its top; `RAMP_DOWN` seconds later the player
- * stops `RAMP_STOP` columns before the landing's end, and the humans turn to hold it. A ramp within `RAMP_NEAR` columns
- * is run all the way to, with no cut.
+ * On a map a dive ends as a ZE round does: the humans run on to the ramp, up it into the bunker, and turn to hold it.
+ * They shoot the zombies coming up the ramp for `BUNKER_WAIT` seconds, and then its floor door slides shut over the ramp
+ * in `BUNKER_SHUT` seconds, shoving them back down under the floor, where they are stuck. They run on `RUN_ON_COLUMNS` columns in
+ * `RUN_ON` seconds; the screen goes dark for `CUT` either side of the cut to the ramp, which comes into view with the
+ * player `RAMP_LEAD` columns before its top; `RAMP_UP` seconds later the player stops `RAMP_STOP` columns before the
+ * bunker's end wall, and the humans turn to hold it. A ramp within `RAMP_NEAR` columns is run all the way to, with no cut.
+ * If too few humans are left to hold it, the door stays open.
  */
 const RUN_ON = 1.1;
 const RUN_ON_COLUMNS = 120;
 const CUT = 0.3;
-const RAMP_DOWN = 2.2;
+const RAMP_UP = 2.2;
+const BUNKER_WAIT = 1.2;
+const BUNKER_SHUT = 1.2;
 const RAMP_LEAD = 120;
 const RAMP_STOP = 22;
 const RAMP_NEAR = 360;
 /**
  * The zombies that come after the humans to the ramp, from `ZOMBIES_FROM` columns before its top, one every
- * `ZOMBIE_EVERY` seconds, walking `ZOMBIE_SPEED` columns a second.
+ * `ZOMBIE_EVERY` seconds, walking `ZOMBIE_SPEED` columns a second: the first is at the ramp as the humans turn.
  */
 const ATTACKERS = ["shambler", "hoodie", "brute", "skeleton", "parasite", "shambler", "demon", "hoodie"] as const;
-const ZOMBIES_FROM = 150;
+const ZOMBIES_FROM = 110;
 const ZOMBIE_EVERY = 0.45;
 const ZOMBIE_SPEED = 40;
 
@@ -61,7 +73,7 @@ type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number; wal
 
 /**
  * Where the camera is `t` seconds into the end of a dive that stopped at column `from`, how dark the cut makes the
- * screen, how long the humans have held the ramp (0 until they are down it), and the column its top is at.
+ * screen, how long the humans have held the bunker (0 until they are up the ramp), and the column the ramp's top is at.
  */
 function escape(theme: Theme, from: number, startCol: number, t: number): Escape {
   const loop = theme.section * theme.sections;
@@ -69,11 +81,11 @@ function escape(theme: Theme, from: number, startCol: number, t: number): Escape
   const stop = startCol + theme.ramp.to - RAMP_STOP - 10;
   const k = Math.max(0, Math.ceil((from + 30 - stop) / loop));
   const end = stop + k * loop;
-  const top = startCol + theme.ramp.from + k * loop;
-  const hold = Math.max(0, t - RUN_ON - CUT - RAMP_DOWN);
+  const top = startCol + theme.ramp.from + theme.ramp.run + k * loop;
+  const hold = Math.max(0, t - RUN_ON - CUT - RAMP_UP);
   const chase = Math.max(0, t - RUN_ON - CUT);
   if (end - from <= RAMP_NEAR) {
-    const p = Math.min(1, t / (RUN_ON + CUT + RAMP_DOWN));
+    const p = Math.min(1, t / (RUN_ON + CUT + RAMP_UP));
     return { camera: from + (end - from) * (1 - (1 - p) ** 2), dark: 0, hold, chase, top };
   }
   if (t < RUN_ON) {
@@ -81,7 +93,7 @@ function escape(theme: Theme, from: number, startCol: number, t: number): Escape
     return { camera: from + RUN_ON_COLUMNS * p * p, dark: Math.max(0, (t - RUN_ON + CUT) / CUT), hold, chase, top };
   }
   const lead = top - RAMP_LEAD;
-  const p = Math.min(1, (t - RUN_ON) / (CUT + RAMP_DOWN));
+  const p = Math.min(1, (t - RUN_ON) / (CUT + RAMP_UP));
   return { camera: lead + (end - lead) * (1 - (1 - p) ** 2), dark: Math.max(0, 1 - (t - RUN_ON) / CUT), hold, chase, top };
 }
 
@@ -536,6 +548,8 @@ export class Scene {
   rise = 0;
   /** On a map, the gates the humans have come to, by the run of the map they are in and their section: when, and where it was. */
   private gates = new Map<string, { at: number; trigger: number }>();
+  /** The map viewer's (`/dev/maps`) own gates, which it moves itself: given, the scene sets off none of its own. */
+  gatesShown: GateState | null = null;
   /** The middle of the diver in focus, on the frame, as last drawn. */
   focus = { x: 0, y: 0 };
   /** How starved of air the diver is, from 0 (fine) to 1 (out). */
@@ -567,9 +581,15 @@ export class Scene {
     if (crew || !theme || (game.phase !== "ascent" && game.phase !== "done")) this.escaping = null;
     if (!theme) this.gates.clear();
     const loop = theme ? theme.section * theme.sections : 1;
-    /** How far a gate has gone, from 0 to 1. At the end of a dive they are all open. */
+    /**
+     * How far a gate has gone, from 0 to 1. At the end of a dive they are all open, and the bunker's floor door slides
+     * shut once the humans have held its ramp a while, if enough of them are left to hold it.
+     */
+    const bunkerShut = () => (this.escaping && humansWon(game) ? Math.min(1, Math.max(0, (this.escaping.hold - BUNKER_WAIT) / BUNKER_SHUT)) : 0);
     const gateState: GateState = (run, section) => {
       if (!theme) return 0;
+      if (this.gatesShown) return this.gatesShown(run, section);
+      if (this.escaping && section === Math.floor(theme.ramp.from / theme.section)) return bunkerShut();
       if (this.escaping) return 1;
       const gate = theme.gates.find((one) => one.section === section);
       const at = gate && this.gates.get(`${run}:${section}`)?.at;
@@ -636,7 +656,7 @@ export class Scene {
       const furthest = Math.max(middle(this.depth), ...(crew ?? []).map((diver) => middle(this.shown.get(diver.name) ?? 0)));
       for (const [key, gate] of this.gates) if (furthest < gate.trigger) this.gates.delete(key);
     }
-    // On a map the camera goes up and down with the floor under the human in focus, but not down the ramp at the end.
+    // On a map the camera goes up and down with the floor under the human in focus, up the ramp at the end too.
     const up = theme ? riseAt(theme, camera + 10 - startCol, gateState) : 0;
     this.rise = Math.abs(scroll) > 300 || game.phase === "title" ? up : approach(this.rise, up, 1 - Math.exp(-dt * 5), 40 * dt);
     const rise = Math.round(this.rise);
@@ -652,21 +672,26 @@ export class Scene {
     const base = (this.base = Math.round(this.place)); // screen row of the top of the diver in focus
     const colAt = (x: number) => camera + x - diverX + across;
     const screenX = (col: number) => col - camera + diverX - across;
-    // At the end on a map the humans go down the ramp, under the floor, and once down turn to face the way they came.
+    // At the end on a map the humans go up the ramp into the bunker, and once up turn to face the way they came.
     const ending = theme && !crew ? this.escaping : null;
     /** On a map, how many rows under the camera's floor the floor is at a column of the frame: up stairs it is above it. */
     const ground = (x: number) => {
       if (!theme) return 0;
       const along = colAt(x) - startCol;
-      return rise - riseAt(theme, along, gateState) + (ending ? dropAt(theme, along) : 0);
+      return rise - riseAt(theme, along, gateState);
     };
     /** The same under a human or zombie whose left edge is at `left`: what is under their middle. */
     const sink = (left: number) => ground(left + 10);
     const turned = !!ending && ending.hold > 0;
-    // If too few are left, the zombies come down the ramp: whoever is left of the foremost has turned.
+    // If too few are left, the zombies come up the ramp: whoever is left of the foremost has turned.
     const fell = !!ending && !humansWon(game);
-    const horde = ending ? this.horde(ending, screenX(ending.top), screenX(ending.top + theme!.ramp.to - theme!.ramp.from), fell, time) : [];
+    // The floor door's leading edge, as it slides from the top of the ramp back over the opening: the zombies are shoved before it.
+    const shut = ending ? bunkerShut() : 0;
+    const door = ending && shut > 0 ? screenX(ending.top - Math.round((theme!.ramp.run - theme!.ramp.under) * shut)) : Infinity;
+    const horde = ending ? this.horde(ending, screenX(ending.top), screenX(ending.top + theme!.ramp.to - theme!.ramp.from - theme!.ramp.run), door, fell, time) : [];
     const overrun = fell && horde.length ? Math.max(...horde.map((one) => one.x)) + 8 : -Infinity;
+    // The humans shoot down the ramp till the door is shut over it.
+    const shooting = turned && !fell && shut < 1;
     // The ramp has fallen once the zombies are over its top.
     this.overrun = overrun > (ending ? screenX(ending.top) : Infinity);
     /** The way in, where every line starts: what is hauled back goes out of sight through it. */
@@ -729,15 +754,14 @@ export class Scene {
       // The line runs over their head, along the way.
       const rope = rest - 2;
       // On a map, the human they are: their frame now, where its top is, and the hand their flashlight is in.
-      const kind = humanOf(diver.suit);
       // On their way along a map they walk, a step for every couple of columns; stopped, they play their idle.
       const walking = theme && !settled && !death && !away;
-      const idle = walking ? humanWalk(kind, colOf(depth) + diver.slot * 3) : humanRows(kind, time, diver.slot, !!death?.limp || !lit);
+      const idle = walking ? humanWalk(diver.suit, colOf(depth) + diver.slot * 3) : humanRows(diver.suit, time, diver.slot, !!death?.limp || !lit);
       const rows = turned ? mirror(idle) : idle;
-      const stood = standing(kind, x, y + FEET, rows);
+      const stood = standing(diver.suit, x, y + FEET, rows);
       const { top } = stood;
       const hand = turned ? { x: 2 * x + rows[0]!.length - 4 - stood.hand.x, y: stood.hand.y } : stood.hand;
-      return { ...diver, x, y, bob, depth, lit, rope, kind, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
+      return { ...diver, x, y, bob, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
     });
     const lamps = lines.flatMap((line) => line.lamps);
     // Without the bob, or the top of the dock would bob with the divers.
@@ -1117,10 +1141,10 @@ export class Scene {
     const crowd = theme && !crew ? this.drawCrowd(frame, game.crowd, diverX, floorY, time, dt, sink, turned, overrun) : null;
     if (ending && crowd) {
       this.rear = Math.min(crowd.rear, diverX);
-      if (turned && !fell) crowd.hands.forEach((hand, i) => lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, i + 1)));
+      if (shooting) crowd.hands.forEach((hand, i) => lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, i + 1)));
     }
     const shown = lines.filter((line) => !unseen(line)).sort((a, b) => Number(a.focus) - Number(b.focus) || lane(b.slot) - lane(a.slot));
-    for (const { x, y, suit, lit, called, fade, going: away, dying: dead, spirit, kind, rows, top, hand } of shown) {
+    for (const { x, y, suit, lit, called, fade, going: away, dying: dead, spirit, rows, top, hand } of shown) {
       // One hauled back goes out through the way in, and is not seen past it.
       const behind = (away && away.how !== "banned") || dead !== undefined ? gate : -Infinity;
       const veil = frame.veil;
@@ -1128,7 +1152,7 @@ export class Scene {
       const draw = (rows: string[], left: number, from: number, glow?: string) => frame.sprite(spectral(faded(rows, fade), time, spirit), left, from, spirit ? undefined : glow);
       if (theme) {
         if (x < overrun) {
-          // The zombies came down the ramp and over the player too.
+          // The zombies came up the ramp and over the player too.
           const zombie = ZOMBIES.shambler;
           const shambling = zombie.frames[Math.floor(time * zombie.fps) % zombie.frames.length]!;
           frame.sprite(shambling, x, y + FEET - shambling.length, zombie.glow);
@@ -1136,11 +1160,11 @@ export class Scene {
           continue;
         }
         // A human, and the flashlight in their hand: lit, out, or blinking red while the host calls them.
-        draw(rows, x, top, humanGlow(kind));
+        draw(rows, x, top, humanGlow(suit));
         const alarm = alarmed({ lit, called });
         const flashlight = lit ? FLASHLIGHT_ON : alarm ? FLASHLIGHT_CALLED : FLASHLIGHT_OFF;
         draw(turned ? mirror(flashlight) : flashlight, hand.x, hand.y, lit ? "w" : alarm ? "x" : undefined);
-        if (turned && !fell) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0));
+        if (shooting) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0));
         frame.veil = veil;
         continue;
       }
@@ -1355,7 +1379,7 @@ export class Scene {
    * moves up as those before them turn; one who has just turned stands a moment as a zombie, left behind.
    */
   /**
-   * The other humans, behind the player at `x`, standing on the floor or down the ramp as `sink` says, facing back the
+   * The other humans, behind the player at `x`, standing on the floor or the ramp as `sink` says, facing back the
    * way they came once `turned`, packed in close to hold the ramp. Those left of `overrun` have turned. Says where the
    * hindmost human is, and the hands of the foremost few, who shoot.
    */
@@ -1384,12 +1408,12 @@ export class Scene {
         if (left < -22) continue;
         const feet = floor - row * 2 + sink(left);
         if (age === undefined && left >= overrun) {
-          const kind = humanOf(nameHash(name));
-          const idle = humanRows(kind, time, nameHash(name) % 7, false);
+          const suit = nameHash(name);
+          const idle = humanRows(suit, time, nameHash(name) % 7, false);
           const rows = turned ? mirror(idle) : idle;
-          frame.sprite(rows, left, feet - rows.length, humanGlow(kind));
+          frame.sprite(rows, left, feet - rows.length, humanGlow(suit));
           rear = Math.min(rear, left);
-          const { hand } = standing(kind, left, feet, rows);
+          const { hand } = standing(suit, left, feet, rows);
           if (row === 0) hands.push({ x: turned ? 2 * left + rows[0]!.length - 4 - hand.x : hand.x, y: hand.y, at: left });
         } else {
           const zombie = ZOMBIES.shambler;
@@ -1408,11 +1432,12 @@ export class Scene {
   private overrun = false;
 
   /**
-   * The zombies after the humans, from off the left, as far as they have come: with the ramp held they stop at its top,
-   * or at the hindmost human, and are shot back from there; with it `fell` they come on down it, as far as the door at
-   * its foot, `end`.
+   * The zombies after the humans, from off the left, as far as they have come: with the bunker held they stop on the
+   * ramp short of its top, or of the hindmost human, and are shot back from there, and the floor door's leading edge,
+   * `door`, shoves them back down it as it slides shut, until they are stuck under the floor; with it `fell` they come
+   * on up it, as far as where the humans held, `end`.
    */
-  private horde(ending: Escape, lip: number, end: number, fell: boolean, time: number): Attacker[] {
+  private horde(ending: Escape, lip: number, end: number, door: number, fell: boolean, time: number): Attacker[] {
     const out: Attacker[] = [];
     ATTACKERS.forEach((kind, i) => {
       // With too few humans left to hold it, they rush the ramp.
@@ -1424,7 +1449,7 @@ export class Scene {
         held = x > end - 21 - (i % 4) * 9;
         x = Math.min(x, end - 21 - (i % 4) * 9);
       } else {
-        const wall = Math.min(lip - 17, this.rear - 14) - (i % 4) * 7;
+        const wall = Math.min(lip - 17, this.rear - 14, door - 21) - (i % 4) * 7;
         held = x > wall;
         if (held) x = wall - 4 * Math.abs(Math.sin(time * 7 + i * 1.9));
       }

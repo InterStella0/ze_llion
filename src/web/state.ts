@@ -91,7 +91,7 @@ export const humansWon = (game: Game) => !lostDive(game) && survivors(game) >= Z
 
 /**
  * How long a dive's end takes before its end screen. In the sea the diver is hauled up, the deeper the longer. On a map,
- * `onMap`, the humans run on to the ramp the round ends at, go down it and hold it.
+ * `onMap`, the humans run on to the ramp the round ends at, go up it into the bunker and hold it.
  */
 export function ascentSeconds(depth: number, onMap = false): number {
   return onMap ? RAMP_SECONDS : 1 + 2 * Math.min(1, depth / 5000);

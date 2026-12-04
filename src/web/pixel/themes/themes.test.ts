@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { LANGUAGES, wordsIn } from "../../../shared/language";
 import { PALETTE } from "../frame";
-import { CLIMB, COLORS, LEVEL, SECTION, SHAFT, STAIRS, drawSection } from "./mars";
+import { CLIMB, COLORS, LEVEL, RAISE, RAMP, SECTION, SHAFT, STAIRS, UPSTAIRS, drawSection } from "./mars";
 import { BASE_COLORS, THEMES, riseAt, themeOf } from ".";
 
 test("the themes' colours come after the game's 22, each theme's void being the game's own", () => {
@@ -30,7 +30,7 @@ test("a section of the Mars base is drawn at any height, the floor where it is a
   }
 });
 
-test("the Mars base climbs a floor up the shutter hall's stairs and another in the lift, and the next run starts where it ended", () => {
+test("the Mars base climbs a floor up the shutter hall's stairs, another in the lift and up the ramp into the bunker, and the next run starts where it ended", () => {
   const mars = THEMES.find((theme) => theme.id === "mars")!;
   const car = (up: number) => (_: number, section: number) => (section === 5 ? up : 0);
   expect(mars.name).toBe("ze_mars_escape_p");
@@ -44,8 +44,14 @@ test("the Mars base climbs a floor up the shutter hall's stairs and another in t
   // In the shaft the floor is the car's, as high as it has gone; past it, a floor up.
   expect(riseAt(mars, SHAFT.from + 50, car(0))).toBe(LEVEL);
   expect(riseAt(mars, SHAFT.from + 50, car(0.5))).toBe(LEVEL + LEVEL / 2);
-  expect(riseAt(mars, SHAFT.from + 50, car(1))).toBe(CLIMB);
-  expect(riseAt(mars, 7 * SECTION + 20)).toBe(CLIMB);
+  expect(riseAt(mars, SHAFT.from + 50, car(1))).toBe(UPSTAIRS);
+  expect(riseAt(mars, 6 * SECTION + 100)).toBe(UPSTAIRS);
+  // Up the ramp half a row a column, to the bunker's floor; the next run of the base goes on from there.
+  expect(riseAt(mars, RAMP.from - 1)).toBe(UPSTAIRS);
+  expect(riseAt(mars, RAMP.from + RAMP.run / 2)).toBe(UPSTAIRS + RAISE / 2);
+  expect(riseAt(mars, RAMP.from + RAMP.run)).toBe(CLIMB);
+  expect(riseAt(mars, RAMP.to)).toBe(CLIMB);
+  expect(CLIMB).toBe(UPSTAIRS + RAISE);
   expect(riseAt(mars, 8 * SECTION + 20)).toBe(CLIMB);
   expect(riseAt(mars, 8 * SECTION + STAIRS.from + 100)).toBe(CLIMB + LEVEL);
 });
@@ -53,13 +59,24 @@ test("the Mars base climbs a floor up the shutter hall's stairs and another in t
 test("the Mars base is drawn a floor up where it has climbed, with the lift's car where it has gone", () => {
   const plate = COLORS.findIndex(([name]) => name === "S5");
   const [height, ground] = [180 + CLIMB, 150 + CLIMB];
-  // The concrete tunnel's walking surface is a floor up, the vending room's blue one two.
+  // The concrete tunnel's walking surface is a floor up, the vending room's blue one two, the bunker's sand up its ramp.
   expect(drawSection(3, height, ground).color[(ground - LEVEL) * 240 + 140]).toBe(plate);
-  expect(drawSection(6, height, ground).color[(ground - CLIMB) * 240 + 60]).toBe(COLORS.findIndex(([name]) => name === "B3"));
+  expect(drawSection(6, height, ground).color[(ground - UPSTAIRS) * 240 + 60]).toBe(COLORS.findIndex(([name]) => name === "B3"));
+  expect(drawSection(7, height, ground).color[(ground - CLIMB) * 240 + 160]).toBe(COLORS.findIndex(([name]) => name === "D0"));
   // The track over the car's door, 100 rows over its floor: the floor in, and then a floor up.
   const track = COLORS.findIndex(([name]) => name === "S4");
   const x = (SHAFT.from % SECTION) + 60;
   expect(drawSection(5, height, ground, 0).color[(ground - LEVEL - 100) * 240 + x]).toBe(track);
-  expect(drawSection(5, height, ground, 1).color[(ground - CLIMB - 100) * 240 + x]).toBe(track);
+  expect(drawSection(5, height, ground, 1).color[(ground - UPSTAIRS - 100) * 240 + x]).toBe(track);
   expect(drawSection(5, height, ground, 1).color[(ground - LEVEL - 100) * 240 + x]).not.toBe(track);
+});
+
+test("the bunker's floor door slides across the ramp's opening, from open to shut", () => {
+  const [height, ground] = [180 + CLIMB, 150 + CLIMB];
+  const floor = ground - CLIMB;
+  // Just right of the opening's left edge, at the bunker's floor: over the ramp while open, the door's steel once shut.
+  const x = (RAMP.from % SECTION) + 10;
+  const steel = COLORS.findIndex(([name]) => name === "S5");
+  expect(drawSection(7, height, ground, 0).color[floor * 240 + x]).not.toBe(steel);
+  expect(drawSection(7, height, ground, 1).color[floor * 240 + x]).toBe(steel);
 });

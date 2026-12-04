@@ -20,6 +20,7 @@ Copyright © 2026 seria:
 - `src/web/pixel/humans.ts`: the humans
 - `design/humans/`: the scripts that draw the humans, and their previews
 - `src/web/pixel/zombies.ts`: the zombies
+- `src/web/pixel/skins.ts`: the suits, as humans in colours of their own (the troll's and the brawler's characters excepted)
 - `design/zombies/`: the scripts that draw the zombies, and their previews
 - `design/walk/`: the script that draws everyone's walk cycles, and their previews (the fan art's, as below, excepted)
 - `design/environments/`: the scripts that draw the backdrops (the Mars base), and their previews
