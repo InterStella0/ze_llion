@@ -190,6 +190,9 @@ export const en = {
     moreAnswers: (n: number) => `${n} more`,
   },
 
+  /** What Discord shows the player doing, under the game's name. */
+  presence: { surface: "At the surface", room: "Waiting in a room" },
+
   account: {
     keys: {
       anthropic: { name: "Anthropic key", use: "An Anthropic key lets Claude write packs, and judge answers the packs miss" },

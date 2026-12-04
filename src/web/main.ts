@@ -1,7 +1,7 @@
-import { CHAT_MAX } from "../shared/room";
+import { CHAT_MAX, MAX_PLAYERS } from "../shared/room";
 import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
-import { connect, inDiscord, openLink, useSite } from "./discord";
+import { connect, inDiscord, openLink, present, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
@@ -214,6 +214,17 @@ void config().then((config) => {
   }
   if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, wardrobe, takeKeys });
 });
+/** What Discord shows the player doing: in a room, its divers make the party. */
+const presence = (): Presence => {
+  const words = t();
+  const view = multiplayer.client.view;
+  const party = view ? { id: view.code, size: [view.players.filter((player) => !player.ghost).length, MAX_PLAYERS] as [number, number] } : undefined;
+  if (view && multiplayer.diving) return { details: words.rooms.modes[view.settings.mode][0], state: formatMeters(shown.depth), party };
+  if (view) return { details: words.presence.room, party };
+  if (game.phase === "title") return { details: words.presence.surface };
+  const mode = game.daily ? words.single.daily(game.daily.number) : game.swarm ? words.single.swarm : game.chaos ? words.single.chaos : words.single.descend;
+  return { details: mode, state: formatMeters(game.depth) };
+};
 const checkVersion = () => {
   if (version && !newer && document.visibilityState === "visible") void config().then((config) => (newer = config.version !== version), () => {});
 };
@@ -385,6 +396,7 @@ requestAnimationFrame(function loop(now) {
   menu.note = account.trouble();
   multiplayer.update();
   shown = multiplayer.game(now / 1000) ?? game;
+  if (inDiscord) present(presence());
   // The diver whose turn it is sees their own typing at once, not as it comes back from the server.
   if (multiplayer.yours) shown.input = input.value;
   scene.crew = multiplayer.crew();

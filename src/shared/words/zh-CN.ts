@@ -159,6 +159,8 @@ export const zhCN: Words = {
     moreAnswers: (n: number) => `其他 ${n} 个`,
   },
 
+  presence: { surface: "在水面", room: "在房间里等待" },
+
   account: {
     keys: {
       anthropic: { name: "Anthropic 密钥", use: "有了 Anthropic 密钥，Claude 就能生成题库，并评判题库里没有的答案" },

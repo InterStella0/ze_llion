@@ -38,15 +38,48 @@ export function openLink(url: string) {
   else open(url, "_blank", "noopener");
 }
 
+/** Whether Discord lets the page show what the player is doing. */
+let presenting = false;
+
 /**
  * Asks Discord who the player is, and signs the page in to their account if one has their Discord. The first time,
  * Discord asks the player to allow it; later it does not ask again.
  */
 export async function signInThroughDiscord(): Promise<DiscordEntry | { error: string }> {
   const sdk = await discord!;
-  const { code } = await sdk.commands.authorize({ client_id: sdk.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify"] });
+  const { code } = await sdk.commands.authorize({ client_id: sdk.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify", "rpc.activities.write"] });
   const res = await fetch("/api/discord/activity", { method: "POST", body: JSON.stringify({ code }) });
   const entry = (await res.json()) as DiscordEntry | { error: string };
   if ("error" in entry) return entry;
+  await sdk.commands.authenticate({ access_token: entry.access });
+  presenting = true;
+  flush();
   return entry;
+}
+
+export type Presence = { details: string; state?: string; party?: { id: string; size: [number, number] } };
+
+/** The Game SDK's docs give Discord's limit as 5 updates of the presence in 20 seconds. */
+const PRESENCE_EVERY = 4000;
+let wanted: Presence | null = null;
+let sent = "";
+let cooling = false;
+
+/** What Discord shows the player doing. Called as often as is handy: only a change goes to Discord, and not too often. */
+export function present(presence: Presence) {
+  wanted = presence;
+  if (!cooling) flush();
+}
+
+function flush() {
+  const text = JSON.stringify(wanted);
+  if (!presenting || !wanted || text === sent) return;
+  sent = text;
+  cooling = true;
+  const activity = { type: 0, ...wanted };
+  void discord!.then((sdk) => sdk.commands.setActivity({ activity })).catch(() => {});
+  setTimeout(() => {
+    cooling = false;
+    flush();
+  }, PRESENCE_EVERY);
 }
