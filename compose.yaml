@@ -32,6 +32,10 @@ services:
       # with, claude-opus-5-5 if unset.
       HADAL_DAILY_KEY: ${HADAL_DAILY_KEY:-}
       HADAL_DAILY_MODEL: ${HADAL_DAILY_MODEL:-}
+      # The client id of the instance's Discord app (Developer Portal > OAuth2), so the game can run as a Discord Activity.
+      # With its client secret too, players sign in with Discord, there and on the website.
+      HADAL_DISCORD_CLIENT_ID: ${HADAL_DISCORD_CLIENT_ID:-}
+      HADAL_DISCORD_CLIENT_SECRET: ${HADAL_DISCORD_CLIENT_SECRET:-}
       # Behind Cloudflare with a cache rule that keeps the page (/) at its edge: the server clears that copy each time it
       # starts. The token needs only the Zone > Cache Purge permission. Leave them unset when the page is not cached.
       HADAL_URL: ${HADAL_URL:-}

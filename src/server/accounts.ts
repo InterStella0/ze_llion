@@ -1,5 +1,5 @@
 import { COLOR_SUITS, SUITS } from "../shared/suits";
-import { PASSWORD_MAX, PASSWORD_MIN, USERNAME, type Account, type GuestSuits } from "../shared/types";
+import { PASSWORD_MAX, PASSWORD_MIN, USERNAME, USERNAME_MAX, type Account, type GuestSuits } from "../shared/types";
 import { en, type Words } from "../shared/words/en";
 import { sql } from "./db";
 
@@ -45,7 +45,7 @@ export async function signUp(username: string, password: string, words: Words = 
 export async function signIn(username: string, password: string, words: Words = en): Promise<Entry> {
   username = username.trim().toLowerCase();
   const [row] = await sql`select id, password_hash from accounts where username = ${username}`;
-  const known = row && password.length <= PASSWORD_MAX && (await Bun.password.verify(password, row.password_hash));
+  const known = row?.password_hash && password.length <= PASSWORD_MAX && (await Bun.password.verify(password, row.password_hash));
   if (!known) return { error: words.account.wrong };
   await sql`delete from sessions where expires_at < now()`;
   return openSession(row.id);
@@ -75,7 +75,7 @@ export async function signInFrom(address: string, username: string, password: st
 export async function accountOf(token: string | null): Promise<Account | null> {
   if (!token) return null;
   const [row] = await sql`
-    select username, admin, suit,
+    select username, admin, suit, discord_id is not null as discord, password_hash is not null as password,
       array(select suit from account_suits where account_suits.account_id = accounts.id order by suit) as suits,
       exists (select from keys where keys.account_id = accounts.id and provider = 'anthropic') as anthropic,
       exists (select from keys where keys.account_id = accounts.id and provider = 'jev') as jev,
@@ -91,7 +91,58 @@ export async function accountOf(token: string | null): Promise<Account | null> {
     failed: { anthropic: row.anthropic_failed, jev: row.jev_failed },
     suit: row.suit,
     suits: [...row.suits].map(Number),
+    discord: row.discord,
+    password: row.password,
   };
+}
+
+/** Opens a session for the account linked to this Discord user, or says there is none. */
+export async function signInWithDiscord(discordId: string): Promise<Entry | null> {
+  const [row] = await sql`select id from accounts where discord_id = ${discordId}`;
+  if (!row) return null;
+  await sql`delete from sessions where expires_at < now()`;
+  return openSession(row.id);
+}
+
+/**
+ * A new account for a Discord user, with no password. Its name is made from their Discord username, which may have
+ * letters a Hadal name cannot (`_` and `.`), and digits are added to it while it is taken.
+ */
+export async function signUpWithDiscord(discordId: string, discordName: string, words: Words = en, guest?: Partial<GuestSuits>): Promise<Entry> {
+  const base = discordName.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, USERNAME_MAX).padEnd(3, "0");
+  const suits = [...new Set(Array.isArray(guest?.suits) ? guest.suits : [])].filter(isCurated);
+  const suit = wearable(guest?.suit, suits) ? guest.suit : 0;
+  for (let tries = 0; tries < 20; tries++) {
+    const username = tries ? `${base.slice(0, USERNAME_MAX - 4)}${Math.floor(Math.random() * 10_000)}` : base;
+    const made = await sql.begin(async (tx) => {
+      const [taken] = await tx`select from accounts where discord_id = ${discordId}`;
+      if (taken) return "linked" as const;
+      const [row] = await tx`
+        insert into accounts (username, discord_id, suit)
+        values (${username}, ${discordId}, ${suit})
+        on conflict (username) do nothing
+        returning id`;
+      if (row && suits.length) await tx`insert into account_suits ${tx(suits.map((one) => ({ account_id: row.id, suit: one })))}`;
+      return row?.id as string | undefined;
+    });
+    if (made === "linked") return { error: words.account.discordTaken };
+    if (made) return openSession(made);
+  }
+  return { error: words.account.nameTaken };
+}
+
+/** `taken`: another account has this Discord user. `other`: this account has another one. */
+export async function linkDiscord(accountId: string, discordId: string): Promise<"taken" | "other" | null> {
+  const [other] = await sql`select from accounts where discord_id = ${discordId} and id <> ${accountId}`;
+  if (other) return "taken";
+  const [row] = await sql`update accounts set discord_id = ${discordId} where id = ${accountId} and (discord_id is null or discord_id = ${discordId}) returning id`;
+  return row ? null : "other";
+}
+
+/** False for an account without a password, which keeps its Discord: it could not sign in again without it. */
+export async function unlinkDiscord(accountId: string): Promise<boolean> {
+  const [row] = await sql`update accounts set discord_id = null where id = ${accountId} and password_hash is not null returning id`;
+  return !!row;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH, airRange, type Refusal, type RoomPlayer, type RoomSettings, type RoomView } from "../../shared/room";
 import type { Language } from "../../shared/language";
 import { METERS_PER_POINT, NICKNAME_MAX, type PackSummary } from "../../shared/types";
+import { siteAddress } from "../discord";
 import { currentLanguage, t } from "../language";
 import type { RoomLog } from "./ending";
 import { RoomClient, type Heard } from "../room";
@@ -173,7 +174,7 @@ export class MultiplayerPanel {
   }
 
   private link(code: string): string {
-    return `${location.origin}/?room=${code}`;
+    return `${siteAddress()}/?room=${code}`;
   }
 
   /** Whether the player is in a room, with no dive on and no dive's end on screen. */

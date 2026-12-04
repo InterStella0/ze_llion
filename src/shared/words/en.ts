@@ -226,6 +226,22 @@ export const en = {
     notKey: "That does not look like an API key",
     noSecret: "This server cannot keep keys: its owner has not set HADAL_SECRET",
     signInFirst: "Sign in first",
+    signInDiscord: "Sign in with Discord",
+    createDiscord: "Create an account with Discord",
+    discordNew: (name: string) => `No account here has ${name}'s Discord yet`,
+    discordOrSignIn: "Or sign in below to link it to an account you have",
+    linkDiscord: "Link Discord",
+    unlinkDiscord: "Unlink Discord",
+    linkHere: "Link an account you have",
+    linkHereHow: (site: string) => `Sign in at ${site}, open Account and press Link Discord, then come back`,
+    linkedIt: "I have linked it",
+    /** After the website's way through Discord's sign-in page. */
+    discordOutcomes: { linked: "Discord is linked to this account", cancelled: "Signing in with Discord was cancelled" },
+    discordTaken: "That Discord is linked to another account",
+    otherDiscord: "This account has another Discord linked",
+    discordFailed: "Discord did not answer: try again",
+    discordAgain: "That took too long: sign in with Discord again",
+    needsDiscord: "An account made from Discord has no password, so it keeps its Discord",
   },
 
   packs: {

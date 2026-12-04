@@ -2,13 +2,17 @@ import app from "../web/index.html";
 import reviewPage from "../web/review/index.html";
 import type { BunRequest, Server } from "bun";
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
-import { MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
+import { DISCORD_COOKIE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
-import { SESSION_DAYS, accountIdOf, accountOf, isAdmin, signInFrom, signOut, relockSuit, signUp, unlockSuits, wearSuit, type Entry } from "./accounts";
+import {
+  SESSION_DAYS, accountIdOf, accountOf, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
+  unlockSuits, wearSuit, type Entry,
+} from "./accounts";
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { heard } from "./counts";
 import { beaten, claim, dailyPrompts, dayOf, isDay, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
 import { migrate } from "./db";
+import { DISCORD_CLIENT_ID, DISCORD_SIGN_IN, WAITING_MINUTES, authorizeUrl, stopWaiting, userFrom, wait, waitingUser } from "./discord";
 import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
 import { removeKey, saveKey } from "./keys";
@@ -34,7 +38,21 @@ const DAILY = DEV_MODE || !!process.env.HADAL_DAILY_KEY;
 const SESSION = "session";
 /** A random id the browser keeps, so that a room's ban holds a guest without an account, and their daily dive counts once. */
 const BROWSER = "browser";
-const BROWSER_COOKIE = { httpOnly: true, sameSite: "lax", secure: PRODUCTION, path: "/", maxAge: 400 * 24 * 60 * 60 } as const;
+const BROWSER_DAYS = 400;
+/** Names a Discord user who signed in with Discord and has no account yet (see `wait` in discord.ts). */
+const WAITING = "discord-waiting";
+/** What the website sent to Discord's sign-in page, which must come back with the player, so that nobody else's code is taken for theirs. */
+const DISCORD_STATE = "discord-state";
+/**
+ * httpOnly keeps the cookie out of reach of scripts in the page. Inside Discord the page is an iframe of another site,
+ * where browsers keep only cookies that are SameSite=None and Partitioned.
+ */
+const cookieOptions = (req: BunRequest, days: number) => ({
+  httpOnly: true,
+  path: "/",
+  maxAge: Math.round(days * 24 * 60 * 60),
+  ...(req.cookies.get(DISCORD_COOKIE) ? { sameSite: "none", secure: true, partitioned: true } as const : { sameSite: "lax", secure: PRODUCTION } as const),
+});
 /** A digest of the code the browser runs, so that a page still open from before a release can tell that it is out of date. */
 async function versionOf(): Promise<string> {
   const root = `${import.meta.dir}/..`;
@@ -78,16 +96,36 @@ function languageOf(req: BunRequest): Language {
 
 const wordsOf = (req: BunRequest) => wordsIn(languageOf(req));
 
-/** httpOnly keeps the token out of reach of scripts in the page. */
 async function enter(req: BunRequest, entry: (username: string, password: string, words: Words, guest?: Partial<GuestSuits>) => Promise<Entry>) {
   const { username, password, guest } = (await req.json()) as { username: string; password: string; guest?: Partial<GuestSuits> };
   const result = await entry(String(username ?? ""), String(password ?? ""), wordsOf(req), guest);
   if ("error" in result) return Response.json({ error: result.error }, { status: 400 });
-  req.cookies.set(SESSION, result.token, {
-    httpOnly: true, sameSite: "lax", secure: PRODUCTION, path: "/", maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
-  return Response.json(result.account);
+  return Response.json(await openFor(req, result));
 }
+
+/** Signs the page in. A Discord user waiting for an account is linked to this one, if it has no Discord yet. */
+async function openFor(req: BunRequest, entry: Extract<Entry, { token: string }>) {
+  req.cookies.set(SESSION, entry.token, cookieOptions(req, SESSION_DAYS));
+  const waiting = req.cookies.get(WAITING);
+  const user = waitingUser(waiting);
+  if (!waiting) return entry.account;
+  stopWaiting(waiting);
+  req.cookies.set(WAITING, "", cookieOptions(req, 0));
+  if (!user || entry.account.discord) return entry.account;
+  await linkDiscord((await accountIdOf(entry.token))!, user.id);
+  return (await accountOf(entry.token))!;
+}
+
+/**
+ * The game's address as the player's browser has it, from its own request. Behind Cloudflare the server is reached over
+ * plain http, and X-Forwarded-Proto says the page's was https.
+ */
+function siteOf(req: Request) {
+  const url = new URL(req.url);
+  return `${req.headers.get("x-forwarded-proto") ?? url.protocol.slice(0, -1)}://${url.host}`;
+}
+
+const home = (outcome: string) => new Response(null, { status: 302, headers: { location: `/?discord=${outcome}` } });
 
 /**
  * The player's address. The production instance sits behind Cloudflare, which names the player in
@@ -131,7 +169,7 @@ async function dailyPlayer(req: BunRequest, answer: (player: string) => Promise<
   let browser = req.cookies.get(BROWSER);
   if (!browser) {
     browser = crypto.randomUUID();
-    req.cookies.set(BROWSER, browser, BROWSER_COOKIE);
+    req.cookies.set(BROWSER, browser, cookieOptions(req, BROWSER_DAYS));
   }
   return answer(`b${browser}`);
 }
@@ -166,7 +204,7 @@ const server = Bun.serve({
         headers: { "content-disposition": 'attachment; filename="SKILL.md"' },
       }),
     "/api/config": {
-      GET: () => Response.json({ devMode: DEV_MODE, version: VERSION, daily: DAILY } satisfies Config, { headers: { "cache-control": "no-store" } }),
+      GET: (req) => Response.json({ devMode: DEV_MODE, version: VERSION, daily: DAILY, discord: DISCORD_CLIENT_ID, discordSignIn: DISCORD_SIGN_IN, site: process.env.HADAL_URL || siteOf(req) } satisfies Config, { headers: { "cache-control": "no-store" } }),
     },
     "/api/builtin": {
       GET: (req) => Response.json(summaries[languageOf(req)]),
@@ -242,8 +280,75 @@ const server = Bun.serve({
       POST: async (req) => {
         const token = req.cookies.get(SESSION);
         if (token) await signOut(token);
-        req.cookies.delete(SESSION);
+        req.cookies.set(SESSION, "", cookieOptions(req, 0)); // a partitioned cookie is deleted only by one that names it so
         return new Response(null, { status: 204 });
+      },
+    },
+    "/api/discord/activity": {
+      POST: async (req) => {
+        if (!DISCORD_SIGN_IN) return new Response("Not found", { status: 404 });
+        const { code } = (await req.json()) as { code: unknown };
+        const found = await userFrom(String(code ?? ""));
+        if (!found) return Response.json({ error: wordsOf(req).account.discordFailed }, { status: 502 });
+        const entry = await signInWithDiscord(found.user.id);
+        if (entry && !("error" in entry)) return Response.json({ access: found.token, account: await openFor(req, entry), name: found.user.name } satisfies DiscordEntry);
+        // Whoever was signed in on this page before was another Discord user.
+        const token = req.cookies.get(SESSION);
+        if (token) await signOut(token);
+        req.cookies.set(SESSION, "", cookieOptions(req, 0));
+        req.cookies.set(WAITING, wait(found.user), cookieOptions(req, WAITING_MINUTES / (24 * 60)));
+        return Response.json({ access: found.token, account: null, name: found.user.name } satisfies DiscordEntry);
+      },
+    },
+    "/api/discord/start": {
+      GET: (req) => {
+        if (!DISCORD_SIGN_IN) return new Response("Not found", { status: 404 });
+        const state = crypto.randomUUID();
+        req.cookies.set(DISCORD_STATE, state, cookieOptions(req, 10 / (24 * 60)));
+        return new Response(null, { status: 302, headers: { location: authorizeUrl(`${siteOf(req)}/api/discord/callback`, state) } });
+      },
+    },
+    /** Where Discord's sign-in page sends the website's player back: a signed-in account is linked, or else the player is signed in. */
+    "/api/discord/callback": {
+      GET: async (req) => {
+        const query = new URL(req.url).searchParams;
+        const state = req.cookies.get(DISCORD_STATE);
+        req.cookies.set(DISCORD_STATE, "", cookieOptions(req, 0));
+        const code = query.get("code");
+        if (!DISCORD_SIGN_IN || !code || !state || query.get("state") !== state) return home("cancelled");
+        const found = await userFrom(code, `${siteOf(req)}/api/discord/callback`);
+        if (!found) return home("failed");
+        const accountId = await accountIdOf(req.cookies.get(SESSION));
+        if (accountId) return home((await linkDiscord(accountId, found.user.id)) ?? "linked");
+        const entry = await signInWithDiscord(found.user.id);
+        if (entry && !("error" in entry)) {
+          await openFor(req, entry);
+          return home("in");
+        }
+        req.cookies.set(WAITING, wait(found.user), cookieOptions(req, WAITING_MINUTES / (24 * 60)));
+        return home("new");
+      },
+    },
+    "/api/discord/waiting": {
+      GET: (req) => Response.json(waitingUser(req.cookies.get(WAITING))?.name ?? null),
+    },
+    "/api/discord/create": {
+      POST: async (req) => {
+        const user = waitingUser(req.cookies.get(WAITING));
+        if (!user) return Response.json({ error: wordsOf(req).account.discordAgain }, { status: 400 });
+        const { guest } = (await req.json()) as { guest?: Partial<GuestSuits> };
+        const entry = await signUpWithDiscord(user.id, user.username, wordsOf(req), guest);
+        if ("error" in entry) return Response.json({ error: entry.error }, { status: 400 });
+        return Response.json(await openFor(req, entry));
+      },
+    },
+    "/api/discord/unlink": {
+      POST: async (req) => {
+        const token = req.cookies.get(SESSION);
+        const accountId = await accountIdOf(token);
+        if (!accountId) return Response.json({ error: wordsOf(req).account.signInFirst }, { status: 401 });
+        if (!(await unlinkDiscord(accountId))) return Response.json({ error: wordsOf(req).account.needsDiscord }, { status: 400 });
+        return Response.json(await accountOf(token));
       },
     },
     "/api/account/suit": {
@@ -356,7 +461,7 @@ const server = Bun.serve({
       const browser = known ?? crypto.randomUUID();
       const headers = known
         ? undefined
-        : { "Set-Cookie": new Bun.Cookie(BROWSER, browser, BROWSER_COOKIE).serialize() };
+        : { "Set-Cookie": new Bun.Cookie(BROWSER, browser, cookieOptions(req, BROWSER_DAYS)).serialize() };
       if (server.upgrade(req, { headers, data: { accountId, browser, language: languageOf(req), send() {} } })) return;
       return new Response("Expected a WebSocket", { status: 400 });
     },

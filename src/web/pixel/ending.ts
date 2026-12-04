@@ -2,6 +2,7 @@ import type { Finish, Mode } from "../../shared/room";
 import { COLOR_SUITS } from "../../shared/suits";
 import { METERS_PER_POINT, TIERS } from "../../shared/types";
 import { formatMeters, lightOf, zoneAt } from "../depth";
+import { siteHost } from "../discord";
 import { t } from "../language";
 import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
@@ -269,7 +270,7 @@ export class Ending {
   private share() {
     if (isRoom(this.log)) return;
     const words = t().ending;
-    const text = sharedText(this.log, location.host);
+    const text = sharedText(this.log, siteHost());
     const picture = this.makePicture();
     // The same clock as the time `draw` is given, which comes from requestAnimationFrame.
     const tell = (said: string, refused: boolean) => (this.told = { at: performance.now() / 1000, words: said, refused });
@@ -513,7 +514,7 @@ export class Ending {
   private drawSignature(frame: Frame) {
     const { width: W, height: H } = frame;
     this.say(frame, large, "HADAL", W >> 1, H - 40, amber(large.height), true, 110);
-    this.say(frame, tiny, location.host.toUpperCase(), W >> 1, H - 20, 6, true);
+    this.say(frame, tiny, siteHost().toUpperCase(), W >> 1, H - 20, 6, true);
   }
 
   /** The lines under the lamps: the one that shares a daily dive's result, and the one back. */

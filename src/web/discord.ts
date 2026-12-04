@@ -1,0 +1,52 @@
+import { DiscordSDK } from "@discord/embedded-app-sdk";
+import { DISCORD_COOKIE, type DiscordEntry } from "../shared/types";
+
+const query = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
+/** Discord opens an Activity with `frame_id` in its address; the game opened anywhere else has none. */
+export const inDiscord = query.has("frame_id");
+
+/**
+ * Inside Discord the game is in an iframe of another site, where browsers keep only cookies that are SameSite=None and
+ * Partitioned (https://discord.com/developers/docs/activities/development-guides/networking#using-cookies).
+ */
+export const cookieAttributes = inDiscord ? "samesite=none; secure; partitioned" : "samesite=lax";
+
+// Tells the server to set its own cookies that way too.
+if (inDiscord) document.cookie = `${DISCORD_COOKIE}=1; path=/; ${cookieAttributes}`;
+
+/** The game's own address. Inside Discord the page's is Discord's proxy, which is no address to give a friend. */
+let site = typeof location !== "undefined" ? location.origin : "";
+export const siteAddress = () => site;
+export const siteHost = () => site.replace(/^https?:\/\//, "");
+
+/** The address the server gives for the game, used inside Discord. */
+export function useSite(address: string) {
+  if (inDiscord) site = address;
+}
+
+let discord: Promise<DiscordSDK> | null = null;
+
+/** Shakes hands with the Discord client. */
+export function connect(clientId: string) {
+  const sdk = new DiscordSDK(clientId);
+  discord = sdk.ready().then(() => sdk);
+}
+
+/** Discord blocks other sites in an Activity: a link leaves it only through Discord, which asks the player first. */
+export function openLink(url: string) {
+  if (discord) void discord.then((sdk) => sdk.commands.openExternalLink({ url }));
+  else open(url, "_blank", "noopener");
+}
+
+/**
+ * Asks Discord who the player is, and signs the page in to their account if one has their Discord. The first time,
+ * Discord asks the player to allow it; later it does not ask again.
+ */
+export async function signInThroughDiscord(): Promise<DiscordEntry | { error: string }> {
+  const sdk = await discord!;
+  const { code } = await sdk.commands.authorize({ client_id: sdk.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify"] });
+  const res = await fetch("/api/discord/activity", { method: "POST", body: JSON.stringify({ code }) });
+  const entry = (await res.json()) as DiscordEntry | { error: string };
+  if ("error" in entry) return entry;
+  return entry;
+}

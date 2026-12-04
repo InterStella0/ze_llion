@@ -1,6 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import { SUITS } from "../shared/suits";
-import { SIGN_IN_TRIES, accountIdOf, accountOf, signIn, signInFrom, relockSuit, signOut, signUp, unlockSuits, wearSuit } from "./accounts";
+import {
+  SIGN_IN_TRIES, accountIdOf, accountOf, linkDiscord, relockSuit, signIn, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord, unlockSuits,
+  wearSuit,
+} from "./accounts";
 import { migrate, sql } from "./db";
 
 // These tests need the database (`docker compose up -d db`). Their accounts are removed afterwards.
@@ -13,16 +16,23 @@ const fresh = () => {
 };
 const PASSWORD = "correct horse";
 
+const discordIds: string[] = [];
+const freshDiscord = () => {
+  const id = `test${crypto.randomUUID()}`;
+  discordIds.push(id);
+  return id;
+};
+
 afterAll(async () => {
-  await sql`delete from accounts where username in ${sql(made)}`;
+  await sql`delete from accounts where username in ${sql(made)} or discord_id in ${sql(discordIds)}`;
 });
 
 test("signing up opens a session that names the account", async () => {
   const name = fresh();
   const entry = await signUp(name, PASSWORD);
   if ("error" in entry) throw new Error(entry.error);
-  expect(entry.account).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [] });
-  expect(await accountOf(entry.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [] });
+  expect(entry.account).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [], discord: false, password: true });
+  expect(await accountOf(entry.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [], discord: false, password: true });
 });
 
 test("the password is stored as a hash, and the session token is not stored at all", async () => {
@@ -66,7 +76,7 @@ test("signing out ends that session and no other", async () => {
   if ("error" in first || "error" in second) throw new Error("could not sign in");
   await signOut(first.token);
   expect(await accountOf(first.token)).toBeNull();
-  expect(await accountOf(second.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [] });
+  expect(await accountOf(second.token)).toEqual({ username: name, admin: false, keys: { anthropic: false, jev: false }, failed: { anthropic: null, jev: null }, suit: 0, suits: [], discord: false, password: true });
 });
 
 test("an expired or unknown session names nobody", async () => {
@@ -108,7 +118,7 @@ test("a new account keeps the curated suits the guest unlocked, and the one worn
   expect(worn.account).toMatchObject({ suit: 4, suits: [] });
   const forged = await signUp(fresh(), PASSWORD, undefined, { suit: 10, suits: "10" as never });
   if ("error" in forged) throw new Error(forged.error);
-  expect(forged.account).toMatchObject({ suit: 0, suits: [] });
+  expect(forged.account).toMatchObject({ suit: 0, suits: [], discord: false, password: true });
 });
 
 test("an account wears a colour suit or one it has unlocked, and no other", async () => {
@@ -134,4 +144,41 @@ test("a dive's curated suits are kept once each, and relocking one takes it off"
   expect(await wearSuit(id, 12)).toBe(true);
   await relockSuit(id, 12);
   expect(await accountOf(entry.token)).toMatchObject({ suit: 0, suits: [11] });
+});
+
+test("an account made from Discord has no password, and signs in only through Discord", async () => {
+  const id = freshDiscord();
+  expect(await signInWithDiscord(id)).toBeNull();
+  const name = fresh();
+  const made = await signUpWithDiscord(id, `${name.slice(0, 4)}_${name.slice(4, 8)}.${name.slice(8)}`);
+  if ("error" in made) throw new Error(made.error);
+  expect(made.account).toMatchObject({ username: name, discord: true, password: false });
+  expect(await signInWithDiscord(id)).toHaveProperty("account.username", name);
+  expect(await signIn(name, "")).toEqual({ error: "Wrong name or password" });
+  expect(await signUpWithDiscord(id, "someone")).toEqual({ error: "That Discord is linked to another account" });
+  expect(await unlinkDiscord((await accountIdOf(made.token))!)).toBe(false);
+});
+
+test("a name made from Discord gets digits while it is taken, and letters enough", async () => {
+  const name = fresh();
+  await signUp(name, PASSWORD);
+  const twin = await signUpWithDiscord(freshDiscord(), name);
+  expect(twin).toHaveProperty("account.username", expect.stringMatching(new RegExp(`^${name.slice(0, 12)}\\d+$`)));
+  expect(await signUpWithDiscord(freshDiscord(), "_")).toHaveProperty("account.username", expect.stringMatching(/^000\d*$/));
+});
+
+test("an account with a password links one Discord user, which no other account may have", async () => {
+  const entry = await signUp(fresh(), PASSWORD);
+  if ("error" in entry) throw new Error(entry.error);
+  const accountId = (await accountIdOf(entry.token))!;
+  const [id, other] = [freshDiscord(), freshDiscord()];
+  expect(await linkDiscord(accountId, id)).toBeNull();
+  expect(await linkDiscord(accountId, id)).toBeNull();
+  expect(await linkDiscord(accountId, other)).toBe("other");
+  const second = await signUp(fresh(), PASSWORD);
+  if ("error" in second) throw new Error(second.error);
+  expect(await linkDiscord((await accountIdOf(second.token))!, id)).toBe("taken");
+  expect(await signInWithDiscord(id)).toHaveProperty("account.discord", true);
+  expect(await unlinkDiscord(accountId)).toBe(true);
+  expect(await signInWithDiscord(id)).toBeNull();
 });

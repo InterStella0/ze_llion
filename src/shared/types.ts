@@ -47,7 +47,19 @@ export type GamePrompt = { id: string; text: string; pack: string };
 export type Verdict = { answer: string | null; rarity: number; suit?: number };
 
 /** `version` changes whenever the game's own code does: an open page that sees a new one offers to update. `daily`: the daily dive is offered. */
-export type Config = { devMode: boolean; version: string; daily: boolean };
+/**
+ * `discord` is the client id of the instance's Discord app, which the game needs to run as an Activity, and
+ * `discordSignIn` whether players may sign in with Discord. `site` is the game's own address, which a link from inside
+ * Discord goes to.
+ */
+export type Config = { devMode: boolean; version: string; daily: boolean; discord: string | null; discordSignIn: boolean; site: string };
+/**
+ * Who signed in with Discord inside it: `access` lets the page act for them there, and `account` is theirs, or null
+ * while they have none linked. `name` is their name on Discord.
+ */
+export type DiscordEntry = { access: string; account: Account | null; name: string };
+/** Set by the page when it runs inside Discord, so the server knows to set its cookies for an iframe of another site. */
+export const DISCORD_COOKIE = "discord";
 
 /** How the player stands with today's daily dive: whether they have dived it, and how deep their scored dive went (null until it ends). */
 export type DailyStanding = { number: number; dived: boolean; depth: number | null };
@@ -74,7 +86,8 @@ export type KeyFailure = "refused" | "limited" | "unanswered";
  */
 /** `admin` may change the built-in packs. */
 /** `suit` is the one worn and `suits` the curated ones unlocked: the colour suits are everyone's. */
-export type Account = { username: string; admin: boolean; keys: Record<Provider, boolean>; failed: Record<Provider, KeyFailure | null>; suit: number; suits: number[] };
+/** `discord` is whether a Discord account is linked to it, and `password` whether it has one (one made from Discord has none). */
+export type Account = { username: string; admin: boolean; keys: Record<Provider, boolean>; failed: Record<Provider, KeyFailure | null>; suit: number; suits: number[]; discord: boolean; password: boolean };
 /** The suits a guest kept in their browser, which come with them into the account they make. */
 export type GuestSuits = { suit: number; suits: number[] };
 export const MAX_KEY_LENGTH = 300;

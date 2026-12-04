@@ -1,4 +1,5 @@
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
+import { cookieAttributes } from "./discord";
 
 /** Chinese written in traditional characters: in Taiwan, Hong Kong and Macao, or asked for by its script. */
 const TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/;
@@ -29,7 +30,7 @@ export const currentLanguage = () => language;
 export function setLanguage(next: Language) {
   language = next;
   document.documentElement.lang = next;
-  document.cookie = `${LANGUAGE_COOKIE}=${next}; path=/; max-age=${400 * 24 * 60 * 60}; samesite=lax`;
+  document.cookie = `${LANGUAGE_COOKIE}=${next}; path=/; max-age=${400 * 24 * 60 * 60}; ${cookieAttributes}`;
 }
 
 if (browser) setLanguage(language);

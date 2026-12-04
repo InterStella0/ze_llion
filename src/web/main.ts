@@ -1,6 +1,7 @@
 import { CHAT_MAX } from "../shared/room";
 import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
+import { connect, inDiscord, openLink, useSite } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
@@ -64,6 +65,12 @@ const linked = new URLSearchParams(location.search).get("room");
 if (linked) {
   history.replaceState(null, "", location.pathname);
   void account.loaded.finally(() => multiplayer.joinByLink(linked));
+}
+// The website is back from Discord's sign-in page.
+const fromDiscord = new URLSearchParams(location.search).get("discord");
+if (fromDiscord) {
+  history.replaceState(null, "", location.pathname);
+  void account.loaded.finally(() => account.landed(fromDiscord));
 }
 let ending: Ending | null = null;
 const closeEnding = () => {
@@ -136,7 +143,7 @@ const credits = (): Step => ({
   rows: [
     { kind: "note", text: t().about.madeBy },
     { kind: "note", text: t().about.creatures },
-    { kind: "press", id: "source", label: t().about.link, says: t().about.source, press: () => open(REPO, "_blank", "noopener") },
+    { kind: "press", id: "source", label: t().about.link, says: t().about.source, press: () => openLink(REPO) },
   ],
 });
 /** The version the page was loaded with, and whether a newer one is out: a running game is never reloaded unasked. */
@@ -199,6 +206,12 @@ void config().then((config) => {
   version = config.version;
   offersDaily = config.daily;
   loadDaily();
+  account.discordSignIn = config.discordSignIn;
+  useSite(config.site);
+  if (inDiscord && config.discord) {
+    connect(config.discord);
+    if (config.discordSignIn) void account.throughDiscord();
+  }
   if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, wardrobe, takeKeys });
 });
 const checkVersion = () => {
