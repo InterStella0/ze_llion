@@ -33,7 +33,7 @@ test("a finished dive keeps how every round ended, then leads back to the title"
   pressEnter(game);
   expect(game.phase).toBe("done");
   expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: 0, left: AIR_SECONDS }, { answer: "", rarity: 0, correct: false }]);
-  expect(game.lamps).toEqual([{ depth: 440, lit: true }, { depth: 440, lit: false }]);
+  expect(game.lamps).toEqual([{ depth: 440, lit: true, rarity: 40 }, { depth: 440, lit: false, rarity: 0 }]);
 
   tick(game, 2);
   pressEnter(game);
@@ -215,7 +215,7 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   expect(game.phase).toBe("ask");
   expect(game.round).toBe(1);
   expect(game.swarm).toEqual({ mine: [], repeated: false, spentAt: null, played: null });
-  expect(game.lamps).toEqual([{ depth: 1265, lit: true }]);
+  expect(game.lamps).toEqual([{ depth: 1265, lit: true, rarity: 115 }]);
   expect(game.results).toEqual([{ answer: "Peru", rarity: 115, correct: true, answers: ["Peru", "Chile"] }]);
 
   // What is still typed as the air runs out is one more answer; a prompt with none right hangs a dead lamp.
@@ -228,6 +228,6 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   expect(game.swarm!.played).toEqual({ scored: [], out: 0, started: true });
   tick(game, SWARM_HOLD);
   expect(game.phase).toBe("ascent");
-  expect(game.lamps.at(-1)).toEqual({ depth: 1265, lit: false });
+  expect(game.lamps.at(-1)).toEqual({ depth: 1265, lit: false, rarity: 0 });
   expect(game.results.at(-1)).toEqual({ answer: "", rarity: 0, correct: false, answers: [] });
 });

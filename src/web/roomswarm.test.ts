@@ -5,7 +5,7 @@ import { RoomSwarm } from "./roomswarm";
 const prompt = { id: "food/dessert", text: "Name a dessert", pack: "Food" };
 const view = (changes: Partial<SwarmView>): SwarmView => ({
   prompt, round: 0, rounds: 10, order: [0, 1], phase: "typing", left: 30, showing: null, lead: 0.75, mine: [], again: null,
-  divers: [{ id: 0, depth: 0, lamps: [], points: 0, count: 0, scored: null }, { id: 1, depth: 550, lamps: [{ depth: 550, lit: true }], points: 50, count: 0, scored: null }],
+  divers: [{ id: 0, depth: 0, lamps: [], points: 0, count: 0, scored: null }, { id: 1, depth: 550, lamps: [{ depth: 550, lit: true, rarity: 50 }], points: 50, count: 0, scored: null }],
   ...changes,
 });
 

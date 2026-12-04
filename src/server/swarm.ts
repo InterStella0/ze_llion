@@ -203,7 +203,7 @@ export class Swarm {
     const points = scored.reduce((sum, one) => sum + one.points, 0);
     diver.points += points;
     diver.depth += points * METERS_PER_POINT;
-    diver.lamps.push({ depth: diver.depth, lit: points > 0 });
+    diver.lamps.push({ depth: diver.depth, lit: points > 0, rarity: points });
     const said = this.said.get(id) ?? [];
     const answers = scored.toReversed().map((one) => one.answer);
     const suits = [...new Set((this.given.get(id) ?? []).flatMap(({ verdict }) => (verdict.suit === undefined ? [] : [verdict.suit])))];

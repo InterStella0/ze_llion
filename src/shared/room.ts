@@ -85,7 +85,8 @@ export type RoomPlayer = { id: number; nickname: string; suit: number; ready: bo
  * A diver of the dive under way: their depth in metres, and the lamps on their line. In "longest" and "chaos" also
  * their hearts, the points in their bar, and whether they are out of the dive (no hearts left).
  */
-export type DiverView = { id: number; depth: number; lamps: { depth: number; lit: boolean }[]; hearts: number; bar: number; out: boolean };
+/** A lamp's `rarity` is the points that lit it: in a swarm, all its answers'. */
+export type DiverView = { id: number; depth: number; lamps: { depth: number; lit: boolean; rarity: number }[]; hearts: number; bar: number; out: boolean };
 /** The dive under way, as it stood when it was sent. */
 export type DiveView = {
   prompt: GamePrompt;

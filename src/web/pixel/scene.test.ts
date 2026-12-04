@@ -3,7 +3,7 @@ import { createGame } from "../state";
 import { Frame } from "./frame";
 import { MAX_PLAYERS } from "../../shared/room";
 import { SUITS } from "../../shared/suits";
-import { Scene, approach, lobbyPlaces, type Crew } from "./scene";
+import { Scene, approach, lobbyPlaces, tierOf, type Crew } from "./scene";
 import { SUIT_COLORS, suitRows } from "./suits";
 
 test("easing takes a share of the way, but never less than the least step, and never overshoots", () => {
@@ -20,7 +20,7 @@ test("when the turn passes, the camera travels to the next diver in three quarte
   const game = { ...createGame(), phase: "ask" as const, air: 30 };
   const menu = { items: [], choice: 0 };
   const crew = (turn: number): Crew[] =>
-    [0, 2400].map((depth, slot) => ({ slot, suit: slot, name: `d${slot}`, lit: slot === turn, focus: slot === turn, depth, lamps: [{ depth, lit: true }] }));
+    [0, 2400].map((depth, slot) => ({ slot, suit: slot, name: `d${slot}`, lit: slot === turn, focus: slot === turn, depth, lamps: [{ depth, lit: true, rarity: 60 }] }));
   const run = (turn: number, seconds: number) => {
     scene.crew = crew(turn);
     for (let t = 0; t < seconds; t += 1 / 60) scene.draw(frame, game, menu, 1 / 60, t, false);
@@ -68,4 +68,9 @@ test("in a room every place along the boat is in view, from the narrowest frame 
 test("every suit the game knows has a diver drawn in it, of the diver's width, and a colour that stands for it", () => {
   expect(SUIT_COLORS).toHaveLength(SUITS);
   for (let suit = 0; suit < SUITS; suit++) for (const row of suitRows(suit)) expect(row).toHaveLength(21);
+});
+
+test("a lamp burns as the tier its points reached, and a swarm's sum past a gem's burns as a gem", () => {
+  expect([10, 30, 60, 85, 100].map(tierOf)).toEqual([0, 1, 2, 3, 4]);
+  expect([40, 84, 115, 300].map(tierOf)).toEqual([1, 2, 4, 4]);
 });

@@ -6,7 +6,7 @@ import { t } from "../language";
 import { CHAOS_AIR_SECONDS, lostDive, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { Frame, dither, hash, still, type Light } from "./frame";
-import { FRY, LAMP_DEAD, LAMP_LIT } from "./scene";
+import { FRY, LAMP_DEAD, drawLitLamp, lampLight, tierOf } from "./scene";
 import { SUIT_COLORS, suitRows } from "./suits";
 import { drawMark } from "./ui";
 import type { Wardrobe } from "./wardrobe";
@@ -44,9 +44,9 @@ const coming = (after: number, at: number) => (after - at) / WORDS_SECONDS;
 const CHAIN = 4;
 const UNDER = [".a.", "aaa"];
 /** The small lamps of a room's rows on a wide screen, where six rows of full lamps would not fit. */
-const PIP_LIT = [".R.", "aca", "aca", ".R."];
+/** By tier, as the full lamps burn (`FLAMES` in scene.ts). */
+const PIPS_LIT = [[".R.", "ror", "ror", ".R."], [".R.", "oao", "oao", ".R."], [".R.", "aca", "aca", ".R."], [".R.", "TmT", "TmT", ".R."], [".R.", "mwm", "mwm", ".R."]];
 const PIP_DEAD = [".5.", "5.5", "5.5", ".5."];
-const LAMP_SPUTTER = [".rRo.", "rRRRo", ".RoR.", ".ooo.", ".RoR.", "rRRRo"];
 const EYE = (look: number) => [".7x7.", ["x0x77", "7x0x7", "77x0x"][look + 1]!, ".777."];
 const EYE_SHUT = [".....", ".rrr.", "....."];
 /** Where the eyes open, as shares of the screen's width and height: in the dark the words and lamps leave free. */
@@ -83,8 +83,8 @@ const ease = (t: number) => 1 - (1 - t) ** 3;
 /** How rare a lamp burns: a swarm's lamp holds the points of all a diver's answers to a prompt, which can pass the rarest answer's. */
 const glow = (hung: Hung) => Math.min(TIERS.gem, hung.rarity);
 
-/** By how many tiers an answer reached: 0 is a lamp left unlit, 5 a gem. */
-const SHARED_LAMPS = ["⬛", "🟫", "🟧", "🟨", "🟦", "💎"];
+/** By how many tiers an answer reached, as its lamp burns: 0 is a lamp left unlit, 5 a gem. */
+const SHARED_LAMPS = ["⬛", "🟫", "🟧", "🟨", "🟩", "💎"];
 
 /** A daily dive's result as text to paste elsewhere: the dive, its depth, a square for each lamp, and where to play. */
 export function sharedText(game: Game, address: string): string {
@@ -459,21 +459,21 @@ export class Ending {
         frame.block = 166;
         if (small) {
           frame.emit = hung.answer ? 60 + rarity * 1.9 : 0;
-          frame.sprite(hung.answer ? PIP_LIT : PIP_DEAD, lx + 1, y, hung.answer ? "ac" : undefined);
+          frame.sprite(hung.answer ? PIPS_LIT[tierOf(rarity)]! : PIP_DEAD, lx + 1, y, hung.answer ? "oacTmw" : undefined);
           frame.emit = 0;
-          if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + rarity * 0.12, rgb: [255, 140, 60], strength: 0.06 + (rarity / 100) * 0.25 });
+          if (hung.answer) lights.push({ x: lx + 2.5, y: y + 2, radius: 6 + rarity * 0.12, rgb: lampLight(rarity), strength: 0.06 + (rarity / 100) * 0.25 });
         } else if (hung.answer && chaos && hash(lamp * 13 + 5, Math.floor(time * 9)) < 0.06) {
-          frame.sprite(LAMP_SPUTTER, lx, y);
+          drawLitLamp(frame, rarity, lx, y, time, true);
         } else if (hung.answer) {
-          frame.emit = 100 + rarity * 1.5;
-          frame.sprite(LAMP_LIT, lx, y, "ac");
+          frame.emit = 100 + rarity;
+          drawLitLamp(frame, rarity, lx, y, time);
           if (!room) {
             frame.emit = 150;
             frame.sprite(FRY, lx + 1, y + 8);
           }
           frame.emit = 0;
           // Rows of a room hang close together, and their light would run into one glare.
-          lights.push({ x: lx + 2.5, y: y + 3, radius: (12 + rarity * 0.26) * (room ? 0.8 : 1.3), rgb: chaos ? [255, 90, 60] : [255, 140, 60], strength: (0.1 + (rarity / 100) * 0.5) * (room ? 0.6 : 1) });
+          lights.push({ x: lx + 2.5, y: y + 3, radius: (12 + rarity * 0.22) * (room ? 0.8 : 1.3), rgb: lampLight(rarity), strength: (0.1 + (rarity / 100) * 0.4) * (room ? 0.6 : 1) });
         } else frame.sprite(LAMP_DEAD, lx, y);
         frame.block = -1;
         if (on) this.point = { x: lx + 2, y: y + 3 };

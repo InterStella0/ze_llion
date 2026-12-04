@@ -9,8 +9,8 @@ export { DROP_SECONDS };
 /** How long a lost chaos dive takes to die, before the end screen. */
 export const LOST_SECONDS = 7.5;
 
-/** Unlit when the air ran out before a correct answer. */
-export type Lamp = { depth: number; lit: boolean };
+/** Unlit when the air ran out before a correct answer. `rarity` is the points that lit it: in a swarm, all its answers'. */
+export type Lamp = { depth: number; lit: boolean; rarity: number };
 /**
  * In a swarm, `answers` are all the right answers to the prompt, the rarest first, `answer` the rarest, and `rarity` their
  * points in all. `suits` are those its right answers unlock. A right answer outside a swarm has the seconds of air it `took` and those `left`.
@@ -131,7 +131,7 @@ function recordDaily(game: Game) {
 }
 
 function fail(game: Game) {
-  game.lamps.push({ depth: game.depth, lit: false });
+  game.lamps.push({ depth: game.depth, lit: false, rarity: 0 });
   finish(game, { answer: "", rarity: 0, correct: false });
   if (game.chaos) enter(game, "lost");
 }
@@ -152,7 +152,7 @@ async function attempt(game: Game) {
   game.judging = null;
   if (verdict.answer !== null) {
     game.depth += verdict.rarity * METERS_PER_POINT;
-    game.lamps.push({ depth: game.depth, lit: true });
+    game.lamps.push({ depth: game.depth, lit: true, rarity: verdict.rarity });
     const air = { took: fullAir(game) - game.air, left: game.air };
     finish(game, { answer: verdict.answer, rarity: verdict.rarity, correct: true, ...(verdict.suit === undefined ? {} : { suits: [verdict.suit] }), ...air });
   } else if (game.air <= 0) {
@@ -211,7 +211,7 @@ function tickSwarm(game: Game, swarm: Swarming, dt: number) {
   if (game.phaseTime < playbackSeconds(scored.length, 0)) return;
   const points = scored.reduce((sum, one) => sum + one.points, 0);
   const answers = scored.toReversed().map((one) => one.answer);
-  game.lamps.push({ depth: game.depth, lit: points > 0 });
+  game.lamps.push({ depth: game.depth, lit: points > 0, rarity: points });
   const suits = [...new Set(swarm.mine.flatMap((one) => (one.suit === undefined ? [] : [one.suit])))];
   game.results.push({ answer: answers[0] ?? "", rarity: points, correct: points > 0, answers, ...(suits.length ? { suits } : {}) });
   game.swarm = swarming();

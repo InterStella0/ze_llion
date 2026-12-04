@@ -238,7 +238,7 @@ export class Dive {
       this.outAt.set(diver.id, this.round);
       this.present = this.present.filter((id) => id !== diver.id);
     }
-    diver.lamps.push({ depth: diver.depth, lit: verdict !== null });
+    diver.lamps.push({ depth: diver.depth, lit: verdict !== null, rarity: verdict?.rarity ?? 0 });
     const said = this.said.get(diver.id) ?? [];
     const suit = verdict?.suit;
     const air = verdict ? { took: this.setup.air - this.left, left: this.left } : {};

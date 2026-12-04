@@ -1,5 +1,5 @@
 import { DEATH_SECONDS, MAX_HEARTS, MAX_PLAYERS, PAUSE_SECONDS, START_HEARTS, type Gone, type Scored, type SwarmAnswer } from "../../shared/room";
-import { METERS_PER_POINT } from "../../shared/types";
+import { METERS_PER_POINT, TIERS } from "../../shared/types";
 import { ZONES, formatMeters, lightOf } from "../depth";
 import { t } from "../language";
 import { ascentSeconds, fullAir, type Game, type Lamp } from "../state";
@@ -38,7 +38,43 @@ function rockAt(row: number): number {
 export type Menu = { items: string[]; choice: number; note?: string };
 const MENU_ROW = 13;
 
-export const LAMP_LIT = [".rRo.", "rRRRo", ".aca.", ".ccc.", ".aca.", "rRRRo"];
+/**
+ * How a lit lamp burns, by its tier from common to gem: the commoner answers burn like fire and the rarer with the deep's
+ * own cold light, the flame growing with the tier, so that tiers differ by shape as well as by colour. The cold lights
+ * are darker than they look on the glass: at the same strength as the warm ones, a pale light reads as a glare.
+ */
+const FLAMES: { rows: string[]; glow: string; rgb: [number, number, number] }[] = [
+  { rows: [".rRo.", "rRRRo", ".3.3.", "..o..", ".3o3.", "rRRRo"], glow: "o", rgb: [200, 95, 40] },
+  { rows: [".rRo.", "rRRRo", ".3a3.", ".oao.", ".aaa.", "rRRRo"], glow: "oa", rgb: [255, 140, 60] },
+  { rows: [".rRo.", "rRRRo", ".aca.", ".ccc.", ".aca.", "rRRRo"], glow: "ac", rgb: [235, 170, 100] },
+  { rows: [".rRo.", "rRRRo", ".TmT.", ".mmm.", ".TmT.", "rRRRo"], glow: "Tm", rgb: [45, 180, 150] },
+  { rows: [".rRo.", "rRRRo", ".mwm.", ".www.", ".mwm.", "rRRRo"], glow: "mw", rgb: [90, 200, 175] },
+];
+/** Where a rare lamp throws its rays beside the glass, and the sparks a gem adds, from the lamp's corner. Clear of its chain and its fry. */
+const RAYS = [[-2, 3], [6, 3]];
+const SPARKS = [[-1, 1], [5, 1], [-1, 5], [5, 5]];
+
+/** A lamp's tier, from 0 (common) to 4 (gem). A swarm's lamp holds the points of all its answers, which may pass a gem's. */
+export const tierOf = (rarity: number) => Math.max(0, Object.values(TIERS).filter((points) => points <= rarity).length - 1);
+/** The colour of the light a lamp lit by `rarity` gives. */
+export const lampLight = (rarity: number) => FLAMES[tierOf(rarity)]!.rgb;
+
+/**
+ * A lamp lit by `rarity`, its corner at (x, y), glowing as `frame.emit` says. A gem's sparks come and go with `time`.
+ * A lamp that sputters keeps its flame but gives no glow and throws no rays for the moment.
+ */
+export function drawLitLamp(frame: Frame, rarity: number, x: number, y: number, time: number, sputters = false) {
+  const tier = tierOf(rarity);
+  const flame = FLAMES[tier]!;
+  frame.sprite(flame.rows, x, y, sputters ? "" : flame.glow);
+  if (sputters) return;
+  const emit = frame.emit;
+  // The rays and sparks glow at half the lamp's strength, so that they read as a glint rather than a second lamp.
+  frame.emit = (emit || 255) >> 1;
+  if (tier >= 3) for (const [dx, dy] of RAYS) frame.put(x + dx!, y + dy!, tier === 4 ? 11 : 10);
+  if (tier === 4) SPARKS.forEach(([dx, dy], i) => Math.sin(time * 2.6 + i * 1.7) > -0.2 && frame.put(x + dx!, y + dy!, 11));
+  frame.emit = emit;
+}
 export const LAMP_DEAD = [".555.", "56665", "5...5", "5.x..", "5...5", "56665"];
 export const LANTERN = [".rRo.", "rRRRo", ".aca.", "accca", ".aca.", "rRRRo", ".rRo."];
 export const LANTERN_OUT = [".rrR.", "rrrrR", ".434.", "43334", ".434.", "rrrrR", ".rrR."];
@@ -482,7 +518,7 @@ export class Scene {
         if (y < -70 || y > H + 70) return [];
         const newer = list.slice(i + 1).filter((other) => other.lit).length;
         const flare = Math.max(0, 1 - (time - (reachedAt ?? 0)) / 0.9);
-        return [{ lit: lamp.lit, x: x - (CHAIN_X - LAMP_X), y, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
+        return [{ lit: lamp.lit, rarity: lamp.rarity, x: x - (CHAIN_X - LAMP_X), y, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
       });
     };
 
@@ -539,7 +575,7 @@ export class Scene {
       { x, y, radius: 22, rgb: [255, 220, 150], strength: 0.45 * flicker * sputter },
     ]);
     for (const lamp of lamps) {
-      if (lamp.lit) lights.push({ x: lamp.x + 2.5, y: lamp.y + 3, radius: 16 + lamp.glow * 20, rgb: [255, 140, 60], strength: 0.12 + lamp.glow * 0.4 });
+      if (lamp.lit) lights.push({ x: lamp.x + 2.5, y: lamp.y + 3, radius: 16 + lamp.glow * 20, rgb: lampLight(lamp.rarity), strength: 0.12 + lamp.glow * 0.4 });
     }
     if (this.alarm > 0.01) {
       const strength = this.alarm * (0.3 + 0.9 * beat);
@@ -794,7 +830,7 @@ export class Scene {
     for (const lamp of lamps) {
       for (let x = lamp.x + 5; x < lamp.x + CHAIN_X - LAMP_X; x++) frame.put(x, lamp.y, lamp.lit ? 13 : 5);
       if (lamp.lit) {
-        frame.sprite(LAMP_LIT, lamp.x, lamp.y, "ac");
+        drawLitLamp(frame, lamp.rarity, lamp.x, lamp.y, time);
         frame.emit = 150;
         frame.sprite(FRY, lamp.x + 1, lamp.y + 8);
         frame.emit = 0;
