@@ -298,8 +298,8 @@ const onPointer = (event: PointerEvent) => {
     // As in ui.ts: a pointer that only rests over a lamp does not take the focus back from the keys.
     if (event.type === "pointermove" && !(event.pointerType === "mouse" && (event.movementX || event.movementY))) return;
     if (spot) ending.choose(spot);
-    if (event.type === "pointerdown" && spot === "back") closeEnding();
-    else if (event.type === "pointerdown" && spot && spot !== "share") ending.enter();
+    if (event.type !== "pointermove" && spot === "back") closeEnding();
+    else if (event.type !== "pointermove" && spot && spot !== "share") ending.enter();
     return;
   }
   const cog = overIcon(frame, x, y, 0);
@@ -339,11 +339,20 @@ const onPointer = (event: PointerEvent) => {
 };
 input.addEventListener("keydown", onKey);
 addEventListener("mousedown", keepFocus);
-canvas.addEventListener("pointerdown", onPointer);
+/**
+ * A finger presses the game as it lifts, on the click that follows, where a mouse presses as it goes down. Pressed as it
+ * touched, the game could open a panel under the finger, and the browser sends that click to whatever control is there.
+ * It also lets the page share only once the finger lifts.
+ */
+let finger = false;
+canvas.addEventListener("pointerdown", (event) => {
+  finger = event.pointerType !== "mouse";
+  if (!finger) onPointer(event);
+});
 canvas.addEventListener("pointermove", onPointer);
 canvas.addEventListener("pointerleave", () => (hovered = null));
-// A finger lets the page share only once it lifts, not as it touches: so the line that shares acts on the click.
 canvas.addEventListener("click", (event) => {
+  if (finger) onPointer(event);
   const { x, y } = framePoint(event);
   if (ending && done && ending.at(x, y) === "share") ending.enter();
 });
