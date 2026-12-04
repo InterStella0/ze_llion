@@ -37,6 +37,12 @@ test("a pack asked only in swarms is never a day's theme", () => {
   for (const day of ["1999-01-02", "1999-01-03", "1999-01-04"]) expect(dailyThemes(packs, day)).not.toContain("theme0");
 });
 
+test("the language pack is never a day's theme", () => {
+  const packs = packsOf(11);
+  for (const language of ["en", "zh-CN", "zh-TW"] as const) packs[language][0]!.id = packs[language][0]!.id.replace("theme0", "language");
+  for (const day of ["1999-01-02", "1999-01-03", "1999-01-04"]) expect(dailyThemes(packs, day)).not.toContain("language");
+});
+
 /** A client that answers each request with the next of `answers`, and keeps what it was sent. */
 function fake(answers: Partial<Anthropic.Beta.BetaMessage>[]) {
   const sent: Anthropic.Beta.BetaMessageParam[][] = [];

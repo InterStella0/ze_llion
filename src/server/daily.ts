@@ -26,10 +26,14 @@ export function seeded(seed: string): () => number {
   };
 }
 
+/** Themes the daily dive, which everyone plays, never asks: too few players know them to start (owner, 2026-12-04). */
+const NOT_DAILY = new Set(["language"]);
+
 /** One prompt from each of ten packs, in an order: the same for the same packs, day and language. */
 export function pickDaily(packs: Pack[], day: string, language: Language): string[] {
   const random = seeded(`${day}/${language}`);
   const asked = packs
+    .filter((pack) => !NOT_DAILY.has(pack.id.slice(PACK_PREFIX[language].length)))
     .map((pack) => ({ ...pack, prompts: pack.prompts.filter((prompt) => playOf(prompt).includes("normal")) }))
     .filter((pack) => pack.prompts.length);
   return shuffle(asked, random)
@@ -47,7 +51,7 @@ export const PACK_PREFIX: Record<Language, string> = { en: "", "zh-CN": "zh-", "
 export function dailyThemes(packs: Record<Language, Pack[]>, day: string): string[] {
   const has = (language: Language, theme: string) =>
     packs[language].some((pack) => pack.id === PACK_PREFIX[language] + theme && pack.prompts.some((prompt) => playOf(prompt).includes("normal")));
-  const themes = packs.en.map((pack) => pack.id).filter((theme) => has("zh-CN", theme) && has("zh-TW", theme));
+  const themes = packs.en.map((pack) => pack.id).filter((theme) => !NOT_DAILY.has(theme) && has("zh-CN", theme) && has("zh-TW", theme));
   return shuffle(themes, seeded(`${day}/themes`)).slice(0, DAILY_PROMPTS);
 }
 

@@ -39,6 +39,11 @@ test("the daily dive asks one prompt from each of ten packs, the same all day an
   expect(pickDaily(packs, "2026-11-25", "en")).not.toEqual(today);
 });
 
+test("the daily dive never asks the language pack, in any language", () => {
+  const chinese = packs.slice(0, 11).map((pack, p) => ({ ...pack, id: p ? `zh-${pack.id}` : "zh-language" }));
+  for (const day of ["2026-11-24", "2026-11-25", "2026-11-26"]) expect(pickDaily(chinese, day, "zh-CN").some((id) => id.startsWith("zh-language/"))).toBe(false);
+});
+
 test("the daily dive never asks a prompt asked only in swarms", () => {
   const swarmOnly = (pack: Pack, all: boolean): Pack => ({ ...pack, prompts: pack.prompts.map((prompt, q) => (all || q ? { ...prompt, play: ["swarm" as const] } : prompt)) });
   // Three packs ask nothing outside a swarm, and the rest only their first prompt.
