@@ -8,11 +8,12 @@ const here = import.meta.dir;
 const web = `${here}/../../src/web`;
 
 await $`bun build ${here}/page.ts --outfile=${here}/out/page.js --format=iife`.quiet();
-/** The link preview, and the art of Discord's Activity, which is uploaded to its Developer Portal by hand. */
+/** The link preview, and the art of Discord's Activity and bot, which is uploaded to its Developer Portal by hand. */
 const SHOTS = [
   { image: "og", size: "1200,630", to: `${web}/og-2.png`, name: "src/web/og-2.png" },
   { image: "cover", size: "1024,576", to: `${here}/discord/cover.png`, name: "design/brand/discord/cover.png" },
   { image: "background", size: "1024,576", to: `${here}/discord/background.png`, name: "design/brand/discord/background.png" },
+  { image: "banner", size: "680,240", to: `${here}/discord/banner.png`, name: "design/brand/discord/banner.png" },
 ];
 for (const { image, size, to, name } of SHOTS) {
   await $`google-chrome --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=${size} --virtual-time-budget=1000 --screenshot=${to} ${`file://${here}/index.html?${image}`}`.quiet();

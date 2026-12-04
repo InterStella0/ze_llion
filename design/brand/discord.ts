@@ -45,3 +45,20 @@ export function drawBackground(frame: Frame): Light[] {
     false,
   );
 }
+
+/** The bot's profile banner, whose bottom left the bot's icon covers, over the wall. */
+export function drawBanner(frame: Frame): Light[] {
+  const lights = sea(
+    frame,
+    [
+      { kind: "eyes", x: 160, y: 8, age: 2, life: 99, gap: 3, turned: false, flick: 0 },
+      { kind: "angler", x: 118, y: 37, age: 2, life: 99, scale: 1, rest: 118, turned: false, flick: 0 },
+    ],
+    false,
+  );
+  frame.emit = 110;
+  drawText(frame, FONTS.large, "HADAL", 56, 11, (row) => (row < 4 ? 16 : row < 11 ? 15 : 14));
+  frame.emit = 0;
+  drawText(frame, FONTS.tiny, en.title.tagline, 56, 11 + FONTS.large.height + 4, 6);
+  return lights;
+}
