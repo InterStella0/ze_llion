@@ -115,6 +115,8 @@ export const en = {
     tiers: ["Doorhugger", "Defender", "Item Holder", "Leader", "Solo"],
     distance: "Distance",
     humans: "Humans",
+    holdRamp: "Hold the ramp",
+    rampFell: "Zombies took the ramp",
     air: "Hold",
     watching: (n: number) => `${n} watching`,
     taken: (answers: string) => `Taken ~ ${answers}`,

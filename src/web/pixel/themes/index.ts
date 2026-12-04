@@ -14,9 +14,19 @@ export type Theme = {
   section: number;
   sections: number;
   draw: (i: number, height: number, floor: number) => mars.Drawn;
+  /** The way down a round ends at, in columns from the way in, in the first run of the sections: see `mars.RAMP`. */
+  ramp: { from: number; run: number; to: number };
 };
 
-export const THEMES: Theme[] = [{ id: "mars", colors: mars.COLORS.map(([, hex]) => hex), section: mars.SECTION, sections: mars.SECTIONS, draw: mars.drawSection }];
+export const THEMES: Theme[] = [{ id: "mars", colors: mars.COLORS.map(([, hex]) => hex), section: mars.SECTION, sections: mars.SECTIONS, draw: mars.drawSection, ramp: mars.RAMP }];
+
+/** How many rows under the floor the ground is `along` columns from the way in: on the ramp it slopes down to its landing. */
+export function dropAt(theme: Theme, along: number): number {
+  const length = theme.section * theme.sections;
+  const at = (((along % length) + length) % length) - theme.ramp.from;
+  if (at < 0 || along < 0 || at >= theme.ramp.to - theme.ramp.from) return 0;
+  return Math.floor(Math.min(at, theme.ramp.run) / 2);
+}
 
 /** The game's own colours come first: the themes' come after them, each theme's after the one before. */
 export const BASE_COLORS = 22;

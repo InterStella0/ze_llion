@@ -1,5 +1,6 @@
 import app from "../web/index.html";
 import reviewPage from "../web/review/index.html";
+import mapsPage from "../web/maps/index.html";
 import privacyPage from "../web/legal/privacy.html";
 import termsPage from "../web/legal/terms.html";
 import type { BunRequest, Server } from "bun";
@@ -31,7 +32,8 @@ import { startWriting } from "./writer";
 
 /**
  * Developer mode (ZE_LLION_DEV_MODE=1) gives the game a menu of shortcuts, adds an endpoint that
- * gives away pack answers, and a page that rewrites the built-in pack files (`/dev/review`).
+ * gives away pack answers, a page that rewrites the built-in pack files (`/dev/review`), and one that shows every
+ * day's map whole (`/dev/maps`).
  * Never turn it on for an instance other people play on.
  */
 const DEV_MODE = process.env.ZE_LLION_DEV_MODE === "1";
@@ -514,6 +516,7 @@ const server = Bun.serve({
     "/terms": termsPage,
     "/privacy": privacyPage,
     "/dev/review": DEV_MODE ? reviewPage : () => new Response("Not found", { status: 404 }),
+    "/dev/maps": DEV_MODE ? mapsPage : () => new Response("Not found", { status: 404 }),
     "/api/dev/review": {
       GET: async () => (DEV_MODE ? Response.json(await reviewList()) : new Response("Not found", { status: 404 })),
     },

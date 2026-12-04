@@ -131,6 +131,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
       line("Creature", [creatures(tools)]),
       line("Suit", suits(tools)),
       line("Discord", [button("PiP", () => setGlancing(!glancing()))]),
+      line("Maps", [button("View all", () => window.open("/dev/maps", "_blank"))]),
     );
   };
   show(stored());

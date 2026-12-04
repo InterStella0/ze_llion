@@ -1,5 +1,6 @@
 import { DEFAULT_AIR, DROP_SECONDS, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
 import { createCrowd, cull, fetchNames, tickCrowd, type Crowd } from "./crowd";
+import { todaysTheme } from "./pixel/themes";
 import { METERS_PER_POINT, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
 
 /** Seconds of air the diver has for each prompt. Wrong answers can be retried until it runs out. */
@@ -88,9 +89,14 @@ export const survivors = (game: Game) => game.crowd.alive.length + 1;
 /** Whether the humans won the round: enough of them are left, and the player did not run out of air in chaos. */
 export const humansWon = (game: Game) => !lostDive(game) && survivors(game) >= ZOMBIES_WIN_UNDER;
 
-export function ascentSeconds(depth: number): number {
-  return 1 + 2 * Math.min(1, depth / 5000);
+/**
+ * How long a dive's end takes before its end screen. In the sea the diver is hauled up, the deeper the longer. On a map,
+ * `onMap`, the humans run on to the ramp the round ends at, go down it and hold it.
+ */
+export function ascentSeconds(depth: number, onMap = false): number {
+  return onMap ? RAMP_SECONDS : 1 + 2 * Math.min(1, depth / 5000);
 }
+export const RAMP_SECONDS = 6.5;
 
 function enter(game: Game, phase: Phase) {
   game.phase = phase;
@@ -267,7 +273,7 @@ export function leave(game: Game) {
 export function tick(game: Game, dt: number) {
   game.phaseTime += dt;
   tickCrowd(game.crowd, dt);
-  if (game.phase === "ascent" && game.phaseTime >= ascentSeconds(game.depth)) enter(game, "done");
+  if (game.phase === "ascent" && game.phaseTime >= ascentSeconds(game.depth, !!todaysTheme())) enter(game, "done");
   if (game.phase === "drop" && game.phaseTime >= DROP_SECONDS) enter(game, "ask");
   if (game.phase === "lost" && game.phaseTime >= LOST_SECONDS) enter(game, "done");
   if (game.swarm) return tickSwarm(game, game.swarm, dt);
@@ -282,6 +288,9 @@ export function tick(game: Game, dt: number) {
 export function pressEnter(game: Game) {
   if (game.phase === "title") {
     void start(game);
+  } else if (game.phase === "ascent" && todaysTheme() && game.phaseTime > 0.5) {
+    // The hold at the ramp can be skipped to the end screen.
+    enter(game, "done");
   } else if (game.phase === "done") {
     // Closing the end screen leads back to the title. Not at once, in case Enter was pressed during the ascent.
     if (game.phaseTime > 1) Object.assign(game, createGame());

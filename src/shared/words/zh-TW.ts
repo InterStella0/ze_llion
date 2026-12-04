@@ -101,6 +101,8 @@ export const zhTW: Words = {
     tiers: ["卡門", "防守", "神器", "指揮", "Solo"],
     distance: "距離",
     humans: "人類",
+    holdRamp: "守住坡道",
+    rampFell: "殭屍攻破了坡道",
     air: "守點",
     watching: (n: number) => `${n} 人觀戰`,
     taken: (answers: string) => `已答 ~ ${answers}`,

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ze_llion maps</title>
+    <link rel="icon" type="image/png" href="../favicon.png" />
+    <style>
+      :root {
+        --void: #05060b;
+        --water: #0f1526;
+        --line: #1f3352;
+        --dim: #4d7396;
+        --text: #9cc0d6;
+        --bright: #fff1c2;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body { margin: 0; display: flex; flex-direction: column; background: var(--void); color: var(--text); font: 14px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+      header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; background: var(--water); border-bottom: 1px solid var(--line); }
+      header h1 { margin: 0; font-size: 15px; color: var(--bright); }
+      label { display: inline-flex; gap: 6px; align-items: center; }
+      select, input, button { font: inherit; color: inherit; background: var(--void); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+      input[type="number"] { width: 5.5em; }
+      input[type="range"] { padding: 0; }
+      button { cursor: pointer; }
+      button:hover { border-color: var(--dim); }
+      .readout { color: var(--dim); margin-left: auto; white-space: nowrap; }
+      nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
+      nav button.here { border-color: var(--bright); color: var(--bright); }
+      .strip { flex: 1; overflow: auto; position: relative; }
+      .labels { position: sticky; top: 0; height: 22px; z-index: 1; background: var(--void); }
+      .labels span { position: absolute; top: 2px; padding-left: 4px; border-left: 1px solid var(--dim); color: var(--bright); white-space: nowrap; }
+      .labels span.wrap { color: var(--dim); border-left-style: dashed; }
+      canvas { display: block; image-rendering: pixelated; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Maps</h1>
+      <label>Map <select class="theme"></select></label>
+      <label>Day <input class="day" type="date" /></label>
+      <span class="of-day"></span>
+      <label>Rows <input class="height" type="number" min="60" max="600" step="1" /></label>
+      <label>Floor <input class="floor" type="number" min="10" max="600" step="1" /></label>
+      <label>Zoom <input class="zoom" type="range" min="1" max="8" step="1" /> <span class="zoom-value"></span></label>
+      <label><input class="glow" type="checkbox" checked /> Glow</label>
+      <label><input class="wrap" type="checkbox" checked /> Show the repeat</label>
+      <span class="readout"></span>
+    </header>
+    <nav class="sections"></nav>
+    <div class="strip">
+      <div class="labels"></div>
+      <canvas class="map"></canvas>
+    </div>
+    <script type="module" src="./maps.ts"></script>
+  </body>
+</html>

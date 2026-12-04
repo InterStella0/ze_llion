@@ -101,6 +101,8 @@ export const zhCN: Words = {
     tiers: ["卡门", "防守", "神器", "指挥", "Solo"],
     distance: "距离",
     humans: "人类",
+    holdRamp: "守住坡道",
+    rampFell: "僵尸攻破了坡道",
     air: "守点",
     watching: (n: number) => `${n} 人观战`,
     taken: (answers: string) => `已答 ~ ${answers}`,

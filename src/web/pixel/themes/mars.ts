@@ -490,6 +490,12 @@ function vendingRoom(s: Strip, x0: number) {
   s.pool(x0 + 165, s.floor - 30, 90, 46, 2.2);
 }
 
+/**
+ * The way down in the last section, in columns from the way in: where the ramp starts at the floor, how long it slopes
+ * (half a row a column), and where the landing at its foot ends. A round ends there: the humans go down and hold it.
+ */
+export const RAMP = { from: 7 * SECTION + 116, run: 52, to: 7 * SECTION + 202 };
+
 function bunker(s: Strip, x0: number) {
   s.ceiling(x0, x0 + SECTION, N1, R0, N2, 60);
   for (let y = s.ceil + 1; y < s.floor; y++) {
@@ -505,8 +511,8 @@ function bunker(s: Strip, x0: number) {
   s.emit(x0 + 112, s.floor - 57, R4, X);
   s.plate(x0, x0 + SECTION, [N1, N2, N3, D0], [R0, N1, N2]);
   // The way down: an opening in the floor, a ramp sloping down to the right, and a door at its foot.
-  const [hx0, hx1] = [x0 + 116, x0 + 202];
-  const run = 52; // the ramp's length; it drops half a row a column
+  const [hx0, hx1] = [x0 + (RAMP.from % SECTION), x0 + (RAMP.to % SECTION)];
+  const run = RAMP.run; // the ramp's length; it drops half a row a column
   const land = s.floor + div(run, 2); // the landing at the foot of the ramp
   for (let y = s.floor; y < s.h; y++) {
     for (let x = hx0; x < hx1; x++) s.put(x, y, y < s.floor + 3 ? K : (x - hx0) % 4 === 0 ? S2 : S1); // the passage below
