@@ -17,6 +17,8 @@ export class AccountPanel {
   private error = "";
   /** Good news, where `error` is bad. */
   private notice = "";
+  /** "Delete account" was pressed once, and asks "Sure?". */
+  private doomed = false;
   private busy = false;
 
   /** `changed` is called whenever the account is another one, or its key comes or goes. */
@@ -54,6 +56,7 @@ export class AccountPanel {
     this.creating = false;
     this.error = "";
     this.notice = "";
+    this.doomed = false;
     this.ui.go(key && this.account ? this.keys[key] : this.step);
   }
 
@@ -135,6 +138,15 @@ export class AccountPanel {
           ...(this.notice ? [{ kind: "note", text: this.notice } satisfies Part] : []),
           { kind: "gap" },
           { kind: "press", id: "leave", label: words.signOut, press: () => void this.send() },
+          {
+            kind: "press",
+            id: "delete",
+            label: this.doomed ? t().packs.sure : words.deleteAccount,
+            danger: this.doomed,
+            press: () => void this.deleteAccount(),
+            left: () => (this.doomed = false),
+          },
+          ...(this.doomed ? [{ kind: "note", text: words.deleteWhat, bad: true } satisfies Part] : []),
         ],
       };
     }
@@ -205,6 +217,15 @@ export class AccountPanel {
     if (!res) return;
     forgetGuest();
     this.entered((await res.json()) as Account);
+  }
+
+  private async deleteAccount() {
+    if (!this.doomed) return void (this.doomed = true);
+    this.doomed = false;
+    if (!(await this.ask("/api/account/delete", { method: "POST" }))) return;
+    this.account = null;
+    this.changed();
+    this.ui.close();
   }
 
   private async unlink() {

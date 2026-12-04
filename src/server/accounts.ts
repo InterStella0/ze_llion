@@ -183,6 +183,14 @@ export async function isAdmin(token: string | null): Promise<boolean> {
   return row?.admin === true;
 }
 
+/** The database deletes the account's sessions, packs, keys, suits and pack being written with it; its daily dives are named by a string. */
+export async function deleteAccount(accountId: string) {
+  await sql.begin(async (tx) => {
+    await tx`delete from daily_runs where player = ${`a${accountId}`}`;
+    await tx`delete from accounts where id = ${accountId}`;
+  });
+}
+
 export async function signOut(token: string) {
   await sql`delete from sessions where token_hash = ${hashToken(token)}`;
 }

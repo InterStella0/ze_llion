@@ -5,7 +5,7 @@ import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "
 import { DISCORD_COOKIE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
 import {
-  SESSION_DAYS, accountIdOf, accountOf, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
+  SESSION_DAYS, accountIdOf, accountOf, deleteAccount, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
   unlockSuits, wearSuit, type Entry,
 } from "./accounts";
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
@@ -349,6 +349,17 @@ const server = Bun.serve({
         if (!accountId) return Response.json({ error: wordsOf(req).account.signInFirst }, { status: 401 });
         if (!(await unlinkDiscord(accountId))) return Response.json({ error: wordsOf(req).account.needsDiscord }, { status: 400 });
         return Response.json(await accountOf(token));
+      },
+    },
+    "/api/account/delete": {
+      POST: async (req) => {
+        const accountId = await accountIdOf(req.cookies.get(SESSION));
+        if (!accountId) return Response.json({ error: wordsOf(req).account.signInFirst }, { status: 401 });
+        // A pack Claude is still writing would otherwise go on spending the key that is being deleted.
+        await stopWriting(accountId);
+        await deleteAccount(accountId);
+        req.cookies.set(SESSION, "", cookieOptions(req, 0));
+        return new Response(null, { status: 204 });
       },
     },
     "/api/account/suit": {

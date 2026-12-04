@@ -179,6 +179,8 @@ export const zhTW: Words = {
     keep: "儲存金鑰",
     forget: "刪除金鑰",
     signOut: "登出",
+    deleteAccount: "刪除帳號",
+    deleteWhat: "你的題庫、金鑰、潛水服和每日下潛紀錄會一起永久刪除",
     newAccount: "新帳號",
     signIn: "登入",
     name: "使用者名稱",

@@ -212,6 +212,8 @@ export const en = {
     keep: "Keep key",
     forget: "Forget key",
     signOut: "Sign out",
+    deleteAccount: "Delete account",
+    deleteWhat: "Your packs, keys, suits and daily dives go with it, for good",
     newAccount: "New account",
     signIn: "Sign in",
     name: "Name",

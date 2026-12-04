@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { SUITS } from "../shared/suits";
 import {
-  SIGN_IN_TRIES, accountIdOf, accountOf, linkDiscord, relockSuit, signIn, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord, unlockSuits,
+  SIGN_IN_TRIES, accountIdOf, accountOf, deleteAccount, linkDiscord, relockSuit, signIn, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord, unlockSuits,
   wearSuit,
 } from "./accounts";
 import { migrate, sql } from "./db";
@@ -181,4 +181,19 @@ test("an account with a password links one Discord user, which no other account 
   expect(await signInWithDiscord(id)).toHaveProperty("account.discord", true);
   expect(await unlinkDiscord(accountId)).toBe(true);
   expect(await signInWithDiscord(id)).toBeNull();
+});
+
+test("deleting an account takes its sessions, daily dives and Discord with it, and frees its name", async () => {
+  const name = fresh();
+  const entry = await signUp(name, PASSWORD);
+  if ("error" in entry) throw new Error(entry.error);
+  const accountId = (await accountIdOf(entry.token))!;
+  const discordId = freshDiscord();
+  await linkDiscord(accountId, discordId);
+  await sql`insert into daily_runs (day, player, depth) values ('2026-01-01', ${`a${accountId}`}, 100)`;
+  await deleteAccount(accountId);
+  expect(await accountOf(entry.token)).toBeNull();
+  expect(await signInWithDiscord(discordId)).toBeNull();
+  expect(await sql`select from daily_runs where player = ${`a${accountId}`}`).toHaveLength(0);
+  expect(await signUp(name, PASSWORD)).toHaveProperty("account.username", name);
 });

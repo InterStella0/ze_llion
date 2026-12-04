@@ -179,6 +179,8 @@ export const zhCN: Words = {
     keep: "保存密钥",
     forget: "删除密钥",
     signOut: "退出登录",
+    deleteAccount: "删除账号",
+    deleteWhat: "你的题库、密钥、潜水服和每日下潜记录会一起永久删除",
     newAccount: "新建账号",
     signIn: "登录",
     name: "用户名",
