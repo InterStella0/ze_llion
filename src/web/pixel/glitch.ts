@@ -315,10 +315,11 @@ export class Glitch {
     const { width: W, height: H } = frame;
     const { medium } = FONTS;
     const lines = wrap(medium, this.words.text.slice(0, this.typed), W - 16);
-    const top = Math.round(H / 2 - (lines.length * 12) / 2);
+    const pitch = medium.height + 5;
+    const top = Math.round(H / 2 - (lines.length * pitch) / 2);
     lines.forEach((line, k) => {
       const shake = hash(k, Math.floor(time * 12)) < 0.12 ? (hash(k, Math.floor(time * 12) + 1) < 0.5 ? -1 : 1) : 0;
-      drawText(frame, medium, line, Math.round((W - measure(medium, line)) / 2) + shake, top + k * 12, 7);
+      drawText(frame, medium, line, Math.round((W - measure(medium, line)) / 2) + shake, top + k * pitch, 7);
     });
   }
 

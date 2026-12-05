@@ -33,14 +33,14 @@ function piecesOf(kill: Kill, letters: number): Piece[] {
 }
 
 const widthOf = (pieces: Piece[]) =>
-  pieces.reduce((sum, piece) => sum + ("icon" in piece ? piece.icon[0]!.length : measure(FONTS.medium, piece.text)), 0) + GAP * (pieces.length - 1);
+  pieces.reduce((sum, piece) => sum + ("icon" in piece ? piece.icon[0]!.length : measure(FONTS.small, piece.text)), 0) + GAP * (pieces.length - 1);
 
 /**
  * The newest of `kills` that fit between `top` and `bottom`, the newest at the bottom, each ending at `right` and none
  * wider than `room`: names are cut shorter where they must be. Returns the row of the highest line drawn.
  */
 export function drawFeed(frame: Frame, kills: Kill[], right: number, top: number, bottom: number, room: number): number {
-  const { medium } = FONTS;
+  const { small } = FONTS;
   const lines = Math.max(0, Math.floor((bottom - top + 1) / FEED_PITCH));
   const drawn = lines ? kills.slice(-lines) : [];
   const first = bottom + 1 - drawn.length * FEED_PITCH + 1;
@@ -57,8 +57,8 @@ export function drawFeed(frame: Frame, kills: Kill[], right: number, top: number
         frame.sprite(piece.icon, x, y + ((LINE - piece.icon.length) >> 1));
         x += piece.icon[0]!.length + GAP;
       } else {
-        drawText(frame, medium, piece.text, x, y + 1, piece.color);
-        x += measure(medium, piece.text) + GAP;
+        drawText(frame, small, piece.text, x, y + 1, piece.color);
+        x += measure(small, piece.text) + GAP;
       }
     }
     y += FEED_PITCH;

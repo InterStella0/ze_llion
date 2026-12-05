@@ -1,26 +1,28 @@
 import type { Frame } from "./frame";
+import { JERSEY, JERSEY_HEIGHT, JERSEY_SPACE } from "./jersey";
 
 // Glyphs are rows of "#" and "." separated by "/". Rows past the usual height are descenders.
 
-/** 3x5 capitals for labels. "~" is a centred dot, used as a separator; "‹" is the mark that leads one step back. */
+/** 3x5 capitals for labels, square like Jersey's (O and Q are wider, to tell O from 0). "~" is a centred dot, used as a separator; "‹" is the mark that leads one step back. */
 const TINY = {
-  A: ".#./#.#/###/#.#/#.#", B: "##./#.#/##./#.#/##.", C: ".##/#../#../#../.##", D: "##./#.#/#.#/#.#/##.",
-  E: "###/#../##./#../###", F: "###/#../##./#../#..", G: ".##/#../#.#/#.#/.##", H: "#.#/#.#/###/#.#/#.#",
-  I: "#/#/#/#/#", J: "..#/..#/..#/#.#/.#.", K: "#.#/#.#/##./#.#/#.#", L: "#../#../#../#../###",
-  M: "#...#/##.##/#.#.#/#...#/#...#", N: "#..#/##.#/#.##/#..#/#..#", O: ".#./#.#/#.#/#.#/.#.", P: "##./#.#/##./#../#..",
-  Q: ".#./#.#/#.#/#.#/.##", R: "##./#.#/##./#.#/#.#", S: ".##/#../.#./..#/##.", T: "###/.#./.#./.#./.#.",
+  A: ".#./#.#/#.#/###/#.#", B: "##./#.#/##./#.#/##.", C: "###/#../#../#../###", D: "##./#.#/#.#/#.#/##.",
+  E: "###/#../##./#../###", F: "###/#../##./#../#..", G: "###/#../#.#/#.#/###", H: "#.#/#.#/###/#.#/#.#",
+  I: "#/#/#/#/#", J: "..#/..#/..#/#.#/###", K: "#.#/#.#/##./#.#/#.#", L: "#../#../#../#../###",
+  M: "#...#/##.##/#.#.#/#...#/#...#", N: "#..#/##.#/#.##/#..#/#..#", O: "####/#..#/#..#/#..#/####", P: "###/#.#/###/#../#..",
+  Q: "####/#..#/#..#/#..#/####/...#", R: "###/#.#/##./#.#/#.#", S: "###/#../###/..#/###", T: "###/.#./.#./.#./.#.",
   U: "#.#/#.#/#.#/#.#/###", V: "#.#/#.#/#.#/#.#/.#.", W: "#...#/#...#/#.#.#/#.#.#/.#.#.", X: "#.#/#.#/.#./#.#/#.#",
   Y: "#.#/#.#/.#./.#./.#.", Z: "###/..#/.#./#../###",
-  "0": "###/#.#/#.#/#.#/###", "1": ".#/##/.#/.#/.#", "2": "##./..#/.#./#../###", "3": "##./..#/.#./..#/##.",
-  "4": "#.#/#.#/###/..#/..#", "5": "###/#../##./..#/##.", "6": ".##/#../###/#.#/###", "7": "###/..#/.#./.#./.#.",
-  "8": "###/#.#/###/#.#/###", "9": "###/#.#/###/..#/##.",
+  "0": "###/#.#/#.#/#.#/###", "1": ".#/##/.#/.#/.#", "2": "###/..#/###/#../###", "3": "###/..#/.##/..#/###",
+  "4": "#.#/#.#/###/..#/..#", "5": "###/#../###/..#/###", "6": "###/#../###/#.#/###", "7": "###/..#/.#./.#./.#.",
+  "8": "###/#.#/###/#.#/###", "9": "###/#.#/###/..#/###",
   ".": "././././#", ",": "././././#/#", "+": ".../.#./###/.#./...", "-": ".../.../###/.../...", _: ".../.../.../.../###",
   "/": "..#/..#/.#./#../#..", ":": "./#/./#/.", "~": "././#/./.", "?": "##./..#/.#./.../.#.", "!": "#/#/#/./#",
   "'": "#/#/././.", '"': "#.#/#.#/.../.../...", "(": ".#/#./#./#./.#", ")": "#./.#/.#/.#/#.", "&": ".#./#.#/.#./#.#/.##",
   "‹": "../.#/#./.#/..", "%": "#.#/..#/.#./#../#.#", "#": ".#.#./#####/.#.#./#####/.#.#.",
 };
 
-const MEDIUM = {
+/** 7-pixel letters drawn by hand, for the killfeed, whose lines are as tall as its icons. */
+const SMALL = {
   A: ".###./#...#/#...#/#####/#...#/#...#/#...#", B: "####./#...#/#...#/####./#...#/#...#/####.",
   C: ".###./#...#/#..../#..../#..../#...#/.###.", D: "####./#...#/#...#/#...#/#...#/#...#/####.",
   E: "#####/#..../#..../####./#..../#..../#####", F: "#####/#..../#..../####./#..../#..../#....",
@@ -59,7 +61,7 @@ const MEDIUM = {
 };
 
 type Glyphs = Record<string, string[]>;
-/** `scale` is how many times larger than drawn the glyphs are: the large fonts are a smaller one doubled. */
+/** `scale` is how many times larger than half pixels letters of other scripts are drawn beside these: 1 keeps them in half pixels. */
 export type Font = { glyphs: Glyphs; height: number; gap: number; space: number; capitals: boolean; scale: number };
 
 function parse(source: Record<string, string>): Glyphs {
@@ -113,14 +115,20 @@ function doubled(glyphs: Glyphs): Glyphs {
   return Object.fromEntries(Object.entries(glyphs).map(([char, rows]) => [char, double(rows)]));
 }
 
-const medium = parse(MEDIUM);
-const large = doubled(medium);
+const jersey = parse(JERSEY);
 
-export const FONTS: Record<"tiny" | "medium" | "large" | "huge", Font> = {
+const large = doubled(jersey);
+
+/**
+ * Jersey 10, condensed and square like Counter-Strike's own letters, at 1, 2 and 4 times. It has no size under 10
+ * pixels, so the tiny capitals are drawn by hand in its manner.
+ */
+export const FONTS: Record<"tiny" | "small" | "medium" | "large" | "huge", Font> = {
   tiny: { glyphs: parse(TINY), height: 5, gap: 1, space: 3, capitals: true, scale: 1 },
-  medium: { glyphs: medium, height: 7, gap: 1, space: 4, capitals: false, scale: 1 },
-  large: { glyphs: large, height: 14, gap: 2, space: 6, capitals: false, scale: 2 },
-  huge: { glyphs: doubled(large), height: 28, gap: 4, space: 12, capitals: false, scale: 4 },
+  small: { glyphs: parse(SMALL), height: 7, gap: 1, space: 4, capitals: false, scale: 1 },
+  medium: { glyphs: jersey, height: JERSEY_HEIGHT, gap: 1, space: JERSEY_SPACE, capitals: false, scale: 1 },
+  large: { glyphs: large, height: JERSEY_HEIGHT * 2, gap: 2, space: JERSEY_SPACE * 2, capitals: false, scale: 2 },
+  huge: { glyphs: doubled(large), height: JERSEY_HEIGHT * 4, gap: 4, space: JERSEY_SPACE * 4, capitals: false, scale: 4 },
 };
 
 /**
@@ -320,6 +328,11 @@ export function rise(font: Font, text: string): number {
 }
 
 /** How far apart lines of this text are set: `usual`, or more when letters of the other font, which stand taller, need it. */
+/** How far the letters of `text` (its descenders, Jersey's "_") reach below the line they sit on. */
+export function descent(font: Font, text: string): number {
+  return Math.max(0, ...units(font, text).map((unit) => (font.glyphs[unit]?.length ?? 0) - font.height));
+}
+
 export function pitch(font: Font, text: string, usual = font.height + 3): number {
   return latin(text) ? usual : Math.max(usual, other.line * font.scale);
 }

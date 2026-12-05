@@ -53,4 +53,8 @@ replace everything listed above with your own art and sound.
 GNU Unifont, which the game loads from `@fontsource/unifont`, is not part of Hadal and keeps its
 own license.
 
+The large letters are Jersey 10 by The Soft Type Project Authors, turned into pixels by
+`tools/jersey.py` (`src/web/pixel/jersey.ts`). They are not part of Hadal and keep the SIL Open Font
+License 1.1 ([licenses/OFL-jersey-10.txt](licenses/OFL-jersey-10.txt)).
+
 To ask for permission, open an issue on GitHub.

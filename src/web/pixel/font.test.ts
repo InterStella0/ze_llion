@@ -51,10 +51,10 @@ test("Chinese breaks between any two letters, but never puts a mark at the start
 });
 
 test("lines of the other font's taller letters are set further apart", () => {
-  other.line = 10;
+  other.line = 12;
   expect(pitch(tiny, "Tokyo")).toBe(8);
-  expect(pitch(tiny, "東京")).toBe(10);
-  expect(pitch(FONTS.large, "東京")).toBe(20);
+  expect(pitch(tiny, "東京")).toBe(12);
+  expect(pitch(FONTS.large, "東京")).toBe(24);
   other.line = 0;
 });
 
@@ -70,10 +70,10 @@ test("letters in half pixels are drawn finer than the frame in small text, and i
   expect([...frame.fine.slice(20 * 40 + 6, 20 * 40 + 9)]).toEqual([8, 8, 8]);
   expect(frame.fine[21 * 40 + 6]).toBe(8);
   expect(frame.color.every((color) => color === 0)).toBe(true);
-  // Doubled, the rise is 1 * 2 - 14: the rows start at y 12.
+  // Doubled, the rise is 1 * 2 - 20: the rows start at y 18.
   drawText(frame, FONTS.large, "東", 0, 0, 7);
-  expect([...frame.color.slice(12 * 20, 12 * 20 + 4)]).toEqual([7, 7, 7, 0]);
-  expect(frame.color[13 * 20]).toBe(7);
+  expect([...frame.color.slice(18 * 20, 18 * 20 + 4)]).toEqual([7, 7, 7, 0]);
+  expect(frame.color[19 * 20]).toBe(7);
   expect(measure(FONTS.large, "東")).toBe(3);
   Object.assign(other, before);
 });

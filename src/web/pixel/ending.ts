@@ -75,7 +75,7 @@ const LONG_AFTER = 10;
  * it, then a strip with the round's MVP. Heights in pixels, and the gap between the two.
  */
 const PLATE = 24;
-const STRIP = 18;
+const STRIP = 20;
 const BANNER_GAP = 3;
 const BANNER = PLATE + BANNER_GAP + STRIP;
 /** The MVP's picture, a square with a border. */
@@ -808,7 +808,11 @@ export class Ending {
     const title = (round.side === "humans" ? words.humansWin : words.zombiesWin).toUpperCase();
     const chars = [...title];
     const room = W - 8;
-    const spread = (gap: number) => chars.reduce((sum, char) => sum + measure(medium, char), 0) + (medium.gap + gap) * (chars.length - 1);
+    // On the narrowest screens the title is in the tiny capitals, set as high as the larger letters' middle.
+    const spreadIn = (font: Font, gap: number) => chars.reduce((sum, char) => sum + measure(font, char), 0) + (font.gap + gap) * (chars.length - 1);
+    const big = spreadIn(medium, 0) + 12 <= room ? medium : tiny;
+    const spread = (gap: number) => spreadIn(big, gap);
+    const titleTop = top + 3 + ((medium.height - big.height) >> 1);
     const gap = [2, 1, 0].find((gap) => spread(gap) + 2 * 14 + 12 <= room) ?? 0;
     const titleWidth = spread(gap);
     const chevrons = titleWidth + 2 * 14 + 12 <= room;
@@ -824,14 +828,14 @@ export class Ending {
     }
     let x = (W - titleWidth) >> 1;
     if (chevrons) {
-      this.chevrons(frame, x - 13, top + 5, side.title, false);
-      this.chevrons(frame, x + titleWidth + 7, top + 5, side.title, true);
+      this.chevrons(frame, x - 13, top + 6, side.title, false);
+      this.chevrons(frame, x + titleWidth + 7, top + 6, side.title, true);
     }
     for (const char of chars) {
-      this.say(frame, medium, char, x, top + 4, side.title, false, 110);
-      x += measure(medium, char) + medium.gap + gap;
+      this.say(frame, big, char, x, titleTop, side.title, false, 110);
+      x += measure(big, char) + big.gap + gap;
     }
-    this.say(frame, tiny, factLine, W >> 1, top + 15, side.fact, true);
+    this.say(frame, tiny, factLine, W >> 1, top + 16, side.fact, true);
     frame.veil = null;
     if (compact) return top + PLATE;
 
@@ -860,10 +864,10 @@ export class Ending {
     frame.sprite(round.avatar, ax + 1, y0 + 2, round.glows);
     frame.emit = 0;
     const tx = ax + AVATAR + 4;
-    for (let j = 0; j < 7; j++) for (let i = 0; i < tagWidth; i++) frame.put(tx + i, y0 + 2 + j, side.edge);
-    this.say(frame, tiny, tag, tx + 2, y0 + 3, side.plate);
-    this.say(frame, medium, name, tx + tagWidth + 3, y0 + 2, side.name, false, 70);
-    this.say(frame, tiny, under, tx, y0 + 11, side.under);
+    for (let j = 0; j < 7; j++) for (let i = 0; i < tagWidth; i++) frame.put(tx + i, y0 + 3 + j, side.edge);
+    this.say(frame, tiny, tag, tx + 2, y0 + 4, side.plate);
+    this.say(frame, medium, name, tx + tagWidth + 3, y0 + 1, side.name, false, 70);
+    this.say(frame, tiny, under, tx, y0 + 14, side.under);
     frame.veil = null;
     return y0 + STRIP;
   }
@@ -902,7 +906,7 @@ export class Ending {
     } else {
       y = this.centred(frame, tiny, `${plain(hung.pack ?? "")} ~ ${t().count(at.lamp + 1, this.lines[0]!.length)}`, y, 6);
     }
-    y = this.centred(frame, medium, plain(hung.prompt), y + 2, 7, 0, 11) + 3;
+    y = this.centred(frame, medium, plain(hung.prompt), y + 2, 7, 0, medium.height + 4) + 3;
     const lines = hung.answers?.length ? this.listed(hung.answers, W - 16) : [hung.answer ? plain(hung.answer) : t().dive.outOfAir];
     const font = lines.length > 1 ? tiny : fit([large, medium, tiny], lines[0]!, W - 16);
     lines.forEach((line, i) => {

@@ -4,7 +4,7 @@ import { ZONES, formatMeters, lightOf } from "../depth";
 import { t } from "../language";
 import { ascentSeconds, fullAir, humansWon, type Game, type Lamp } from "../state";
 import { Ambient } from "./creatures";
-import { FONTS, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
+import { FONTS, descent, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, type Frame, type Light } from "./frame";
 import { SUITS, WORN, over } from "./suits";
 import { humansLeft, shown, stillHuman, type Crowd } from "../crowd";
@@ -1180,12 +1180,12 @@ export class Scene {
     if (sub && sub.fade < 0.5) for (const at of subs) frame.sprite(sub.open ? CLAMP_OPEN : CLAMP_SHUT, at.x + 22, at.y + 16);
     frame.block = -1;
 
-    const { tiny, large } = FONTS;
+    const { tiny, medium } = FONTS;
     const right = wide && !everyPlace ? 180 : W - 2;
     // In a room a name has its own place, or two on a narrow screen where its neighbours hang lower.
     const room = Math.round(this.gap) * (wide ? 1 : 2) - 6;
     // Where the depth at the bottom right begins: a name at the bottom edge goes above it rather than into it.
-    const depthLeft = game.phase === "title" ? W : W - 17 - measure(large, formatMeters(this.reading).toUpperCase()) - measure(tiny, t().dive.distance);
+    const depthLeft = game.phase === "title" ? W : W - 17 - measure(medium, formatMeters(this.reading).toUpperCase()) - measure(tiny, t().dive.distance);
     const heartsRight = this.turn?.hearts == null ? 0 : 8 + this.ownWidth(W);
     /** Where each name's crown is, or would be. */
     const crowns = new Map<string, { x: number; y: number }>();
@@ -1630,15 +1630,16 @@ export class Scene {
 
     if (game.phase === "title") {
       if (covered) return;
-      const font = fit([huge, large], "ZE_LLION", room);
-      const tall = font.height;
+      const font = fit([huge, large, medium], "ZE_LLION", room);
+      // Jersey's "_" sits below the line, as deep as a fifth of its capitals: the words under the name start below it.
+      const tall = font.height + descent(font, "ZE_LLION");
       const note = menu.note ?? t().title.tagline;
       const gap = pitch(tiny, note, 8);
       const menuTall = this.glance ? 0 : menu.items.length * MENU_ROW - 4;
       const named = (left: number, titleY: number, width = room) => {
         const under = wrap(tiny, note, width);
         frame.emit = 110;
-        say(font, "ZE_LLION", left, titleY, amber(tall));
+        say(font, "ZE_LLION", left, titleY, amber(font.height));
         frame.emit = 0;
         const top = titleY + 4 + tall + 2 + rise(tiny, note);
         under.forEach((line, i) => say(tiny, line, left, top + i * gap, menu.note ? 18 : 6));
@@ -1679,16 +1680,16 @@ export class Scene {
 
     const depth = formatMeters(this.reading).toUpperCase();
     frame.emit = 255;
-    say(large, depth, W - 8, H - 22, amber(14), true);
+    say(medium, depth, W - 8, H - 8 - medium.height, amber(medium.height), true);
     frame.emit = 0;
-    say(tiny, t().dive.distance, W - 8 - measure(large, depth) - 5, H - 13, 6, true);
+    say(tiny, t().dive.distance, W - 8 - measure(medium, depth) - 5, H - 13, 6, true);
     // Alone, the humans left: a room's dive is the room's.
     if (!this.turn) {
       const left = String(humansLeft(game.crowd));
       frame.emit = 160;
-      say(large, left, 8, H - 22, amber(14));
+      say(medium, left, 8, H - 8 - medium.height, amber(medium.height));
       frame.emit = 0;
-      say(tiny, t().dive.humans, 8 + measure(large, left) + 5, H - 13, 6);
+      say(tiny, t().dive.humans, 8 + measure(medium, left) + 5, H - 13, 6);
     }
     // In "longest" the player's own hearts, then the bar that wins one more (none with the most hearts).
     const hearts = this.turn?.hearts;
@@ -1732,7 +1733,7 @@ export class Scene {
     // In a glance a long prompt takes the small letters, so the depth keeps the foot of the screen.
     const small = this.glance && wrap(medium, plain(prompt.text), room).length > 3;
     const promptFont = small ? tiny : medium;
-    const promptPitch = small ? pitch(tiny, plain(prompt.text)) : 11;
+    const promptPitch = small ? pitch(tiny, plain(prompt.text)) : pitch(medium, plain(prompt.text), medium.height + 4);
     const lines = wrap(promptFont, plain(prompt.text), room);
     lines.forEach((line, i) => say(promptFont, line, x, promptY + i * promptPitch, asking ? 7 : 6));
     const turn = this.turn;
@@ -1754,7 +1755,7 @@ export class Scene {
         for (let j = 0; j < 3; j++) for (let k = 0; k < pitch - 1; k++) frame.put(start + i * pitch + k, y + 1 + j, color);
       }
       frame.emit = low ? 200 : 0;
-      say(low ? medium : tiny, `${Math.ceil(game.air)}`, start + 15 * pitch + 3, low ? y - 1 : y, low ? 18 : 6);
+      say(low ? medium : tiny, `${Math.ceil(game.air)}`, start + 15 * pitch + 3, low ? y - ((medium.height - tiny.height) >> 1) : y, low ? 18 : 6);
       frame.emit = 0;
     }
 
@@ -1835,7 +1836,7 @@ export class Scene {
       const { end, y } = sayWrapped(font, typed, typingY, yours ? 7 : 6);
       if (yours && !selected && Math.floor(time * 2.5) % 2 === 0) {
         frame.emit = 200;
-        for (let j = 0; j < font.height; j++) for (let i = 0; i < (font === large ? 2 : 1); i++) frame.put(end + i, y + j, 16);
+        for (let j = 0; j < font.height; j++) for (let i = 0; i < (font === tiny ? 1 : font.height / 5); i++) frame.put(end + i, y + j, 16);
         frame.emit = 0;
       }
       // An answer with the judge is named while it is there, a wrong one briefly after; the diver can try again while the air lasts.
