@@ -2,7 +2,8 @@
 /**
  * The game's core bank of sounds rendered once into samples: footsteps on each kind of floor, gunshots, a reload, a
  * human's scream as they turn, and the map's control panel: every guess presses one of its triggers, and the game's
- * every signal is one of its buttons.
+ * every signal is one of its buttons. Around the panel: the keys typed on, the alarm's heartbeat, and a chaos round's
+ * failing set (see `SIGNALS` and `deck`).
  * A map names the floor its sections are made of (`Theme.surfaces`) from `SURFACES`, as a Source map's materials name
  * a surface the engine has the sounds of; no map makes sounds of its own. Every sound here is a placeholder.
  */
@@ -20,10 +21,18 @@ export type Bank = {
   reload: Float32Array;
   /** A human infected, turning into a zombie. */
   scream: Float32Array[];
-} & Record<Panel, Float32Array> & {
-  /** By tier, from a miss's (0) to a Solo's (5). */
-  accepted: Float32Array[];
-};
+} & Record<Panel, Float32Array> &
+  Record<Signal, Float32Array> & {
+    /** By tier, from a miss's (0) to a Solo's (5). */
+    accepted: Float32Array[];
+    /** A key typed on, a fault in a chaos round's picture, a letter of a lost round's last words: variants of each. */
+    keys: Float32Array[];
+    faults: Float32Array[];
+    letters: Float32Array[];
+    /** Loops, played for as long as they are wanted: the failing set's noise, and the static of a lost signal. */
+    deck: Float32Array;
+    snow: Float32Array;
+  };
 
 /** The control panel's sounds: see `PANEL`. */
 export type Panel = "trigger" | "denied" | "blip" | "start" | "cracked" | "alarm" | "ready" | "unready";
@@ -392,6 +401,161 @@ function accepted(rate: number, tier: number): Float32Array {
   });
 }
 
+/** Everything else the game signals outside the panel: see `SIGNALS`. */
+export type Signal = "notch" | "pulse" | "klaxon" | "dropout" | "poweroff" | "scare";
+
+/**
+ * Noise held at each value for `hold` samples (or a random run of them, up to `hold`, with `jitter`): the stepped,
+ * gritty noise of a digital fault, not the smooth hiss of air.
+ */
+function stepped(m: Mix, n: number, hold: number, jitter = false) {
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; ) {
+    const v = m.rnd() * 2 - 1;
+    const run = jitter ? 1 + Math.floor(m.rnd() * hold) : hold;
+    for (let k = 0; k < run && i < n; k++, i++) x[i] = v;
+  }
+  return x;
+}
+
+/** `x` laid into the mix at `at` seconds, `level` loud, shaped by `envelope(t)` over its own seconds. */
+function lay(m: Mix, x: Float32Array, at: number, level: number, envelope: (t: number) => number = () => 1) {
+  const start = Math.floor(at * m.rate);
+  for (let i = 0; i < x.length && start + i < m.out.length; i++) m.out[start + i]! += x[i]! * level * envelope(i / m.rate);
+}
+
+/** A key typed on: the cap's tap, the thock of it bottoming out, and the click of its return. */
+function key(rate: number, seed: number): Float32Array {
+  const m = new Mix(rate, 0.06, random(seed));
+  const pitch = 0.9 + 0.2 * m.rnd();
+  m.noise(0, 0.003, 0.7, "highpass", 2600 * pitch);
+  m.tone(0.002, 0.012, 0.55, 240 * pitch, 170 * pitch, 0.006);
+  m.noise(0.026 + 0.008 * m.rnd(), 0.002, 0.25, "bandpass", 1700 * pitch, 2);
+  return m.finish(1.2, 0.8);
+}
+
+/** A fault in the picture, heard: a stutter of stepped noise, cut in and out, its grain different each variant. */
+function fault(rate: number, seed: number): Float32Array {
+  const m = new Mix(rate, 0.08 + 0.05 * (seed % 4), random(seed));
+  const n = m.out.length;
+  const x = filter(stepped(m, n, 6 + Math.floor(m.rnd() * 30), true), rate, "highpass", 700);
+  const cut = 0.012 + 0.02 * m.rnd();
+  lay(m, x, 0, 0.8, (t) => (Math.floor(t / cut) % 3 === 1 ? 0.1 : 1));
+  return m.finish(2, 0.85);
+}
+
+/** A letter of a lost round's last words, struck as on a teleprinter: the type's slap and the carriage's knock. */
+function letter(rate: number, seed: number): Float32Array {
+  const m = new Mix(rate, 0.07, random(seed));
+  m.noise(0, 0.005, 0.6, "bandpass", 3100 + 400 * m.rnd(), 2.5);
+  m.tone(0, 0.018, 0.4, 880 + 60 * m.rnd());
+  m.tone(0.004, 0.03, 0.45, 115, 80, 0.02);
+  return m.finish(1.4, 0.8);
+}
+
+/**
+ * - notch: a slider moved a step: a rotary switch's detent, a click with a dull ring;
+ * - pulse: the alarm as the air runs low, as a heartbeat: a low thump and a softer one after it;
+ * - klaxon: a chaos round's drop: the panel's speaker blaring two tones, high then low;
+ * - dropout: the signal lost: a test tone that stutters, falls apart and slides down into stepped noise;
+ * - poweroff: a lost round's set switched off: a relay's clack and the mains buzz dying away as it falls;
+ * - scare: the eyes come: a shriek of noise through a rising resonance, a cluster of tones a semitone apart falling
+ *   under it, and a boom.
+ */
+const SIGNALS: Record<Signal, (rate: number) => Float32Array> = {
+  notch: (rate) => {
+    const m = new Mix(rate, 0.05, random(41));
+    click(m, 0, 0.7);
+    m.tone(0.001, 0.01, 0.25, 1250);
+    return m.finish(1, 0.8);
+  },
+  pulse: (rate) => {
+    const m = new Mix(rate, 0.5, random(43));
+    for (const [at, level] of [[0, 1], [0.17, 0.65]] as const) {
+      m.tone(at, 0.07, level, 64, 40, 0.03);
+      m.noise(at, 0.025, level * 0.4, "lowpass", 180);
+    }
+    return m.finish(1.6, 0.9);
+  },
+  klaxon: (rate) => panelled(rate, 0.5, 47, (m) => {
+    beep(m, 0, 0.22, 622, 0.5, 0.5);
+    beep(m, 0.24, 0.24, 466, 0.5, 0.5);
+  }, 1.6),
+  dropout: (rate) => {
+    const m = new Mix(rate, 0.95, random(53));
+    const n = m.out.length;
+    const x = new Float32Array(n);
+    let phase = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      phase += (2 * Math.PI * (1000 * (t < 0.3 ? 1 : Math.exp(-(t - 0.3) * 3)))) / rate;
+      // Gone for a moment, more and more often.
+      const gone = Math.sin(t * (20 + 60 * t)) > 0.7 - t;
+      x[i] = gone ? 0 : Math.sign(Math.sin(phase)) * 0.4;
+    }
+    lay(m, filter(x, rate, "lowpass", 3500), 0, 0.7, (t) => Math.max(0, 1 - t / 0.95));
+    lay(m, filter(stepped(m, n, 12), rate, "bandpass", 1600, 0.8), 0, 0.6, (t) => Math.min(1, t / 0.5) * Math.max(0, 1 - t / 0.95));
+    return m.finish(1.5, 0.85);
+  },
+  poweroff: (rate) => {
+    const m = new Mix(rate, 1, random(59));
+    click(m, 0, 0.9);
+    m.tone(0.002, 0.02, 0.6, 260, 120, 0.01);
+    const n = m.out.length;
+    const x = new Float32Array(n);
+    let phase = 0;
+    for (let i = 0; i < n; i++) {
+      phase += (2 * Math.PI * (100 - 60 * (i / n))) / rate;
+      // A buzz rich in odd harmonics, as a transformer's is.
+      x[i] = Math.tanh(4 * Math.sin(phase));
+    }
+    lay(m, filter(x, rate, "lowpass", 900), 0.01, 0.35, (t) => Math.exp(-t / 0.25));
+    return m.finish(1.2, 0.85);
+  },
+  scare: (rate) => {
+    const m = new Mix(rate, 1.6, random(61));
+    const n = m.out.length;
+    const shriek = sweep(new Float32Array(n).map(() => m.rnd() * 2 - 1), rate, "bandpass", (t) => 400 * 8 ** Math.min(1, t / 0.8), 6);
+    lay(m, shriek, 0, 1.4, (t) => Math.min(1, t / 0.01) * Math.exp(-t / 0.5));
+    for (const from of [311, 330, 349]) m.tone(0, 0.45, 0.25, from, from * 0.6, 0.6);
+    m.tone(0, 0.5, 0.9, 62, 30, 0.3);
+    return m.finish(2, 0.9);
+  },
+};
+
+/** A loop of `seconds` whose end runs into its start: rendered twice as long and the halves crossfaded over each other. */
+function seamless(rate: number, seconds: number, make: (m: Mix) => void): Float32Array {
+  const m = new Mix(rate, seconds * 2, random(Math.round(seconds * 1000)));
+  make(m);
+  const n = Math.floor(seconds * rate);
+  const loop = new Float32Array(n);
+  // The second half fades out as the first fades in, so the end (the first half's last sample) runs on into the start.
+  for (let i = 0; i < n; i++) loop[i] = m.out[i]! * (i / n) + m.out[i + n]! * (1 - i / n);
+  const top = loop.reduce((p, v) => Math.max(p, Math.abs(v)), 0) || 1;
+  for (let i = 0; i < n; i++) loop[i]! *= 0.8 / top;
+  return loop;
+}
+
+/** The failing set's noise: hiss, the crackle of dust on the heads, and the motor's rumble. Four seconds, looped. */
+function deck(rate: number): Float32Array {
+  return seamless(rate, 4, (m) => {
+    const n = m.out.length;
+    lay(m, filter(new Float32Array(n).map(() => m.rnd() * 2 - 1), rate, "highpass", 3200), 0, 0.3);
+    const crackle = new Float32Array(n).map(() => (m.rnd() < 30 / rate ? (m.rnd() * 2 - 1) * 4 : 0));
+    lay(m, filter(crackle, rate, "highpass", 1200), 0, 0.5);
+    for (let i = 0; i < n; i++) m.out[i]! += 0.12 * Math.sin((2 * Math.PI * 50 * i) / rate) + 0.06 * Math.sin((2 * Math.PI * 25 * i) / rate);
+  });
+}
+
+/** The static of a lost signal: stepped noise around 1.5 kHz that flutters in and out. Three seconds, looped. */
+function snow(rate: number): Float32Array {
+  return seamless(rate, 3, (m) => {
+    const n = m.out.length;
+    const x = filter(stepped(m, n, 3), rate, "bandpass", 1500, 0.6);
+    lay(m, x, 0, 1, (t) => 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 13) * Math.sin(t * 2 * Math.PI * 1.7));
+  });
+}
+
 /** The ambience is rendered at this rate, as it holds little above 3 kHz, and played as long as the game is: see `ambience`. */
 export const AMBIENCE_RATE = 22050;
 export const AMBIENCE_SECONDS = 60;
@@ -530,5 +694,20 @@ export function ambience(rate = AMBIENCE_RATE, seconds = AMBIENCE_SECONDS): Floa
 export function renderBank(rate: number): Bank {
   const steps = Object.fromEntries(SURFACES.map((surface, s) => [surface, Array.from({ length: VARIANTS }, (_, i) => footstep(surface, rate, 101 + s * 17 + i))])) as Bank["steps"];
   const buttons = Object.fromEntries(Object.entries(PANEL).map(([name, make]) => [name, make(rate)])) as Record<Panel, Float32Array>;
-  return { steps, gun: Array.from({ length: VARIANTS }, (_, i) => gunshot(rate, 911 + i)), reload: reload(rate), scream: Array.from({ length: VARIANTS }, (_, i) => scream(rate, 1301 + i)), accepted: NOTES.map((_, tier) => accepted(rate, tier)), ...buttons };
+  const signals = Object.fromEntries(Object.entries(SIGNALS).map(([name, make]) => [name, make(rate)])) as Record<Signal, Float32Array>;
+  const variants = (make: (rate: number, seed: number) => Float32Array, seed: number) => Array.from({ length: VARIANTS }, (_, i) => make(rate, seed + i));
+  return {
+    steps,
+    gun: variants(gunshot, 911),
+    reload: reload(rate),
+    scream: variants(scream, 1301),
+    accepted: NOTES.map((_, tier) => accepted(rate, tier)),
+    keys: variants(key, 1501),
+    faults: variants(fault, 1601),
+    letters: variants(letter, 1701),
+    deck: deck(rate),
+    snow: snow(rate),
+    ...buttons,
+    ...signals,
+  };
 }

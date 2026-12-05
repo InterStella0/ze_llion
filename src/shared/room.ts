@@ -46,7 +46,7 @@ export const DEATH_SECONDS = 2;
  * what was typed; the server ends the turn without it only if that does not come in time.
  */
 export const GRACE_SECONDS = 1;
-/** Seconds the submarines of a chaos dive take to let the divers go, before the first turn. */
+/** Seconds a chaos round waits before its first turn. */
 export const DROP_SECONDS = 4;
 /** In "longest", the hearts a diver starts with and the most they can have. In "chaos" a diver has one heart, and wins no more. */
 export const START_HEARTS = 2;

@@ -78,7 +78,7 @@ export class Dive {
     this.queue = [...this.present];
     this.first = this.queue[0]!;
     if (this.setup.mode !== "chaos") return this.begin();
-    // No air is used while the submarines let the divers go.
+    // No air is used while a chaos round waits for its first turn.
     this.left = this.setup.air;
     this.dropEnd = this.setup.clock.now() + DROP_SECONDS * 1000;
     this.cancel = this.setup.clock.after(DROP_SECONDS * 1000, () => this.dropEnd !== null && !this.over && this.begin());

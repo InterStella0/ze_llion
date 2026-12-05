@@ -92,13 +92,13 @@ const STEPS = 20;
 /** A suit's cell: room for the mark of the focus, a diver with a hat on and the mark of the suit worn under its feet. */
 const CELL_W = INDENT + 25;
 const CELL_H = 34;
-const MARK = ["a..", "aa.", "aaa", "aa.", "a.."];
-const EXIT = ["##.....", "#....#.", "#.#####", "#....#.", "##....."];
-const CROWN = [".....", "..x..", "x.x.x", "xxxxx", "xxxxx"];
+const MARK = ["a..", ".a.", "..a", ".a.", "a.."];
+const EXIT = [".#...##", "##....#", "#####.#", "##....#", ".#...##"];
+const CROWN = [".....", "x.x.x", "x.x.x", "xxxxx", "xxxxx"];
 /** A speech mark struck through: "r" is the stroke. */
-const MUTED = ["rxxx.", "xr..x", "x.r.x", ".xxr.", "x...r"];
-const MINUS = [".....", ".....", "#####", ".....", "....."];
-const PLUS = ["..#..", "..#..", "#####", "..#..", "..#.."];
+const MUTED = ["xxxxr", "x..rx", "x.r.x", "xrxxx", "r.x.."];
+const MINUS = [".....", ".....", ".###.", ".....", "....."];
+const PLUS = [".....", "..#..", ".###.", "..#..", "....."];
 
 /** Space on anything but a field, where it is typed. */
 const spaceOnControl = (event: KeyboardEvent) => event.key === " " && (event.target as HTMLElement | null)?.dataset.kind !== "field";

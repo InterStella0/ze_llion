@@ -4,148 +4,196 @@ import type { Scene } from "./pixel/scene";
 import { MARS_NUKE } from "./sounds/mars";
 import { ROUND_WIN } from "./sounds/announcer";
 import { DRY_FIRE } from "./sounds/cs2";
-import { AMBIENCE_RATE, ambience, renderBank, type Bank, type Panel, type Surface } from "./sfx";
+import { AMBIENCE_RATE, ambience, renderBank, type Bank, type Panel, type Signal, type Surface } from "./sfx";
 import { TIERS } from "../shared/types";
 import { humansWon, SLAIN_FROM, type Game, type Phase } from "./state";
 
-/** Each level runs from 0 to 1. */
+/**
+ * The game's sound. Almost everything heard is a sample from the bank (sfx.ts), rendered once the audio starts; the
+ * few sounds made live here are the round's own placeholders (gunfire's lasers, the horn, the radio and the like), the
+ * base's air, and what a chaos round's failing set does to the music.
+ */
+
+/** The sliders of the settings, each from 0 to 1: everything, then the three buses under it. */
 export const LEVELS = ["master", "music", "effects", "ambient"] as const;
 export type Level = (typeof LEVELS)[number];
-type Kind = Exclude<Level, "master">;
+type Bus = Exclude<Level, "master">;
 
-const STORED = "ze_llion.soundLevels";
-/** Browsers allow a page no sound until the player has pressed a key, clicked or tapped. */
-const GESTURES = ["keydown", "mousedown", "touchend"];
+const SAVED = "ze_llion.soundLevels";
 
-
-type Rig = ReturnType<typeof build>;
-
-function build() {
-  const context = new AudioContext();
-  const gains = Object.fromEntries(LEVELS.map((name) => [name, new GainNode(context)])) as Record<Level, GainNode>;
-  // Many sounds at once at full master volume can clip; the limiter holds the peaks down.
-  const limiter = new DynamicsCompressorNode(context, { threshold: -6, knee: 6, ratio: 20, attack: 0.002, release: 0.15 });
-  for (const name of LEVELS) gains[name].connect(name === "master" ? limiter : gains.master);
-  limiter.connect(context.destination);
-
-  const hiss = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
-  const samples = hiss.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  const noise = (kind: Kind, type: BiquadFilterType, frequency: number) => {
-    const source = new AudioBufferSourceNode(context, { buffer: hiss, loop: true });
-    const filter = new BiquadFilterNode(context, { type, frequency, Q: 0.7 });
-    const gain = new GainNode(context, { gain: 0 });
-    source.connect(filter).connect(gain).connect(gains[kind]);
-    source.start(0, Math.random() * 4);
-    return { filter, gain };
-  };
-
-  const hum = new GainNode(context, { gain: 0 });
-  hum.connect(gains.ambient);
-  for (const [frequency, share] of [[60, 1], [120, 0.5], [180, 0.25]] as const) {
-    const voice = new OscillatorNode(context, { frequency });
-    voice.connect(new GainNode(context, { gain: share })).connect(hum);
-    voice.start();
-  }
-  const tapeHiss = noise("ambient", "highpass", 4500);
-  const wash = noise("effects", "bandpass", 1100);
-  // A chaos dive's music runs through the tape.
-  const tape = new BiquadFilterNode(context, { type: "lowpass", frequency: 20000 });
-  const musicBus = new GainNode(context);
-  // The ambience (see `ambience` in sfx.ts) is the game's music, as a zombie mod's plays under every map. A ZE map's
-  // round mostly has no score: `score` brings it down under the round's own sounds while one is on.
-  const score = new GainNode(context);
-  musicBus.connect(score).connect(tape).connect(gains.music);
-
-  // A map's base: its air handling, a low rumble of moving air and the hum of its machines, a little out of tune.
-  const station = new GainNode(context, { gain: 0 });
-  station.connect(gains.ambient);
-  const vents = noise("ambient", "lowpass", 220);
-  vents.gain.disconnect();
-  vents.gain.gain.value = 1;
-  vents.gain.connect(station);
-  const machines = new BiquadFilterNode(context, { type: "lowpass", frequency: 400 });
-  machines.connect(new GainNode(context, { gain: 0.5 })).connect(station);
-  for (const [frequency, share] of [[59, 0.5], [118.6, 0.35], [121, 0.2]] as const) {
-    const voice = new OscillatorNode(context, { type: "triangle", frequency });
-    voice.connect(new GainNode(context, { gain: share })).connect(machines);
-    voice.start();
-  }
-  // The bunker's floor door grinding shut.
-  const grind = noise("effects", "bandpass", 170);
-  grind.filter.Q.value = 3;
-  const waver = (frequency: number) => {
-    const depth = new GainNode(context, { gain: 0 });
-    const swing = new OscillatorNode(context, { frequency });
-    swing.connect(depth);
-    swing.start();
-    return depth;
-  };
-  const wow = waver(0.6);
-  const flutter = waver(7);
-  return { context, gains, hiss, hum, tapeHiss, wash, tape, musicBus, score, station, grind, wow, flutter };
+function savedLevels(): Record<Level, number> {
+  const levels: Record<Level, number> = { master: 0.5, music: 1, effects: 1, ambient: 1 };
+  try {
+    Object.assign(levels, JSON.parse(localStorage.getItem(SAVED) ?? "{}"));
+  } catch {}
+  return levels;
 }
 
-/** It only listens to the game and the scene, never changes them. */
+/**
+ * Everything the audio is wired with, made on the player's first key, click or tap (a browser lets a page make no
+ * sound before one):
+ * - a bus for each level, all into the master's, which goes through a limiter so that a pile of sounds does not clip;
+ * - the music's chain: the ambience into `score` (low while a round is on), then `tone`, the failing set's dull filter;
+ * - the base's air: rumbling vents and the machines' hum, out of tune with each other;
+ * - the bunker door's grinding, and the chaos round's set: its noise and its static, both loops of the bank.
+ */
+class Rig {
+  readonly context = new AudioContext();
+  readonly bus: Record<Level, GainNode>;
+  readonly bank: Bank;
+  /** A second of white noise, for every noise made live. */
+  readonly noise: AudioBuffer;
+  readonly music: GainNode;
+  readonly score: GainNode;
+  readonly tone: BiquadFilterNode;
+  readonly station: GainNode;
+  readonly grind: GainNode;
+  readonly deck: GainNode;
+  readonly snow: GainNode;
+  /** How far and how fast the failing tape pulls the music's pitch about. */
+  readonly warble: { depth: GainNode; rate: OscillatorNode };
+
+  constructor() {
+    const c = this.context;
+    this.bank = renderBank(c.sampleRate);
+    const master = new GainNode(c);
+    master.connect(new DynamicsCompressorNode(c, { threshold: -5, knee: 4, ratio: 16, attack: 0.003, release: 0.2 })).connect(c.destination);
+    this.bus = { master } as Record<Level, GainNode>;
+    for (const name of LEVELS) if (name !== "master") (this.bus[name] = new GainNode(c)).connect(master);
+
+    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    this.noise.getChannelData(0).forEach((_, i, data) => (data[i] = Math.random() * 2 - 1));
+
+    // The ambience is the game's music, as a zombie mod's plays under every map. A ZE map's round mostly has no score,
+    // so `score` brings it down under the round's own sounds while one is on.
+    this.music = new GainNode(c);
+    this.score = new GainNode(c);
+    this.tone = new BiquadFilterNode(c, { type: "lowpass", frequency: 20000, Q: 0.5 });
+    this.music.connect(this.score).connect(this.tone).connect(this.bus.music);
+
+    // A map's base: its air handling, a low rumble of moving air and the hum of its machines, a little out of tune.
+    this.station = new GainNode(c, { gain: 0 });
+    this.station.connect(this.bus.ambient);
+    this.looped(this.noise, this.station, { type: "lowpass", frequency: 220 });
+    const machines = new GainNode(c, { gain: 0.5 });
+    machines.connect(this.station);
+    const smooth = new BiquadFilterNode(c, { type: "lowpass", frequency: 400 });
+    smooth.connect(machines);
+    for (const [frequency, share] of [[59, 0.5], [118.6, 0.35], [121, 0.2]] as const) {
+      const hum = new OscillatorNode(c, { type: "triangle", frequency });
+      hum.connect(new GainNode(c, { gain: share })).connect(smooth);
+      hum.start();
+    }
+
+    // The bunker's floor door grinding shut.
+    this.grind = this.looped(this.noise, this.bus.effects, { type: "bandpass", frequency: 170, Q: 3 }, 0);
+    this.deck = this.looped(this.buffer(this.bank.deck), this.bus.ambient, null, 0);
+    this.snow = this.looped(this.buffer(this.bank.snow), this.bus.effects, null, 0);
+
+    // One wobble for both wow and flutter: slow and shallow as the tape starts to go, fast and deep at its worst.
+    const rate = new OscillatorNode(c, { frequency: 0.5 });
+    const depth = new GainNode(c, { gain: 0 });
+    rate.connect(depth);
+    rate.start();
+    this.warble = { depth, rate };
+  }
+
+  /** `samples` as the audio's buffer, at the audio's rate. */
+  buffer(samples: Float32Array, rate = this.context.sampleRate): AudioBuffer {
+    const buffer = this.context.createBuffer(1, samples.length, rate);
+    buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+    return buffer;
+  }
+
+  /** `buffer` played round and round, filtered as `shape` says (if at all), into `to` at `gain`. Returns its gain. */
+  private looped(buffer: AudioBuffer, to: AudioNode, shape: BiquadFilterOptions | null, gain = 1): GainNode {
+    const c = this.context;
+    const source = new AudioBufferSourceNode(c, { buffer, loop: true });
+    const level = new GainNode(c, { gain });
+    (shape ? source.connect(new BiquadFilterNode(c, shape)) : source).connect(level).connect(to);
+    source.start(0, Math.random() * buffer.duration);
+    return level;
+  }
+
+  /** `param` eased towards `value`, about two thirds of the way there after `time` seconds. */
+  ease(param: AudioParam, value: number, time = 0.25) {
+    param.setTargetAtTime(value, this.context.currentTime, time);
+  }
+}
+
+/** What the sound heard of the game last frame: each sound is set off by a change from it. */
+type Heard = {
+  phase: Phase;
+  guesses: number;
+  typed: string;
+  /** The prompt of a room's round or a swarm, counted from 0; 0 otherwise. */
+  round: number;
+  rejected: Game["rejected"];
+  results: number;
+  lit: number;
+  /** In a single player's swarm: right answers to the prompt so far, whether its air is out, and how many were played back. */
+  right: number;
+  spent: boolean;
+  played: number;
+  beat: number;
+  /** A chaos round's set: its faults and losses of signal so far, whether it is off, the letters typed, the eyes. */
+  faults: number;
+  losses: number;
+  off: boolean;
+  letters: number;
+  scared: boolean;
+};
+
+const UNHEARD: Heard = { phase: "title", guesses: 0, typed: "", round: 0, rejected: null, results: 0, lit: 0, right: 0, spent: false, played: 0, beat: 0, faults: 0, losses: 0, off: false, letters: 0, scared: false };
+
+/** The game's ears: each frame it reads the game and the scene and plays what changed in them, and changes neither. */
 export class Sound {
-  levels: Record<Level, number> = { master: 0.5, music: 1, effects: 1, ambient: 1, ...JSON.parse(localStorage.getItem(STORED) ?? "{}") };
-  private rig: Rig | null = null;
-  // The game as it was a frame ago, to hear what has changed since.
-  private phase: Phase = "title";
-  private rejected: Game["rejected"] = null;
-  private results = 0;
-  private lit = 0;
-  /** In a single player's swarm: right answers to the prompt so far, whether its air is out, and how many have been played back. */
-  private right = 0;
-  private spent = false;
-  private played = 0;
-  private beat = 0;
-  private typed = "";
-  private faults = 0;
-  private losses = 0;
-  /** The prompt of a room's dive last heard, counted from 0. */
-  private round = 0;
-  private klaxon = 0;
-  private off = false;
-  /** In the audio clock's seconds. */
-  private stung = -Infinity;
-  private typedOut = 0;
-  private scared = false;
+  levels = savedLevels();
+  private rig?: Rig;
+  private heard: Heard = { ...UNHEARD };
   /** A map's round as last heard (see `Scene.noise`), and the chat lines already heard over the radio. */
-  private heard: Scene["noise"] | null = null;
+  private noise: Scene["noise"] | null = null;
   private radioed = new WeakSet<object>();
-  /** In the audio clock's seconds: the last shot, radio call, footsteps and scream; and shots fired since the last reload. */
+  /** In the audio clock's seconds: the last shot, radio call, footsteps, zombie's step, scream and loss of signal. */
   private shotTime = -Infinity;
   private radioTime = -Infinity;
   private stepTime = -Infinity;
-  private screamTime = -Infinity;
-  /** The base's countdown to the nuke while it is under way (see `countdown`): what is still to be heard of it. */
-  private nuking: { sources: AudioBufferSourceNode[]; at: number } | null = null;
   private shuffleTime = -Infinity;
+  private screamTime = -Infinity;
+  private droppedTime = -Infinity;
+  /** Shots fired since the last reload. */
   private magazine = 0;
-  private guesses = 0;
+  /** The base's countdown to the nuke while it is under way (see `nuke`): what is still to be heard of it. */
+  private nuking: { sources: AudioBufferSourceNode[]; at: number } | null = null;
+  /** In a chaos round's drop, the second of it at which the klaxon blares next. */
+  private klaxon = 0;
   /** In the audio clock's seconds: when the last trigger's beeps end. */
   private pressed = -Infinity;
-  /** The bank's sounds, rendered once the audio starts; each as the audio's buffer once played; the variant last taken of each. */
-  private bank: Bank | null = null;
+  /** Each bank sound as the audio's buffer once played, and the variant last taken of each. */
   private buffers = new WeakMap<Float32Array, AudioBuffer>();
+  private taken = new Map<string, number>();
   /** Sound files (a map's own, see sounds/), decoded, by URL. */
   private files = new Map<string, AudioBuffer>();
-  private taken = new Map<string, number>();
 
   constructor() {
-    for (const type of GESTURES) addEventListener(type, this.wake);
-    document.addEventListener("visibilitychange", this.rest);
+    for (const gesture of ["keydown", "mousedown", "touchend"]) addEventListener(gesture, this.wake);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) void this.rig?.context.suspend();
+      else void this.rig?.context.resume();
+    });
   }
 
   setLevel(name: Level, value: number) {
-    this.levels[name] = value;
-    localStorage.setItem(STORED, JSON.stringify(this.levels));
-    this.apply();
+    this.levels = { ...this.levels, [name]: value };
+    try {
+      localStorage.setItem(SAVED, JSON.stringify(this.levels));
+    } catch {}
+    this.mix();
   }
 
+  /** A slider moved a step. */
   tick() {
-    if (this.playing) this.burst("bandpass", 2000, 0.3, 0.06);
+    this.play("notch", 0.4);
   }
 
   /** A pack file written: taken, or not a pack. */
@@ -160,7 +208,7 @@ export class Sound {
     this.button("blip", 0.3, 0.9, 0.12);
   }
 
-  /** The host called those not ready in the room. */
+  /** The room's host called on the players who are not ready. */
   call() {
     this.button("alarm", 0.32);
   }
@@ -194,141 +242,148 @@ export class Sound {
     if (buffer) this.pressed = this.rig!.context.currentTime + buffer.duration;
   }
 
-  /** A wrong guess: the trigger cannot be pressed yet. Heard once the trigger's own beeps are done, as the verdict comes back sooner. */
-  private denied() {
-    if (this.rig) this.button("denied", 0.4, 1, Math.max(0, this.pressed - this.rig.context.currentTime - 0.02));
-  }
-
   /** A heart gained in the room: two blips going up. */
   heart() {
     this.button("blip", 0.3, 1.5, 0.3);
     this.button("blip", 0.3, 2, 0.42);
   }
 
-  /** One of the panel's sounds (see `PANEL` in sfx.ts), once the sound is playing. Returns what it played. */
-  private button(name: Panel, level: number, rate = 1, delay = 0): AudioBuffer | null {
-    if (!this.playing || !this.bank) return null;
-    const buffer = this.pick([this.bank[name]], name);
-    this.sample(buffer, level, rate, delay);
-    return buffer;
-  }
-
-  /** A trigger taken: one beep for each tier `rarity` reaches. */
-  private accepted(rarity: number, level = 0.38) {
-    if (!this.playing || !this.bank) return;
-    const tier = Math.max(0, Math.min(this.bank.accepted.length - 1, Math.round(rarity / 20)));
-    this.sample(this.pick([this.bank.accepted[tier]!], `accepted${tier}`), level);
-  }
-
-  /** Ears hear loudness in ratios, so a slider's value is squared. */
-  private apply() {
-    const rig = this.rig;
-    if (!rig) return;
-    for (const name of LEVELS) rig.gains[name].gain.setTargetAtTime(this.levels[name] ** 2, rig.context.currentTime, 0.03);
-  }
-
-  private wake = () => {
-    if (!this.rig) {
-      this.rig = build();
-      this.bank = renderBank(this.rig.context.sampleRate);
-      this.apply();
-      void this.load([MARS_NUKE.page, MARS_NUKE.termination, ...MARS_NUKE.count, MARS_NUKE.explosion, ROUND_WIN.humans, ROUND_WIN.zombies, DRY_FIRE]);
-      // The ambience takes a few hundred milliseconds to render: not while the key that woke the sound is handled.
-      setTimeout(() => this.loop(), 50);
-    }
-    if (this.rig.context.state !== "running") void this.rig.context.resume();
-  };
-
-  /** The ambience, played round and round from when it is ready, fading in. A chaos dive's tape warbles it. */
-  private loop() {
-    const { context, musicBus, wow, flutter } = this.rig!;
-    const samples = ambience();
-    const buffer = context.createBuffer(1, samples.length, AMBIENCE_RATE);
-    buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
-    const source = new AudioBufferSourceNode(context, { buffer, loop: true });
-    wow.connect(source.detune);
-    flutter.connect(source.detune);
-    const fade = new GainNode(context, { gain: 0 });
-    fade.gain.setTargetAtTime(0.55, context.currentTime, 1.5);
-    source.connect(fade).connect(musicBus);
-    source.start();
+  /** The announcer calls the round's winner, as the end screen's title saying so shows: "Humans win", "Zombies win". */
+  won(side: "humans" | "zombies") {
+    const buffer = this.playing ? this.files.get(ROUND_WIN[side]) : undefined;
+    if (buffer) this.sample(buffer, 0.7);
   }
 
   /**
-   * A suspended context's clock stands still, so every sound made meanwhile would start at the same moment once it
-   * resumes, all at once and far too loud. It is suspended while the page is hidden, while resuming, and when the browser
-   * would not let it start (a key such as Ctrl or Alt wakes it, but does not count as the player's gesture).
+   * Whether sounds can be heard now. A suspended context's clock does not move, so sounds made while it is would all
+   * start together once it resumed: it is suspended while the page is hidden, and before the browser lets it start.
    */
   private get playing() {
     return this.rig?.context.state === "running";
   }
 
-  /** A hidden page stops drawing, so its sound stops too. */
-  private rest = () => void (document.hidden ? this.rig?.context.suspend() : this.rig?.context.resume());
+  /** Each bus at its slider's level squared, as loudness is heard in ratios. */
+  private mix() {
+    const { rig, levels } = this;
+    if (rig) for (const name of LEVELS) rig.ease(rig.bus[name].gain, levels[name] ** 2, 0.03);
+  }
 
-  /** Called once a frame, after the scene is drawn. */
+  private wake = () => {
+    const rig = (this.rig ??= this.start());
+    if (rig.context.state !== "running") void rig.context.resume();
+  };
+
+  /** The rig made, its levels set, the map's sound files fetched and the music started. */
+  private start(): Rig {
+    const rig = (this.rig = new Rig());
+    this.mix();
+    void this.load([MARS_NUKE.page, MARS_NUKE.termination, ...MARS_NUKE.count, MARS_NUKE.explosion, ROUND_WIN.humans, ROUND_WIN.zombies, DRY_FIRE]);
+    // The ambience takes a few hundred milliseconds to render: not while the key that woke the sound is handled.
+    setTimeout(() => this.music(), 50);
+    return rig;
+  }
+
+  /** The ambience, played round and round from when it is ready, fading in. A chaos round's tape pulls its pitch about. */
+  private music() {
+    const rig = this.rig!;
+    const source = new AudioBufferSourceNode(rig.context, { buffer: rig.buffer(ambience(), AMBIENCE_RATE), loop: true });
+    rig.warble.depth.connect(source.detune);
+    const fade = new GainNode(rig.context, { gain: 0 });
+    rig.ease(fade.gain, 0.55, 1.5);
+    source.connect(fade).connect(rig.music);
+    source.start();
+  }
+
+  /** Each frame, once the scene is drawn: what changed in the game is heard. */
   update(game: Game, scene: Scene, glitch?: Glitch) {
-    const rig = this.rig;
-    if (!rig || !this.playing) return;
-    const steer = (param: AudioParam, value: number) => param.setTargetAtTime(value, rig.context.currentTime, 0.25);
+    const { rig } = this;
+    if (rig?.context.state !== "running") return;
     // The map's base is heard, and the round's own sounds (see `fight`). The menu and the end have the ambience to
     // themselves; in a round it is low, under the base's hum.
     const round = game.phase !== "title" && game.phase !== "done";
-    steer(rig.score.gain, round ? 0.4 : 1);
-    steer(rig.station.gain, round ? 0.16 : 0.07);
+    rig.ease(rig.score.gain, round ? 0.4 : 1);
+    rig.ease(rig.station.gain, round ? 0.16 : 0.07);
     this.fight(game, scene);
     this.nuke(game);
 
-    if (game.guesses > this.guesses) this.trigger();
-    this.guesses = game.guesses;
-    if (game.input !== this.typed) this.burst("bandpass", 1800 + Math.random() * 600, 0.3, 0.06);
-    this.typed = game.input;
+    const was = this.heard;
+    const swarm = game.swarm;
+    const now: Heard = {
+      ...was,
+      phase: game.phase,
+      guesses: game.guesses,
+      typed: game.input,
+      round: scene.turn || swarm ? game.round : 0,
+      rejected: game.rejected,
+      results: game.results.length,
+      lit: scene.lit,
+      right: swarm?.mine.filter((one) => one.answer !== null).length ?? 0,
+      spent: !!swarm && game.phase === "ask" && game.air <= 0,
+      played: swarm?.played?.out ?? 0,
+      // A beat of the red pulse on screen.
+      beat: Math.floor((scene.pulse - 0.6) / (Math.PI * 2)),
+    };
+    this.heard = now;
 
-    // A round's first prompt comes up: a lever thrown; in a chaos dive its beeps are out of tune.
-    if (game.phase === "ask" && (this.phase === "title" || this.phase === "drop")) this.button(game.chaos ? "cracked" : "start", 0.42);
-    this.phase = game.phase;
+    if (now.guesses > was.guesses) this.trigger();
+    if (now.typed !== was.typed) this.play(this.pick(rig.bank.keys, "key"), 0.25, 0.92 + 0.16 * Math.random());
+    // A round's first prompt comes up: a lever thrown; in a chaos round its beeps are out of tune.
+    if (now.phase === "ask" && (was.phase === "title" || was.phase === "drop")) this.button(game.chaos ? "cracked" : "start", 0.42);
     // In a room or a swarm the prompt changes by itself: two blips say so. A swarm's prompt ends as its trigger is
     // lit, whose beeps say so already; blips over them would only clash.
-    if ((scene.turn || game.swarm) && game.round > this.round && scene.lit <= this.lit) {
+    if (now.round > was.round && now.lit <= was.lit) {
       this.button("blip", 0.35, 0.9);
       this.button("blip", 0.35, 1.2, 0.11);
     }
-    this.round = scene.turn || game.swarm ? game.round : 0;
-    if (glitch) this.tape(game, glitch);
+    if (now.rejected && now.rejected !== was.rejected) this.denied();
+    // Alone in a swarm, a player hears it as a room's players do (see `MultiplayerPanel.game`).
+    if (now.right > was.right) this.noted();
+    if (now.spent && !was.spent) this.empty();
+    for (const one of swarm?.played?.scored.slice(Math.max(was.played, now.played - 2), now.played) ?? []) this.chime(one.rarity);
+    // A wrong result only comes once the air is out. A swarm's prompt always ends so, and was heard above.
+    if (now.results > was.results && !game.results.at(-1)!.correct && !swarm) this.empty();
+    // A swarm's trigger holds all its answers' points, which can pass the rarest tier's.
+    if (now.lit > was.lit) this.accepted(Math.min(TIERS.gem, game.results.findLast((result) => result.correct)?.rarity ?? 0));
+    if (now.beat !== was.beat && scene.alarm > 0.05) this.play("pulse", 0.3 + 0.4 * scene.alarm);
+    if (glitch) this.failing(game, glitch, was, now);
+  }
 
-    if (game.rejected && game.rejected !== this.rejected) this.denied();
-    this.rejected = game.rejected;
+  /**
+   * A chaos round, as if on a set that is failing: the tape's noise and its wobble on the music grow with the glitch,
+   * each fault crackles, a loss of signal stutters out into static, and once the round is lost the set is switched off,
+   * the last words are typed out, and for some the eyes come. `now` takes what was heard of the set this frame.
+   */
+  private failing(game: Game, glitch: Glitch, was: Heard, now: Heard) {
+    const rig = this.rig!;
+    const clock = rig.context.currentTime;
+    // Once a lost round's screen has gone dark, nothing is left of the set, nor of the music.
+    const dark = glitch.lostFor >= DARK_AT;
+    const level = dark ? 0 : glitch.level;
+    rig.ease(rig.deck.gain, level > 0 ? 0.05 + 0.12 * level : 0, 0.1);
+    rig.ease(rig.snow.gain, glitch.lost > 0 ? 0.22 : 0, 0.03);
+    rig.ease(rig.warble.depth.gain, 55 * level, 0.1);
+    rig.ease(rig.warble.rate.frequency, 0.5 + 6 * level, 0.1);
+    rig.ease(rig.tone.frequency, level > 0 ? 7000 - 5500 * level : 20000, 0.1);
+    rig.ease(rig.music.gain, dark ? 0 : glitch.lost > 0 ? 0.1 : 1, 0.05);
 
-    // A single player's swarm is heard as a room's is (see `MultiplayerPanel.game`).
-    const swarm = game.swarm;
-    const right = swarm?.mine.filter((one) => one.answer !== null).length ?? 0;
-    if (right > this.right) this.noted();
-    this.right = right;
-    const spent = !!swarm && game.phase === "ask" && game.air <= 0;
-    if (spent && !this.spent) this.empty();
-    this.spent = spent;
-    const played = swarm?.played?.out ?? 0;
-    for (const one of swarm?.played?.scored.slice(Math.max(this.played, played - 2), played) ?? []) this.chime(one.rarity);
-    this.played = played;
-
-    // A result that is not correct means the air ran out: in a swarm it always does, and has been heard already.
-    if (game.results.length > this.results && !game.results.at(-1)!.correct && !game.swarm) this.empty();
-    this.results = game.results.length;
-
-    if (scene.lit > this.lit) {
-      // A swarm's trigger holds all its answers' points, which can pass the rarest tier's.
-      this.accepted(Math.min(TIERS.gem, game.results.findLast((result) => result.correct)?.rarity ?? 0));
+    Object.assign(now, { faults: glitch.count, losses: glitch.losses, off: glitch.lostFor >= OFF_AT, letters: glitch.typed, scared: glitch.scared });
+    if (now.faults > was.faults) this.play(this.pick(rig.bank.faults, "fault"), 0.2 + 0.3 * level, 0.8 + 0.45 * Math.random());
+    // A loss of signal is harsh, so it is heard at most every 30 seconds.
+    if (now.losses > was.losses && clock - this.droppedTime >= 30) {
+      this.droppedTime = clock;
+      this.play("dropout", 0.45);
     }
-    this.lit = scene.lit;
-
-    // In step with the red pulse on screen.
-    const beat = Math.floor((scene.pulse - 0.6) / (Math.PI * 2));
-    if (beat !== this.beat && scene.alarm > 0.05) {
-      const level = 0.25 + 0.35 * scene.alarm;
-      this.note("effects", "triangle", 120, 55, level, 0.2);
-      this.note("effects", "triangle", 100, 50, level * 0.6, 0.18, 0.005, 0.13);
-    }
-    this.beat = beat;
+    // The klaxon blares while the drop holds the player.
+    if (game.chaos && game.phase === "drop") {
+      if (game.phaseTime < 2.4 && game.phaseTime >= this.klaxon) {
+        this.klaxon = game.phaseTime + 0.6;
+        this.play("klaxon", 0.3);
+      }
+    } else this.klaxon = 0;
+    if (now.off && !was.off) this.play("poweroff", 0.5);
+    if (now.letters > was.letters) this.play(this.pick(rig.bank.letters, "letter"), 0.2, 0.95 + 0.1 * Math.random());
+    // Unlike a loss of signal, the eyes are never held back.
+    if (now.scared && !was.scared) this.play("scare", 0.6);
   }
 
   /**
@@ -339,8 +394,8 @@ export class Sound {
     const rig = this.rig!;
     const now = rig.context.currentTime;
     const noise = scene.noise;
-    const was = this.heard ?? noise;
-    this.heard = { ...noise };
+    const was = this.noise ?? noise;
+    this.noise = { ...noise };
 
     // A few of each at most in one frame: past that it is only louder, not more.
     const times = (key: "steps" | "shuffles" | "shots" | "lasers" | "kills" | "infections" | "gates") => Math.min(3, Math.max(0, noise[key] - was[key]));
@@ -373,10 +428,10 @@ export class Sound {
     }
     if (times("gates")) this.horn();
 
-    rig.grind.gain.gain.setTargetAtTime(noise.door > 0 && noise.door < 1 ? 0.22 : 0, now, 0.05);
+    rig.ease(rig.grind.gain, noise.door > 0 && noise.door < 1 ? 0.22 : 0, 0.05);
     if (noise.door >= 1 && was.door < 1) {
-      this.note("effects", "triangle", 95, 32, 0.5, 0.9);
-      this.burst("lowpass", 500, 0.4, 0.25);
+      this.voice({ shape: "triangle", from: 95, to: 32, level: 0.5, seconds: 0.9 });
+      this.rush({ shape: "lowpass", frequency: 500, level: 0.4, seconds: 0.25 });
     }
 
     // The radio: a call for each line said in the chat, the map's (the console's) in its own two tones. A flood of
@@ -393,37 +448,57 @@ export class Sound {
   /** One human's foot down on the floor they are on, with now and then another's just after it. `share` varies how hard it lands. */
   private footstep(ground: Surface, share: number) {
     const level = 0.32 + 0.12 * share;
-    this.sample(this.pick(this.bank!.steps[ground], "step"), level, 0.95 + 0.1 * Math.random());
-    if (Math.random() < 0.4) this.sample(this.pick(this.bank!.steps[ground], "step"), level * 0.45, 0.93 + 0.12 * Math.random(), 0.06 + Math.random() * 0.06);
+    this.sample(this.pick(this.rig!.bank.steps[ground], "step"), level, 0.95 + 0.1 * Math.random());
+    if (Math.random() < 0.4) this.sample(this.pick(this.rig!.bank.steps[ground], "step"), level * 0.45, 0.93 + 0.12 * Math.random(), 0.06 + Math.random() * 0.06);
   }
 
   /** The foremost zombie's foot down on the floor it is on: the same floor's step, heavier and lower, and dragged; louder the more of them are walking. */
   private shamble(ground: Surface, walkers: number) {
     const level = Math.min(0.6, 0.3 * Math.sqrt(walkers));
-    this.sample(this.pick(this.bank!.steps[ground], "rot"), level, 0.68 + 0.08 * Math.random());
-    this.burst("bandpass", 1100, level * 0.12, 0.2, 0.05);
+    this.sample(this.pick(this.rig!.bank.steps[ground], "rot"), level, 0.68 + 0.08 * Math.random());
+    this.rush({ shape: "bandpass", frequency: 1100, level: level * 0.12, seconds: 0.2, delay: 0.05 });
   }
 
   private gunshot(level: number, delay: number) {
-    this.sample(this.pick(this.bank!.gun, "gun"), level, 0.94 + 0.12 * Math.random(), delay);
+    this.sample(this.pick(this.rig!.bank.gun, "gun"), level, 0.94 + 0.12 * Math.random(), delay);
   }
 
   /** A Leader's laser. */
   private laser() {
-    this.note("effects", "square", 1900, 380, 0.035, 0.14, 0.002);
-    this.note("effects", "sine", 950, 190, 0.06, 0.18, 0.002);
+    this.voice({ shape: "square", from: 1900, to: 380, level: 0.035, seconds: 0.14, attack: 0.002 });
+    this.voice({ shape: "sine", from: 950, to: 190, level: 0.06, seconds: 0.18, attack: 0.002 });
   }
 
-  /** Each sound file at `urls`, fetched and decoded into `files`; one that will not load is left out, and not heard. */
-  private async load(urls: string[]) {
-    const context = this.rig!.context;
-    await Promise.all(
-      urls.map(async (url) => {
-        try {
-          this.files.set(url, await context.decodeAudioData(await (await fetch(url)).arrayBuffer()));
-        } catch {}
-      }),
-    );
+  /** A zombie shot dead. */
+  private splat() {
+    this.rush({ shape: "lowpass", frequency: 600, level: 0.3, seconds: 0.18 });
+    this.voice({ shape: "sawtooth", from: 190, to: 55, level: 0.07, seconds: 0.35 });
+    this.voice({ shape: "triangle", from: 120, to: 40, level: 0.3, seconds: 0.3 });
+  }
+
+  /** A gate set off: a low horn, as a ZE map sounds when its doors start to move. */
+  private horn() {
+    for (const [frequency, level] of [[73.4, 0.2], [73.8, 0.2], [146.8, 0.1]] as const) {
+      this.voice({ shape: "sawtooth", from: frequency, to: frequency * 0.99, level: level * 0.4, seconds: 3.6, attack: 0.25 });
+      this.voice({ shape: "triangle", from: frequency, to: frequency * 0.99, level, seconds: 3.6, attack: 0.25 });
+    }
+  }
+
+  /** A radio call: a squelch and a beep; the map's has two. */
+  private radio(console: boolean) {
+    this.rush({ shape: "bandpass", frequency: 2400, level: 0.12, seconds: 0.08 });
+    this.voice({ shape: "square", from: 1450, to: 1450, level: 0.025, seconds: 0.07, attack: 0.002, delay: 0.04 });
+    if (console) this.voice({ shape: "square", from: 1930, to: 1930, level: 0.025, seconds: 0.07, attack: 0.002, delay: 0.13 });
+    this.rush({ shape: "bandpass", frequency: 2000, level: 0.06, seconds: 0.06, delay: console ? 0.22 : 0.13 });
+  }
+
+  /** A human infected, turning into a zombie: each a little higher or lower than the last. */
+  private scream() {
+    this.sample(this.pick(this.rig!.bank.scream, "scream"), 0.45, 0.94 + 0.12 * Math.random());
+  }
+
+  private reload() {
+    this.sample(this.pick([this.rig!.bank.reload], "reload"), 0.35, 0.97 + 0.06 * Math.random());
   }
 
   /**
@@ -450,20 +525,43 @@ export class Sound {
     }
   }
 
-
-  /** The announcer calls the round's winner, as the end screen's title saying so shows: "Humans win", "Zombies win". */
-  won(side: "humans" | "zombies") {
-    const buffer = this.playing ? this.files.get(ROUND_WIN[side]) : undefined;
-    if (buffer) this.sample(buffer, 0.7);
+  /** Each sound file at `urls`, fetched and decoded into `files`; one that will not load is left out, and not heard. */
+  private async load(urls: string[]) {
+    const context = this.rig!.context;
+    await Promise.all(
+      urls.map(async (url) => {
+        try {
+          this.files.set(url, await context.decodeAudioData(await (await fetch(url)).arrayBuffer()));
+        } catch {}
+      }),
+    );
   }
 
-  /** A human infected, turning into a zombie: each a little higher or lower than the last. */
-  private scream() {
-    this.sample(this.pick(this.bank!.scream, "scream"), 0.45, 0.94 + 0.12 * Math.random());
+  /** A wrong guess: the trigger cannot be pressed yet. Heard once the trigger's own beeps are done, as the verdict comes back sooner. */
+  private denied() {
+    if (this.rig) this.button("denied", 0.4, 1, Math.max(0, this.pressed - this.rig.context.currentTime - 0.02));
   }
 
-  private reload() {
-    this.sample(this.pick([this.bank!.reload], "reload"), 0.35, 0.97 + 0.06 * Math.random());
+  /** One of the panel's sounds (see `PANEL` in sfx.ts), once the sound is playing. Returns what it played. */
+  private button(name: Panel, level: number, rate = 1, delay = 0): AudioBuffer | null {
+    if (!this.playing) return null;
+    const buffer = this.pick([this.rig!.bank[name]], name);
+    this.sample(buffer, level, rate, delay);
+    return buffer;
+  }
+
+  /** A trigger taken: one beep for each tier `rarity` reaches. */
+  private accepted(rarity: number, level = 0.38) {
+    if (!this.playing) return;
+    const bank = this.rig!.bank;
+    const tier = Math.max(0, Math.min(bank.accepted.length - 1, Math.round(rarity / 20)));
+    this.sample(this.pick([bank.accepted[tier]!], `accepted${tier}`), level);
+  }
+
+  /** One of the bank's signals (see `SIGNALS` in sfx.ts), or a buffer already picked, once the sound is playing. */
+  private play(sound: Signal | AudioBuffer, level: number, rate = 1) {
+    if (!this.playing) return;
+    this.sample(typeof sound === "string" ? this.pick([this.rig!.bank[sound]], sound) : sound, level, rate);
   }
 
   /** A variant of a sound in the bank, never the one taken last time for `use`. */
@@ -474,8 +572,7 @@ export class Sound {
     const samples = variants[i]!;
     let buffer = this.buffers.get(samples);
     if (!buffer) {
-      buffer = this.rig!.context.createBuffer(1, samples.length, this.rig!.context.sampleRate);
-      buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+      buffer = this.rig!.buffer(samples);
       this.buffers.set(samples, buffer);
     }
     return buffer;
@@ -483,117 +580,38 @@ export class Sound {
 
   /** A sound from the bank, `rate` times as fast (and as high). */
   private sample(buffer: AudioBuffer, level: number, rate = 1, delay = 0) {
-    const { context, gains } = this.rig!;
+    const { context, bus } = this.rig!;
     const source = new AudioBufferSourceNode(context, { buffer, playbackRate: rate });
-    source.connect(new GainNode(context, { gain: level })).connect(gains.effects);
+    source.connect(new GainNode(context, { gain: level })).connect(bus.effects);
     source.start(context.currentTime + delay);
     return source;
   }
 
-  /** A zombie shot dead. */
-  private splat() {
-    this.burst("lowpass", 600, 0.3, 0.18);
-    this.note("effects", "sawtooth", 190, 55, 0.07, 0.35, 0.005);
-    this.note("effects", "triangle", 120, 40, 0.3, 0.3);
+  /** A tone made live: `from` Hz gliding to `to`, swelling for `attack` seconds, then dying away by `seconds`. */
+  private voice({ shape, from, to, level, seconds, attack = 0.005, delay = 0 }: { shape: OscillatorType; from: number; to: number; level: number; seconds: number; attack?: number; delay?: number }) {
+    const { context, bus } = this.rig!;
+    const at = context.currentTime + delay;
+    const oscillator = new OscillatorNode(context, { type: shape, frequency: from });
+    if (to !== from) oscillator.frequency.exponentialRampToValueAtTime(to, at + seconds);
+    const envelope = new GainNode(context, { gain: 0 });
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(level, at + attack);
+    // Down to a thousandth by its end: past a few time constants there is nothing left to hear.
+    envelope.gain.setTargetAtTime(0, at + attack, Math.max(0.001, (seconds - attack) / 6.9));
+    oscillator.connect(envelope).connect(bus.effects);
+    oscillator.start(at);
+    oscillator.stop(at + seconds);
   }
 
-  /** A gate set off: a low horn, as a ZE map sounds when its doors start to move. */
-  private horn() {
-    for (const [frequency, level] of [[73.4, 0.2], [73.8, 0.2], [146.8, 0.1]] as const) {
-      this.note("effects", "sawtooth", frequency, frequency * 0.99, level * 0.4, 3.6, 0.25);
-      this.note("effects", "triangle", frequency, frequency * 0.99, level, 3.6, 0.25);
-    }
-  }
-
-  /** A radio call: a squelch and a beep; the map's has two. */
-  private radio(console: boolean) {
-    this.burst("bandpass", 2400, 0.12, 0.08);
-    this.note("effects", "square", 1450, 1450, 0.025, 0.07, 0.002, 0.04);
-    if (console) this.note("effects", "square", 1930, 1930, 0.025, 0.07, 0.002, 0.13);
-    this.burst("bandpass", 2000, 0.06, 0.06, console ? 0.22 : 0.13);
-  }
-
-  /** The sounds of a chaos dive. */
-  private tape(game: Game, glitch: Glitch) {
-    const rig = this.rig!;
-    const steer = (param: AudioParam, value: number, time = 0.1) => param.setTargetAtTime(value, rig.context.currentTime, time);
-    // Once a lost dive's screen has gone dark, only the sea is left.
-    const dark = glitch.lostFor >= DARK_AT;
-    const level = dark ? 0 : glitch.level;
-    steer(rig.hum.gain, 0.03 * level);
-    steer(rig.tapeHiss.gain.gain, level > 0 ? 0.03 + 0.05 * level : 0);
-    steer(rig.wash.gain.gain, glitch.lost > 0 ? 0.18 : 0, 0.03);
-    steer(rig.wow.gain, 45 * level);
-    steer(rig.flutter.gain, 10 * level);
-    steer(rig.tape.frequency, level > 0 ? 6000 - 4500 * level : 20000);
-    steer(rig.musicBus.gain, dark ? 0 : glitch.lost > 0 ? 0.1 : 1, 0.05);
-
-    if (glitch.count > this.faults) {
-      this.burst("bandpass", 1500 + Math.random() * 4000, 0.15 + 0.25 * level, 0.04 + Math.random() * 0.2);
-      this.burst("highpass", 6000, 0.08, 0.03);
-    }
-    this.faults = glitch.count;
-    // The loss-of-signal sting is harsh, so it is heard at most every 30 seconds.
-    if (glitch.losses > this.losses && rig.context.currentTime - this.stung >= 30) {
-      this.stung = rig.context.currentTime;
-      this.burst("highpass", 1000, 0.35, 0.3);
-      this.note("effects", "sine", 400, 60, 0.07, 0.9);
-    }
-    this.losses = glitch.losses;
-    // The klaxon sounds while the submarine's lights blink and it holds the diver.
-    if (game.chaos && game.phase === "drop" && game.phaseTime < 2.4 && game.phaseTime >= this.klaxon) {
-      this.klaxon = game.phaseTime + 0.66;
-      this.note("effects", "square", 440, 330, 0.035, 0.5, 0.02);
-    }
-    if (game.phase !== "drop") this.klaxon = 0;
-    const off = glitch.lostFor >= OFF_AT;
-    if (off && !this.off) {
-      this.burst("lowpass", 300, 0.5, 0.2);
-      this.note("effects", "sine", 7800, 5000, 0.015, 1.2);
-    }
-    this.off = off;
-    if (glitch.typed > this.typedOut) {
-      this.burst("bandpass", 2400 + Math.random() * 600, 0.12, 0.03);
-      this.note("effects", "triangle", 140, 90, 0.05, 0.06);
-    }
-    this.typedOut = glitch.typed;
-    // Unlike a loss of signal, this sting is never held back.
-    if (glitch.scared && !this.scared) {
-      this.burst("highpass", 1000, 0.45, 0.4);
-      this.note("effects", "sine", 400, 50, 0.1, 0.9);
-      this.note("effects", "sawtooth", 260, 50, 0.06, 0.9, 0.01);
-      this.note("effects", "sawtooth", 276, 53, 0.06, 0.9, 0.01);
-      this.note("effects", "triangle", 80, 30, 0.4, 1.8);
-    }
-    this.scared = glitch.scared;
-  }
-
-  /** One voice: it swells for `attack` seconds and has died away after `seconds`. */
-  private note(kind: Kind, shape: OscillatorType, from: number, to: number, level: number, seconds: number, attack = 0.005, delay = 0) {
-    const { context, gains } = this.rig!;
-    const start = context.currentTime + delay;
-    const voice = new OscillatorNode(context, { type: shape, frequency: from });
-    const gain = new GainNode(context, { gain: 0 });
-    voice.frequency.setValueAtTime(from, start);
-    voice.frequency.exponentialRampToValueAtTime(to, start + seconds);
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(level, start + attack);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
-    voice.connect(gain).connect(gains[kind]);
-    voice.start(start);
-    voice.stop(start + seconds);
-  }
-
-  private burst(type: BiquadFilterType, frequency: number, level: number, seconds: number, delay = 0) {
-    const { context, gains, hiss } = this.rig!;
-    const now = context.currentTime + delay;
-    const source = new AudioBufferSourceNode(context, { buffer: hiss });
-    const filter = new BiquadFilterNode(context, { type, frequency });
-    const gain = new GainNode(context, { gain: level });
-    gain.gain.setValueAtTime(level, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
-    source.connect(filter).connect(gain).connect(gains.effects);
-    source.start(now, Math.random() * 3);
-    source.stop(now + seconds);
+  /** A rush of noise made live, filtered as `shape` says, dying away by `seconds`. */
+  private rush({ shape, frequency, level, seconds, delay = 0 }: { shape: BiquadFilterType; frequency: number; level: number; seconds: number; delay?: number }) {
+    const { context, bus, noise } = this.rig!;
+    const at = context.currentTime + delay;
+    const source = new AudioBufferSourceNode(context, { buffer: noise, loop: true });
+    const envelope = new GainNode(context, { gain: level });
+    envelope.gain.setTargetAtTime(0, at, seconds / 6.9);
+    source.connect(new BiquadFilterNode(context, { type: shape, frequency })).connect(envelope).connect(bus.effects);
+    source.start(at, Math.random() * noise.duration);
+    source.stop(at + seconds);
   }
 }

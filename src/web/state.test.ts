@@ -88,7 +88,7 @@ test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the 
 
   const game = createGame();
   await start(game, undefined, "chaos");
-  // No air is used while the submarine lets the diver go.
+  // No air is used while a chaos round waits for its first turn.
   expect(game.phase).toBe("drop");
   tick(game, DROP_SECONDS - 0.1);
   expect(game.air).toBe(CHAOS_AIR_SECONDS);

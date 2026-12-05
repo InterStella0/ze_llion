@@ -145,41 +145,17 @@ const TITLE_GAP = 14;
 
 /** The forward sign after the key that goes on, as "»" on a ZE round's banner. */
 const FORWARD = ["7.7..", ".7.7.", "..7.7", ".7.7.", "7.7.."];
-const UP = ["..6..", ".666.", "66666"];
-const DOWN = ["66666", ".666.", "..6.."];
+const UP = ["..6..", ".666.", "66.66"];
+const DOWN = ["66.66", ".666.", "..6.."];
 const LEFT = ["..6", ".66", "666", ".66", "..6"];
 const RIGHT = ["6..", "66.", "666", "66.", "6.."];
-const HEART = ["xx.xx", "xxxxx", "xxxxx", ".xxx.", "..x.."];
-const SPENT = ["55.55", "5.5.5", "5...5", ".5.5.", "..5.."];
-const OUT = ["rrrrR", ".434.", "43334", ".434.", "rrrrR"];
-const SUB = [
-  "..........................x",
-  "..........................5",
-  ".......................4555556",
-  "......................455555556",
-  "......................45X555X56",
-  "......................455555556",
-  "......................455555556",
-  "...............334444555555555555555555555566",
-  "...........334444444455555555555555555555555555666",
-  ".5.....334444444444445555555555555555555555555555666",
-  ".5...3344444X444444445555555X5555555555555X55555555666",
-  "55.334444444444444444555555555555555555555555555555666x",
-  "55334444444444444444455555555555555555555555555555666",
-  "55.334444444444444444555555555555555555555555555555",
-  ".5...33333333333333335555555555555555555555555555",
-  ".5.......33333333333333333333333333333333333333",
-];
-const CLAMP_SHUT = ["...66...", "...67...", "67777776", "7......7", "7......7"];
-const CLAMP_OPEN = ["...66...", "...67...", "67777776", ".7....7."];
-const BUOY = ["..X..", "..5..", ".rRo.", "rRRRo", ".rrR."];
+const HEART = [".x.x.", "xxxxx", "xxxxx", ".xxx.", "..x.."];
+const SPENT = [".5.5.", "5.5.5", "5...5", ".5.5.", "..5.."];
+/** A skull beside the name of one who is out. */
+const OUT = [".444.", "4x4x4", "44444", ".434.", ".4.4."];
 const DARKER: Record<string, string> = { "6": "5", "5": "4", "4": "3", "3": "2", "2": "1", "1": "0", x: "r", r: "0", R: "r", o: "R", a: "o", c: "a" };
 /** The same, for every colour a suit is made of: a diver sinking out of sight goes all the way to black. */
 const DEEPER: Record<string, string> = { ...DARKER, "7": "6", w: "m", m: "T", T: "t", t: "1", l: "G", G: "g", g: "1", v: "2" };
-/** In seconds from the start of the drop-off. */
-const RELEASE = 1.4;
-const LEAVE = 1.9;
-const CLAMPED = 7;
 
 /** A diver of a room. */
 export type Crew = {
@@ -347,8 +323,8 @@ const LINE_GAP = 64;
 /** How many of the player's latest answers to a swarm's prompt are shown, and the seconds one takes to leave the row. */
 const SHOWN_ANSWERS = 5;
 const LEAVE_SECONDS = 0.35;
-const CARET = ["aaaaa", ".aaa.", "..a.."];
-const SPEECH = [".#####.", "#.....#", "#.#.#.#", "#.....#", ".#####.", ".#....."];
+const CARET = ["aa.aa", ".aaa.", "..a.."];
+const SPEECH = ["#######", "#.....#", "#.###.#", "#.....#", "#######", "....#.."];
 /** How long the speech mark is shown after joining a room, and for how much of the end of that it is dim, in seconds. */
 const HINT_SECONDS = 5;
 const HINT_FADE = 1;
@@ -705,7 +681,7 @@ export class Scene {
       const away = diver.going ? going(diver.going, hidden) : null;
       const x = start + (away?.dx ?? 0) + (death?.dx ?? 0);
       const marks = crew ? (this.marks.get(diver.name) ?? this.marks.set(diver.name, new Map()).get(diver.name)!) : this.reached;
-      const y = rest - held(game) + (away?.dy ?? 0) + (death?.dy ?? 0) + sink(x);
+      const y = rest + (away?.dy ?? 0) + (death?.dy ?? 0) + sink(x);
       // One hauled back out takes their lantern with them.
       const lit = diver.lit && (!death || death.lit) && (!away || (away.lit && x + 16 > gate));
       // The line runs over their head, along the way.
@@ -724,7 +700,6 @@ export class Scene {
     this.floor = Math.max(0, ...lines.map((line) => line.y + 34));
     const lead = lines.find((line) => line.focus);
     if (lead) this.focus = { x: lead.x + 10, y: lead.y + 12 };
-    const sub = vessel(game);
 
     // A swarm's air running out only means time is up, so the alarm stops with it.
     const timeUp = (game.swarm || this.turn?.swarm) && game.air <= 0;
@@ -752,12 +727,6 @@ export class Scene {
       if (W > H) edges.push([W + radius / 6, H / 2]);
       for (const [x, y] of edges) lights.push({ x: x!, y: y!, radius, rgb: [210, 40, 70], strength });
     }
-    const blink = Math.floor(time * 3) % 2 === 0;
-    const sunk = (name: "x" | "X", rows: string[], left: number, top: number, fade = 0) =>
-      rows.flatMap((row, j) => [...row].flatMap((char, i) => (char === name && fade < 0.85 ? [{ x: left + i + 0.5, y: top + j + 0.5, radius: 20, rgb: [210, 40, 70] as Light["rgb"], strength: 0.55 * (1 - fade) }] : [])));
-    const subs = sub ? lines.map((line) => ({ x: line.x - 16 + sub.dx, y: line.rope + 2 - 19 - CLAMPED + sub.dy + (sub.dx ? 0 : Math.round(Math.sin(time * 1.3 + line.slot * 2))) })) : [];
-    if (sub) for (const at of subs) lights.push(...sunk(blink ? "x" : "X", SUB, at.x, at.y, sub.fade));
-    if (game.chaos && !sub && Math.floor(time * 1.2) % 2 === 0) for (const line of lines) lights.push(...sunk("X", BUOY, gate - 2, line.rope - 3));
     for (const line of lines) {
       if (!alarmed(line)) continue;
       lights.push({ x: line.hand.x + 3.5, y: line.hand.y + 0.5, radius: 30, rgb: [210, 40, 70], strength: 0.6 });
@@ -827,18 +796,6 @@ export class Scene {
       if (lamp.lit) drawPressedTrigger(frame, lamp.rarity, lamp.x, lamp.y, time);
       else frame.sprite(TRIGGER_UNPRESSED, lamp.x, lamp.y);
     }
-    if (game.chaos) {
-      const lit = (rows: string[], name: "x" | "X", on: boolean) => rows.map((row) => row.replaceAll(name, on ? "x" : "r"));
-      frame.block = 224;
-      for (const line of lines) frame.sprite(lit(BUOY, "X", Math.floor(time * 1.2) % 2 === 0), gate - 2, line.rope - 3, "x");
-      if (sub) {
-        let rows = lit(lit(SUB, "x", blink), "X", !blink);
-        if (sub.dx && Math.floor(time * 10) % 2) rows = rows.map((row, j) => (j === 11 || j === 13 ? `.${row.slice(1)}` : row));
-        for (let k = 0; k < Math.floor(sub.fade * 4); k++) rows = rows.map((row) => row.replace(/[^.]/g, (char) => DARKER[char] ?? char));
-        for (const at of subs) frame.sprite(rows, at.x, at.y, "x");
-      }
-    }
-    frame.block = -1;
 
     // On a wide screen in a dive the words stand on the right: a diver gone on so far that they would be under them is
     // named at the top instead, as one off the screen is.
@@ -882,8 +839,6 @@ export class Scene {
       if (shooting) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0, leader));
       frame.veil = veil;
     }
-    // The clamp holds the helmet from either side, so it is drawn over the diver.
-    if (sub && sub.fade < 0.5) for (const at of subs) frame.sprite(sub.open ? CLAMP_OPEN : CLAMP_SHUT, at.x + 22, at.y + 16);
     frame.block = -1;
 
     const { tiny, medium } = FONTS;
@@ -945,9 +900,9 @@ export class Scene {
         continue;
       }
       const at = (width: number) => Math.max(2, Math.min(right - width, line.x + 10 - (width >> 1)));
-      // One the top of the screen cuts through is named under the boots, as are those still held under a submarine.
+      // One the top of the screen cuts through is named under the boots.
       // One going out of the dive is hauled up past the top, their name going with them.
-      const under = (line.y < (tag ? 22 : 12) && line.dying === undefined) || !!sub;
+      const under = line.y < (tag ? 22 : 12) && line.dying === undefined;
       const y = under ? line.y + 29 : line.y - 10;
       frame.emit = line.lit ? 70 : 0;
       const name = everyPlace ? clip(line.name, room - crown) : line.name;
@@ -1563,7 +1518,7 @@ export class Scene {
     }
     // A finished dive has no prompt.
     const prompt = game.prompts[game.round];
-    // While the submarine lets the diver go, the first prompt is not yet asked.
+    // Before a chaos round's first turn, the first prompt is not yet asked.
     if (!prompt || game.phase === "drop") return;
     const asking = game.phase === "ask";
     const head = `${plain(prompt.pack)} ~ ${t().count(game.round + 1, game.prompts.length)}`;
@@ -1761,28 +1716,6 @@ function drawSpeech(frame: Frame, { x, y, w, h, cx, tail, down, lines, gap, abov
   let end = x + 3;
   lines.forEach((line, i) => (end = drawText(frame, FONTS.tiny, line, x + 3, y + 2 + above + i * gap, ink)));
   if (caret) for (let j = 0; j < FONTS.tiny.height; j++) frame.put(end, y + 2 + above + (lines.length - 1) * gap + j, 16);
-}
-
-/**
- * Where the submarine of a chaos dive is: how far it has gone from where it held the diver, across and down, how far into
- * the dark it has faded (0 to 1), and whether its clamp is open. Null when there is no submarine: it brings the diver
- * and goes, and comes back for the haul.
- */
-function vessel(game: Game): { dx: number; dy: number; fade: number; open: boolean } | null {
-  if (!game.chaos) return null;
-  if (game.phase === "ascent" || game.phase === "done") return { dx: 0, dy: 0, fade: 0, open: true };
-  if (game.phase !== "drop") return null;
-  const t = game.phaseTime;
-  const gone = Math.max(0, t - LEAVE);
-  const dx = Math.round(24 * gone * gone);
-  return { dx, dy: Math.round(dx * 0.25), fade: Math.min(1, Math.max(0, (t - 2.6) / 1.4)), open: t >= RELEASE };
-}
-
-/** How far above their place on the line the diver of a chaos dive is still held by the clamp, or is falling from it. */
-function held(game: Game): number {
-  if (!game.chaos || game.phase !== "drop") return 0;
-  const fall = Math.min(1, Math.max(0, (game.phaseTime - RELEASE) / 0.3));
-  return Math.round(CLAMPED * (1 - fall * fall));
 }
 
 /** Returns the x where it ends. */

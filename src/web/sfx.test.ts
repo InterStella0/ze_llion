@@ -112,3 +112,35 @@ test("a trigger taken beeps once for each tier the answer reached, a miss's once
     expect(starts).toBe(tier + 1);
   });
 });
+
+test("every signal outside the panel is heard and none clips", () => {
+  for (const name of ["notch", "pulse", "klaxon", "dropout", "poweroff", "scare"] as const) {
+    expect(bank[name].every(Number.isFinite)).toBe(true);
+    expect(peak(bank[name])).toBeGreaterThan(0.5);
+    expect(peak(bank[name])).toBeLessThanOrEqual(1);
+  }
+  for (const variants of [bank.keys, bank.faults, bank.letters]) {
+    expect(variants).toHaveLength(VARIANTS);
+    expect(variants[0]).not.toEqual(variants[1]);
+    for (const sound of variants) expect(peak(sound)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("the alarm's heartbeat is two thumps, the second softer, quiet between them", () => {
+  const p = bank.pulse;
+  const lub = loudness(p, 0, 40);
+  const dub = loudness(p, 170, 210);
+  expect(dub).toBeLessThan(lub);
+  expect(dub).toBeGreaterThan(lub / 4);
+  expect(loudness(p, 130, 165)).toBeLessThan(dub / 2);
+});
+
+test("the failing set's noise and the static loop with no seam", () => {
+  for (const loop of [bank.deck, bank.snow]) {
+    expect(peak(loop)).toBeLessThanOrEqual(1);
+    let typical = 0;
+    for (let i = 1; i < loop.length; i++) typical += Math.abs(loop[i]! - loop[i - 1]!);
+    typical /= loop.length - 1;
+    expect(Math.abs(loop[0]! - loop.at(-1)!)).toBeLessThan(6 * typical);
+  }
+});

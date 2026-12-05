@@ -48,7 +48,7 @@ const REFUSALS: Record<Refusal, Where> = {
   muted: "said",
 };
 
-const DESCEND = ["oo.oo", ".ooo.", "..o..", ".....", "aa.aa", ".aaa.", "..a.."];
+const DESCEND = ["o...o", ".o.o.", "..o..", ".....", "a...a", ".a.a.", "..a.."];
 const DESCEND_DIM = DESCEND.map((row) => row.replace(/[oa]/g, "5"));
 
 /** How long, in seconds, what the host has just changed is hot; and the least time between two of the pings that say so. */

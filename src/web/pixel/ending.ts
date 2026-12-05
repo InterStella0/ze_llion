@@ -47,9 +47,10 @@ const WORDS_SECONDS = 0.4;
 const coming = (after: number, at: number) => (after - at) / WORDS_SECONDS;
 /** How many pixels of cable run from the conduit down to a trigger's panel. */
 const CABLE = 4;
-const UNDER = [".a.", "aaa"];
-const EYE = (look: number) => [".7x7.", ["x0x77", "7x0x7", "77x0x"][look + 1]!, ".777."];
-const EYE_SHUT = [".....", ".rrr.", "....."];
+const UNDER = [".a.", "a.a"];
+/** An eye with a slit pupil, looking left (-1), ahead (0) or right (1). */
+const EYE = (look: number) => [".777.", "77777", ".777."].map((row, j) => row.slice(0, look + 2) + (j === 1 ? "0" : "x") + row.slice(look + 3));
+const EYE_SHUT = [".....", "r...r", ".rrr."];
 /** Where the eyes open, as shares of the screen's width and height: in the dark the words and lamps leave free. */
 const EYES_WIDE: [number, number][] = [[0.08, 0.12], [0.84, 0.17], [0.05, 0.62], [0.9, 0.68], [0.18, 0.9], [0.76, 0.92]];
 const EYES_NARROW: [number, number][] = [[0.12, 0.05], [0.8, 0.08], [0.06, 0.42], [0.88, 0.46], [0.18, 0.8], [0.76, 0.84]];
@@ -65,7 +66,7 @@ const COPIED_SECONDS = 2;
 const REFUSED_SECONDS = 4;
 /** Between the line that shares and the line back, where they stand side by side. */
 const LEAVING_GAP = 24;
-const SPARK = [".a.", "aca", ".a."];
+const SPARK = ["a.a", ".c.", "a.a"];
 /** The picture shared of a daily dive: its frame's size, and how many pixels of the picture make one of the frame (1200 by 632 in all, as a link preview is). */
 const CARD = { width: 300, height: 158, scale: 4 };
 /** Long enough after the divers surfaced for the whole screen to have come in. */
