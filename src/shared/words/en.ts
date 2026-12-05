@@ -82,7 +82,7 @@ export const en = {
     lockedSays: (way: string) => `A locked suit: ${way}`,
     notYours: "you have not unlocked that suit",
   },
-  about: { link: "Open source on GitHub", madeBy: "ze_llion is based on Hadal by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub", terms: "Terms of service", privacy: "Privacy policy" },
+  about: { link: "Open source on GitHub", madeBy: "ze_llion is based on Hadal by seria", source: "Open the source code on GitHub", terms: "Terms of service", privacy: "Privacy policy" },
   leaving: {
     title: "Leave the round?",
     stay: "Continue",
@@ -99,14 +99,6 @@ export const en = {
   },
 
   dive: {
-    /** The real ocean zones, from the surface down; `short` is how the trench wall names them. */
-    zones: [
-      { name: "Sunlight zone", short: "Sunlight" },
-      { name: "Twilight zone", short: "Twilight" },
-      { name: "Midnight zone", short: "Midnight" },
-      { name: "Abyssal zone", short: "Abyssal" },
-      { name: "Hadal zone", short: "Hadal" },
-    ],
     /** The parts of each day's map, from the way in onwards: on the floor where each begins. */
     places: {
       mars: ["Red yard", "Cargo bay", "Shutter hall", "Concrete tunnel", "Airlock", "Lift", "Vending room", "Bunker"],

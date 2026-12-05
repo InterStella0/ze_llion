@@ -153,7 +153,7 @@ const SHARED_LAMPS = ["⬛", "🟫", "🟧", "🟨", "🟩", "💎"];
 /** A daily dive's result as text to paste elsewhere: the dive, its depth, a square for each lamp, and where to play. */
 export function sharedText(game: Game, address: string): string {
   const lamps = game.results.map((result) => SHARED_LAMPS[result.correct ? Object.values(TIERS).filter((points) => points <= result.rarity).length : 0]);
-  return [t().ending.shared(game.daily!.number), [formatMeters(game.depth), themeOf(game.daily!.day)?.name].filter(Boolean).join(" ~ "), lamps.join(""), address].join("\n");
+  return [t().ending.shared(game.daily!.number), [formatMeters(game.depth), themeOf(game.daily!.day).name].join(" ~ "), lamps.join(""), address].join("\n");
 }
 
 /**

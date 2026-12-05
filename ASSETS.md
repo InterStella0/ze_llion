@@ -12,8 +12,6 @@ published entirely under the AGPL and stay that way.
 
 Copyright © 2026 seria:
 
-- `src/web/pixel/suits.ts`: the diver and every suit
-- `src/web/pixel/creatures.ts`: the sea creatures drawn in code
 - `src/web/pixel/icons.ts`: the icons
 - `src/web/sound.ts`: every sound and the music
 - `src/web/sounds/announcer/` and `src/web/sounds/announcer.ts`: the announcer calling a round's winner, made by `tools/announcer.ts` from lines spoken by eSpeak NG
@@ -29,12 +27,8 @@ Copyright © 2026 seria:
 - `src/web/pixel/themes/mars.ts`: the Mars base as the game draws it
 - `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-3.png`
 - `design/brand/discord/`: the Discord Activity's cover art, background and video
-- in every other file, the sprites: the lists of pixel rows, such as `LAMP_LIT` in
+- in every other file, the sprites: the lists of pixel rows, such as `SUB` in
   `src/web/pixel/scene.ts`. The code around them is under the AGPL.
-
-Copyright © 2026 NekuMeow:
-
-- `src/web/pixel/drawn.ts`: the sea creatures NekuMeow drew
 
 ## Fan art
 

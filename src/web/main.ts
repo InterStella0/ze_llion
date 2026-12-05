@@ -149,7 +149,6 @@ const credits = (): Step => ({
   title: t().settings.credits,
   rows: [
     { kind: "note", text: t().about.madeBy },
-    { kind: "note", text: t().about.creatures },
     { kind: "press", id: "source", label: t().about.link, says: t().about.source, press: () => openLink(REPO) },
     { kind: "press", id: "terms", label: t().about.terms, press: () => openLink(`${siteAddress()}/terms`) },
     { kind: "press", id: "privacy", label: t().about.privacy, press: () => openLink(`${siteAddress()}/privacy`) },
@@ -222,7 +221,7 @@ void config().then((config) => {
     connect(config.discord);
     if (config.discordSignIn) void account.throughDiscord();
   }
-  if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, wardrobe, takeKeys });
+  if (config.devMode) showDevMenu(stage, { game, multiplayer, wardrobe });
 });
 /** What Discord shows the player doing: in a room, its divers make the party. */
 const presence = (): Presence => {
@@ -454,9 +453,7 @@ requestAnimationFrame(function loop(now) {
   }
   phase = shown.phase;
   const focus = closing ? closing.point : scene.focus;
-  const faults = glitch.count;
   glitch.update(dt, strength(shown, scene.depth, scene.panic), frame.height, focus, shown);
-  if (!closing && glitch.count > faults && Math.random() < 0.5) scene.ambient.jolt(frame.width, frame.height);
   glitch.apply(frame, closing ? closing.wordsFrom : scene.wordsFrom, closing ? closing.wordsTo : scene.wordsTo, now / 1000, focus, !closing);
   if (glitch.blackout) lights.length = 0;
   const icons = !closing && !scene.glance;
@@ -472,5 +469,5 @@ requestAnimationFrame(function loop(now) {
   ui.draw(frame, scene, display.scale, now / 1000, shown.phase !== "title");
   display.pace(elapsed);
   display.present(frame, lights);
-  sound.update(shown, scene, dt, glitch);
+  sound.update(shown, scene, glitch);
 });

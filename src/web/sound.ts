@@ -1,5 +1,4 @@
 // All rights reserved, not under the AGPL: see ASSETS.md.
-import { SCARE, type CreatureKind } from "./pixel/creatures";
 import { DARK_AT, OFF_AT, type Glitch } from "./pixel/glitch";
 import type { Scene } from "./pixel/scene";
 import { MARS_NUKE } from "./sounds/mars";
@@ -40,24 +39,6 @@ function build() {
     source.start(0, Math.random() * 4);
     return { filter, gain };
   };
-
-  const surface = noise("ambient", "lowpass", 500);
-  const swell = new OscillatorNode(context, { frequency: 0.13 });
-  swell.connect(new GainNode(context, { gain: 300 })).connect(surface.filter.frequency);
-  swell.start();
-
-  // On the music's home note; the two voices are 12 cents apart so they slowly beat.
-  const drone = new GainNode(context, { gain: 0 });
-  const muffle = new BiquadFilterNode(context, { type: "lowpass", frequency: 260 });
-  muffle.connect(drone).connect(gains.ambient);
-  for (const detune of [0, 12]) {
-    const voice = new OscillatorNode(context, { type: "sawtooth", frequency: 55, detune });
-    voice.connect(muffle);
-    voice.start();
-  }
-
-  const deep = noise("ambient", "lowpass", 600);
-  const rush = noise("effects", "bandpass", 600);
 
   const hum = new GainNode(context, { gain: 0 });
   hum.connect(gains.ambient);
@@ -102,7 +83,7 @@ function build() {
   };
   const wow = waver(0.6);
   const flutter = waver(7);
-  return { context, gains, hiss, surface, deep, rush, drone, hum, tapeHiss, wash, tape, musicBus, score, station, grind, wow, flutter };
+  return { context, gains, hiss, hum, tapeHiss, wash, tape, musicBus, score, station, grind, wow, flutter };
 }
 
 /** It only listens to the game and the scene, never changes them. */
@@ -118,22 +99,16 @@ export class Sound {
   private right = 0;
   private spent = false;
   private played = 0;
-  private depth = 0;
   private beat = 0;
-  private bubble = 0;
   private typed = "";
-  private seen = new WeakSet<object>();
-  private scares = new WeakSet<object>();
   private faults = 0;
   private losses = 0;
-  private turns = 0;
   /** The prompt of a room's dive last heard, counted from 0. */
   private round = 0;
   private klaxon = 0;
   private off = false;
   /** In the audio clock's seconds. */
   private stung = -Infinity;
-  private turned = -Infinity;
   private typedOut = 0;
   private scared = false;
   /** A map's round as last heard (see `Scene.noise`), and the chat lines already heard over the radio. */
@@ -292,28 +267,17 @@ export class Sound {
   private rest = () => void (document.hidden ? this.rig?.context.suspend() : this.rig?.context.resume());
 
   /** Called once a frame, after the scene is drawn. */
-  update(game: Game, scene: Scene, dt: number, glitch?: Glitch) {
+  update(game: Game, scene: Scene, glitch?: Glitch) {
     const rig = this.rig;
     if (!rig || !this.playing) return;
     const steer = (param: AudioParam, value: number) => param.setTargetAtTime(value, rig.context.currentTime, 0.25);
-    const depth = scene.depth;
-    // On a map the sea is not heard: its base is, and the round's own sounds (see `fight`).
-    const sea = scene.noise.map ? 0 : 1;
-
-    steer(rig.surface.gain.gain, sea * 0.2 * Math.max(0, 1 - depth / 150));
-    steer(rig.deep.gain.gain, sea * Math.min(1, depth / 150) * (0.22 + 0.18 * Math.min(1, depth / 6000)));
-    steer(rig.deep.filter.frequency, 600 * 0.27 ** Math.min(1, depth / 6000));
-    steer(rig.drone.gain, sea * 0.14 * Math.max(0, Math.min(1, (depth - 200) / 3800)));
-    const speed = Math.min(1, Math.abs(depth - this.depth) / Math.max(dt, 0.001) / 1200);
-    steer(rig.rush.gain.gain, sea * 0.18 * Math.sqrt(speed));
-    steer(rig.rush.filter.frequency, 400 + 700 * speed);
-    this.depth = depth;
-    // The menu and the end have the ambience to themselves; in a round on a map it is low, under the base's hum.
-    const round = scene.noise.map && game.phase !== "title" && game.phase !== "done";
+    // The map's base is heard, and the round's own sounds (see `fight`). The menu and the end have the ambience to
+    // themselves; in a round it is low, under the base's hum.
+    const round = game.phase !== "title" && game.phase !== "done";
     steer(rig.score.gain, round ? 0.4 : 1);
-    steer(rig.station.gain, scene.noise.map ? (round ? 0.16 : 0.07) : 0);
+    steer(rig.station.gain, round ? 0.16 : 0.07);
     this.fight(game, scene);
-    this.nuke(game, scene);
+    this.nuke(game);
 
     if (game.guesses > this.guesses) this.trigger();
     this.guesses = game.guesses;
@@ -330,7 +294,7 @@ export class Sound {
       this.button("blip", 0.35, 1.2, 0.11);
     }
     this.round = scene.turn || game.swarm ? game.round : 0;
-    if (glitch) this.tape(game, scene, glitch);
+    if (glitch) this.tape(game, glitch);
 
     if (game.rejected && game.rejected !== this.rejected) this.denied();
     this.rejected = game.rejected;
@@ -365,42 +329,6 @@ export class Sound {
       this.note("effects", "triangle", 100, 50, level * 0.6, 0.18, 0.005, 0.13);
     }
     this.beat = beat;
-
-    this.bubble -= dt;
-    if (this.bubble <= 0 && game.phase !== "done" && sea) {
-      this.bubble = (0.5 + Math.random() * 0.9) * (1 - 0.7 * scene.panic);
-      const blip = 300 + Math.random() * 300;
-      this.note("ambient", "sine", blip, blip * 1.7, 0.035, 0.07);
-    }
-
-    // A kind is heard once, however many of it arrived together. Creatures that come once the sea is hidden (a lost
-    // dive gone dark, or the end screen) are not heard.
-    const hidden = glitch?.blackout || game.phase === "done";
-    const arrived = new Set<CreatureKind>();
-    for (const creature of scene.ambient.creatures) {
-      if (!this.seen.has(creature) && !hidden) arrived.add(creature.kind);
-      this.seen.add(creature);
-    }
-    for (const kind of arrived) {
-      if (kind === "angler") {
-        this.note("ambient", "triangle", 130, 123, 0.26, 7, 2.5);
-        this.note("ambient", "triangle", 138, 130, 0.26, 7, 2.5);
-      } else if (kind === "serpent") {
-        this.note("ambient", "triangle", 220, 95, 0.22, 8, 3);
-        this.note("ambient", "triangle", 223, 96, 0.22, 8, 3);
-      } else if (kind === "whale") {
-        this.note("ambient", "sine", 140, 210, 0.12, 3, 1.5);
-        this.note("ambient", "sine", 210, 110, 0.1, 5, 2, 3);
-      } else if (kind === "leviathan") {
-        this.note("ambient", "triangle", 73, 69, 0.3, 13, 9);
-        this.note("ambient", "triangle", 78, 73, 0.3, 13, 9);
-        this.note("ambient", "sine", 180, 120, 0.08, 4, 1.5, 6);
-      } else if (kind === "eyes") {
-        this.note("ambient", "sine", 1480, 1480, 0.03, 4.5, 1.5);
-        this.note("ambient", "sine", 1487, 1487, 0.03, 4.5, 1.5);
-      }
-    }
-    this.leviathan(scene, hidden);
   }
 
   /**
@@ -504,9 +432,9 @@ export class Sound {
    * counts down from five, a number a second, and at `SLAIN_FROM` seconds into the end it goes off. Joined late, only
    * what is still to come is heard; skipped to the end screen before it goes off, it is not heard at all.
    */
-  private nuke(game: Game, scene: Scene) {
+  private nuke(game: Game) {
     const now = this.rig!.context.currentTime;
-    const due = scene.noise.map && game.phase === "ascent" && humansWon(game);
+    const due = game.phase === "ascent" && humansWon(game);
     if (due && !this.nuking) {
       const count = MARS_NUKE.count.map((url, i): [string, number, number] => [url, SLAIN_FROM - 0.5 - (5 - i), 0.6]);
       const plan: [string, number, number][] = [[MARS_NUKE.page, 0, 0.45], [MARS_NUKE.termination, 0.35, 0.6], ...count, [MARS_NUKE.explosion, SLAIN_FROM, 0.9]];
@@ -585,21 +513,8 @@ export class Sound {
     this.burst("bandpass", 2000, 0.06, 0.06, console ? 0.22 : 0.13);
   }
 
-  private leviathan(scene: Scene, hidden: boolean) {
-    for (const creature of scene.ambient.creatures) {
-      if (creature.kind !== "leviathan" || creature.age < SCARE || this.scares.has(creature)) continue;
-      this.scares.add(creature);
-      if (hidden) continue;
-      this.burst("highpass", 1000, 0.5, 0.45);
-      this.note("effects", "triangle", 160, 40, 0.4, 0.5, 0.005, 0.38);
-      this.note("effects", "sawtooth", 330, 60, 0.08, 0.9, 0.005);
-      this.note("effects", "sawtooth", 349, 63, 0.08, 0.9, 0.005);
-      this.note("effects", "triangle", 90, 30, 0.45, 1.6);
-    }
-  }
-
   /** The sounds of a chaos dive. */
-  private tape(game: Game, scene: Scene, glitch: Glitch) {
+  private tape(game: Game, glitch: Glitch) {
     const rig = this.rig!;
     const steer = (param: AudioParam, value: number, time = 0.1) => param.setTargetAtTime(value, rig.context.currentTime, time);
     // Once a lost dive's screen has gone dark, only the sea is left.
@@ -625,14 +540,6 @@ export class Sound {
       this.note("effects", "sine", 400, 60, 0.07, 0.9);
     }
     this.losses = glitch.losses;
-    // Glitches turn creatures often, so a turn is heard at most every 15 seconds.
-    if (scene.ambient.turns > this.turns && !glitch.blackout && rig.context.currentTime - this.turned >= 15) {
-      this.turned = rig.context.currentTime;
-      this.note("effects", "sawtooth", 260, 65, 0.05, 1.2, 0.02);
-      this.note("effects", "sawtooth", 276, 69, 0.05, 1.2, 0.02);
-      this.note("effects", "triangle", 90, 38, 0.3, 1.6);
-    }
-    this.turns = scene.ambient.turns;
     // The klaxon sounds while the submarine's lights blink and it holds the diver.
     if (game.chaos && game.phase === "drop" && game.phaseTime < 2.4 && game.phaseTime >= this.klaxon) {
       this.klaxon = game.phaseTime + 0.66;

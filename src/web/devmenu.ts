@@ -2,14 +2,11 @@ import { COLOR_SUITS, SUITS } from "../shared/suits";
 import { TIERS } from "../shared/types";
 import { glancing, setGlancing } from "./discord";
 import { t } from "./language";
-import type { CreatureKind } from "./pixel/creatures";
-import type { Frame } from "./pixel/frame";
 import type { MultiplayerPanel } from "./pixel/multiplayer";
-import type { Scene } from "./pixel/scene";
 import type { Wardrobe } from "./pixel/wardrobe";
 import { pressEnter, type Game } from "./state";
 
-export type DevTools = { game: Game; scene: Scene; frame: Frame; multiplayer: MultiplayerPanel; wardrobe: Wardrobe; takeKeys: () => void };
+export type DevTools = { game: Game; multiplayer: MultiplayerPanel; wardrobe: Wardrobe };
 
 /** From a verdict, this first moves on to the next prompt. */
 function asking(game: Game): boolean {
@@ -54,8 +51,6 @@ function endDive(game: Game) {
   game.phaseTime = 0;
 }
 
-const CREATURES: [kind: CreatureKind, name: string][] = [["angler", "Anglerfish"], ["eyes", "Eyes"], ["serpent", "Eel"], ["whale", "Whale"], ["fish", "Fish"], ["leviathan", "Giant anglerfish"], ["nautilus", "Nautilus"], ["squid", "Squid"], ["dumbo", "Dumbo octopus"], ["angel", "Sea angel"], ["dragon", "Blue dragon"]];
-
 /** Storage may be closed (a private window): then the menu starts open. */
 const FOLDED = "ze_llion.dev.folded";
 function stored(): boolean {
@@ -76,21 +71,6 @@ function button(label: string, press: () => void): HTMLButtonElement {
 function line(label: string, controls: HTMLElement[]): HTMLDivElement {
   const made = document.createElement("div");
   made.append(label, ...controls);
-  return made;
-}
-
-function creatures({ scene, frame, takeKeys }: DevTools): HTMLSelectElement {
-  const made = document.createElement("select");
-  made.ariaLabel = "Spawn a creature";
-  made.append(new Option("Spawn", ""), ...CREATURES.map(([kind, name]) => new Option(name, kind)));
-  // The game keeps the keys by cancelling every mousedown, which would keep the list from opening.
-  made.addEventListener("mousedown", (event) => event.stopPropagation());
-  made.addEventListener("change", () => {
-    scene.ambient.spawn(made.value as CreatureKind, frame.width, frame.height, scene.depth);
-    // Back to "Spawn", so the same creature can be picked again.
-    made.value = "";
-    takeKeys();
-  });
   return made;
 }
 
@@ -128,7 +108,6 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
       line("Answer in tier", Object.entries(TIERS).map(([tier, points]) => button(tier, () => void answer(tools, points)))),
       line("Hold", [button("Run out", () => asking(game) && (game.air = 0))]),
       line("Dive", [button("End", () => endDive(game))]),
-      line("Creature", [creatures(tools)]),
       line("Suit", suits(tools)),
       line("Discord", [button("PiP", () => setGlancing(!glancing()))]),
       line("Maps", [button("View all", () => window.open("/dev/maps", "_blank"))]),

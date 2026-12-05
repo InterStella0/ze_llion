@@ -71,7 +71,7 @@ export const zhTW: Words = {
     lockedSays: (way: string) => `未解鎖的皮膚：${way}`,
     notYours: "你還沒有解鎖這款皮膚",
   },
-  about: { link: "在 GitHub 上開源", madeBy: "ze_llion 基於 seria 的 Hadal", creatures: "海洋生物由 NekuMeow 繪製", source: "在 GitHub 上檢視原始碼", terms: "服務條款（英文）", privacy: "隱私權政策（英文）" },
+  about: { link: "在 GitHub 上開源", madeBy: "ze_llion 基於 seria 的 Hadal", source: "在 GitHub 上檢視原始碼", terms: "服務條款（英文）", privacy: "隱私權政策（英文）" },
   leaving: {
     title: "離開這一回合？",
     stay: "繼續",
@@ -88,13 +88,6 @@ export const zhTW: Words = {
   },
 
   dive: {
-    zones: [
-      { name: "陽光帶", short: "陽光" },
-      { name: "暮光帶", short: "暮光" },
-      { name: "午夜帶", short: "午夜" },
-      { name: "深淵帶", short: "深淵" },
-      { name: "超深淵帶", short: "超深淵" },
-    ],
     places: {
       mars: ["紅土場", "貨艙", "捲門大廳", "混凝土隧道", "氣閘", "升降機", "販賣機室", "地堡"],
     },

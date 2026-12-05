@@ -1,13 +1,11 @@
 import { DEATH_SECONDS, MAX_HEARTS, MAX_PLAYERS, PAUSE_SECONDS, START_HEARTS, type Gone, type Scored, type SwarmAnswer } from "../../shared/room";
 import { METERS_PER_POINT, TIERS } from "../../shared/types";
-import { ZONES, formatMeters, lightOf } from "../depth";
+import { formatMeters, lightOf } from "../depth";
 import { t } from "../language";
-import { ascentSeconds, fullAir, humansWon, leads, type Game, type Lamp } from "../state";
-import { Ambient } from "./creatures";
+import { fullAir, humansWon, leads, type Game, type Lamp } from "../state";
 import { FONTS, descent, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, nameInk, type Frame, type Light } from "./frame";
 import { TRIGGER_UNPRESSED, drawPressedTrigger, triggerLight } from "./triggers";
-import { SUITS, WORN, over } from "./suits";
 import { bite, humansLeft, pending, shown, stillHuman, type Crowd } from "../crowd";
 import { ZOMBIES } from "./zombies";
 import { drawFeed } from "./feed";
@@ -40,8 +38,6 @@ export function depthOnMap(along: number, width: number): number {
   return Math.max(0, depthAt(along - 10 - diverX - 24));
 }
 const CHAIN_X = 84;
-/** The screen column of the left edge of the diver in focus: the world moves past them. */
-const DIVER_X = 84;
 /** In a glance the diver stands this far in from the right edge, and the words stand left of it. */
 const GLANCE_LINE = 28;
 /**
@@ -128,22 +124,12 @@ const FOOTFALL = 3 * STEP;
 /** The frame of its walk a zombie holds through a bunny hop. */
 const HOP_STRIDE = 1;
 const nameHash = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
-/** World columns count right from the diver's place at 0 m. The way in, the start of every line, is just left of it. */
-const START_COL = -34;
 /** Rows between the lanes of a room's divers in a dive, all going the same way, and how many lanes there are. */
 const LANE = 8;
 const LANES = 3;
 /** Rows from the top of a diver to the floor under them. */
 const FEET = 29;
-/** Columns of rock generated left of column 0, so that array indices stay positive. */
-const PAD = 300;
 const SOFT_EDGE = 44;
-const ROWS = PAD + colOf(11000) + 300;
-/** The way has no end: past the rock that was generated, it repeats. */
-function rockAt(col: number): number {
-  const r = col + PAD;
-  return r < 1 ? 1 : r <= ROWS - 3 ? r : PAD + ((r - PAD) % (ROWS - 3 - PAD));
-}
 
 /** A `note` says what went wrong. */
 export type Menu = { items: string[]; choice: number; note?: string };
@@ -157,10 +143,6 @@ const FLOOR_DEEP = 11;
 /** On the title screen of a map on a wide screen, how far the game's name and the line under it end before the menu. */
 const TITLE_GAP = 14;
 
-/** A diver's lantern, drawn only in the sea: on a map a human holds a flashlight. */
-const LANTERN = [".rRo.", "rRRRo", ".aca.", "accca", ".aca.", "rRRRo", ".rRo."];
-const LANTERN_OUT = [".rrR.", "rrrrR", ".434.", "43334", ".434.", "rrrrR", ".rrR."];
-const LANTERN_CALLED = [".rrR.", "rrrrR", ".xxx.", "xxcxx", ".xxx.", "rrrrR", ".rrR."];
 /** The forward sign after the key that goes on, as "»" on a ZE round's banner. */
 const FORWARD = ["7.7..", ".7.7.", "..7.7", ".7.7.", "7.7.."];
 const UP = ["..6..", ".666.", "66666"];
@@ -387,7 +369,6 @@ function clip(name: string, width: number): string {
   while (name.length > 1 && measure(FONTS.tiny, name) > width) name = name.slice(0, -1);
   return name;
 }
-const KELP_COLS = colOf(600);
 const TRAVEL_SECONDS = 0.75;
 
 /** One step of easing from `from` towards `to`: a share `rate` of the way, but never less than `least`, nor past it. */
@@ -398,68 +379,17 @@ export function approach(from: number, to: number, rate: number, least: number):
   return from + (Math.abs(eased) > Math.abs(step) ? eased : step);
 }
 
-type Lit = { x: number; y: number; r: number; i: number };
-
-function seeded(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function buildRock() {
-  const random = seeded(4180);
-  const edge = new Int16Array(ROWS); // right edge of the near wall
-  const far = new Int16Array(ROWS); // how far the far wall reaches in from the right
-  const band = new Int16Array(ROWS); // which stratum each row belongs to
-  const bandTop = new Uint8Array(ROWS);
-  const bands: [slab: number, offset: number][] = [];
-
-  for (let y = 0, x = 54; y < ROWS; ) {
-    x = Math.max(45, Math.min(63, x + Math.round((random() - 0.5) * 11)));
-    for (let n = 2 + Math.floor(random() * 8); n > 0 && y < ROWS; n--) edge[y++] = x;
-  }
-  for (let y = 0; y < ROWS; ) {
-    bands.push([9 + Math.floor(random() * 12), Math.floor(random() * 20)]);
-    for (let i = 0, height = 2 + Math.floor(random() * 4); i < height && y < ROWS; i++, y++) {
-      band[y] = bands.length - 1;
-      bandTop[y] = i === 0 ? 1 : 0;
-    }
-  }
-  for (let y = 0, reach = 36, drift = 1; y < ROWS; ) {
-    if (random() < 0.18) drift = -drift;
-    reach += Math.round((random() - 0.5) * 5) + drift;
-    if (random() < 0.12) reach += Math.round((random() - 0.5) * 18);
-    if (reach > 58) [reach, drift] = [58, -1];
-    if (reach < 14) [reach, drift] = [14, 1];
-    for (let n = 2 + Math.floor(random() * 5); n > 0 && y < ROWS; n--) far[y++] = reach;
-  }
-  return { edge, far, band, bandTop, bands };
-}
-
 export class Scene {
   /** The depth on screen, which eases towards the game's real depth. */
   depth = 0;
-  ambient = new Ambient();
-  /** The map to draw: today's while this is undefined, the sea when it is null. */
-  theme: Theme | null | undefined = undefined;
+  /** The map to draw: today's while this is undefined. */
+  theme: Theme | undefined = undefined;
   private camera = 0;
   /** The frame's colours as last drawn before the words over them: the map, its humans and its zombies. */
   world = new Uint8Array(0);
-  private rock = buildRock();
-  private water = new Uint8Array(0);
-  /** The span of words on each screen row last frame, so lines in the water can break behind them. */
+  /** The span of words on each screen row last frame, so what the map draws can break behind them. */
   wordsFrom = new Int16Array(0);
   wordsTo = new Int16Array(0);
-  private snow: { x: number; y: number; k: number }[] = [];
-  private bubbles: { x: number; y: number; size: number; phase: number }[] = [];
-  private nextBubble = 0;
-  /** How many times each diver of a room, by name, had spoken when last drawn. */
-  private spoken = new Map<string, number>();
-  /** Whether the diver of a chaos dive has been let go, and the bubbles of that have risen. */
-  private freed = false;
   private menuLeft = 0;
   private menuTop = 0;
   /** The screen row the diver hangs at, and the row under the prompt and the air: a panel is set out from these. */
@@ -469,7 +399,7 @@ export class Scene {
   /** Where the diver is on their way to hang, while `base` moves: -1 before the first frame. */
   private place = -1;
   touch = false;
-  /** The screen rows a panel lies over, where it lies over the rock: no zone is named there. */
+  /** The screen rows a panel lies over, where it lies over the floor: no place is named there. */
   hush: [top: number, bottom: number] | null = null;
   /** When each lit lamp was reached, by its index, and how many lamps have been reached since the game began. */
   reached = new Map<number, number>();
@@ -478,7 +408,6 @@ export class Scene {
   private marks = new Map<string, Map<number, number>>();
   private shown = new Map<string, number>();
   private across = 0;
-  private shifted = 0;
   private locked: string | null = null;
   /** The camera's way to the diver it is travelling to: where it set out, and for how long it has been going. */
   private travel: { name: string; depth: number; across: number; time: number } | null = null;
@@ -548,12 +477,12 @@ export class Scene {
   panic = 0;
   /**
    * What a round on a map sounds like, for the sound to hear: counts that only go up, of the humans' footfalls, the
-   * foremost zombie's, shots and lasers fired, zombies shot dead and gates set off; how many zombies are walking, how far
-   * the bunker's floor door has shut, and whether this is a map at all. `ground` is what the floor under the humans is
+   * foremost zombie's, shots and lasers fired, zombies shot dead and gates set off; how many zombies are walking, and how
+   * far the bunker's floor door has shut. `ground` is what the floor under the humans is
    * made of, `rot` under the foremost walking zombie.
    */
-  noise: { map: boolean; steps: number; shuffles: number; walkers: number; shots: number; lasers: number; kills: number; infections: number; gates: number; door: number; ground: Surface; rot: Surface } = {
-    map: false, steps: 0, shuffles: 0, walkers: 0, shots: 0, lasers: 0, kills: 0, infections: 0, gates: 0, door: 0, ground: "metal", rot: "metal",
+  noise: { steps: number; shuffles: number; walkers: number; shots: number; lasers: number; kills: number; infections: number; gates: number; door: number; ground: Surface; rot: Surface } = {
+    steps: 0, shuffles: 0, walkers: 0, shots: 0, lasers: 0, kills: 0, infections: 0, gates: 0, door: 0, ground: "metal", rot: "metal",
   };
   /** Columns the humans have walked, the foremost walking zombie's last footfall, each shooter's last shot, and the zombies heard shot dead. */
   private walkedFar = 0;
@@ -574,28 +503,26 @@ export class Scene {
     this.dt = dt;
     const { width: W, height: H } = frame;
     const crew = this.crew;
-    /** The day's map, or null for the sea. On a map the players are humans on its floor, with flashlights; in the sea, divers on lines. */
-    const theme = this.theme === undefined ? todaysTheme() : this.theme;
+    /** The day's map: the players are humans on its floor, with flashlights. */
+    const theme = this.theme ?? todaysTheme();
     const places = lobbyPlaces(W);
     // At the end of a room's dive every diver is hauled up in view, spread along the boat as before it.
     const everyPlace = this.lobby || !!crew?.some((diver) => diver.hauled);
     this.spread = approach(this.spread, everyPlace ? 1 : 0, 1 - Math.exp(-dt * 5), 2 * dt);
     this.gap = LINE_GAP + (places.gap - LINE_GAP) * this.spread;
     const wide = W >= 300;
-    // On a map the player stands further on, the other humans behind them, and the map reaches the left edge.
-    const diverX = theme ? (wide ? MAP_DIVER_X : Math.round(W * 0.58)) : DIVER_X;
-    const startCol = theme ? -diverX - 24 : START_COL;
+    // The player stands further on, the other humans behind them, and the map reaches the left edge.
+    const diverX = wide ? MAP_DIVER_X : Math.round(W * 0.58);
+    const startCol = -diverX - 24;
     let diving: boolean;
-    if (crew || !theme || (game.phase !== "ascent" && game.phase !== "done")) this.escaping = null;
-    if (!theme) this.gates.clear();
-    const loop = theme ? theme.section * theme.sections : 1;
+    if (crew || (game.phase !== "ascent" && game.phase !== "done")) this.escaping = null;
+    const loop = theme.section * theme.sections;
     /**
      * How far a gate has gone, from 0 to 1. At the end of a dive they are all open, and the bunker's floor door slides
      * shut once the humans have held its ramp a while, if enough of them are left to hold it.
      */
     const bunkerShut = () => (this.escaping && humansWon(game) ? Math.min(1, Math.max(0, (this.escaping.hold - BUNKER_WAIT) / BUNKER_SHUT)) : 0);
     const gateState: GateState = (run, section) => {
-      if (!theme) return 0;
       if (this.gatesShown) return this.gatesShown(run, section);
       if (this.escaping && section === Math.floor(theme.ramp.from / theme.section)) return bunkerShut();
       if (this.escaping) return 1;
@@ -605,7 +532,7 @@ export class Scene {
     };
     /** Where a human's middle, from the way in, may go from `from` towards `to`: gates are set off as they are come to, and hold them back till done. */
     const keep = (from: number, to: number): number => {
-      if (!theme || to <= from) return to;
+      if (to <= from) return to;
       for (let run = Math.max(0, Math.floor(from / loop)); run <= Math.floor(to / loop); run++) {
         for (const gate of theme.gates) {
           const [trigger, stop] = [run * loop + gate.trigger, run * loop + gate.stop];
@@ -630,7 +557,7 @@ export class Scene {
       const got = keep(middle(from), want);
       return got < want ? depthAt(got - 10 + startCol) : to;
     };
-    if (crew) diving = this.follow(crew, dt, theme ? keepDepth : undefined);
+    if (crew) diving = this.follow(crew, dt, keepDepth);
     else {
       this.shown.clear();
       this.marks.clear();
@@ -639,26 +566,21 @@ export class Scene {
       this.travel = null;
       this.across = 0;
       const gap = game.depth - this.depth;
-      if (theme && game.phase === "ascent") {
-        // On a map a dive ends as a ZE round does: the humans run on to the ramp and hold it, and are not taken back.
+      if (game.phase === "ascent") {
+        // A dive ends as a ZE round does: the humans run on to the ramp and hold it, and are not taken back.
         this.escaping = escape(theme, colOf(game.depth), startCol, game.phaseTime);
         this.depth = depthAt(this.escaping.camera);
-      } else if (theme && game.phase === "done") {
-        // The end screen comes over the ramp, where the humans hold it.
-      } else if (theme && game.phase === "title") {
-        // A new dive starts at the way in at once.
-        this.depth = 0;
-      } else if (game.phase === "ascent") {
-        const t = Math.min(1, game.phaseTime / ascentSeconds(game.depth));
-        this.depth = game.depth * (1 - t * t * (3 - 2 * t));
       } else if (game.phase === "done") {
+        // The end screen comes over the ramp, where the humans hold it.
+      } else if (game.phase === "title") {
+        // A new dive starts at the way in at once.
         this.depth = 0;
       } else {
         // Ease towards the real depth, but never slower than 25 m/s, so the dive actually arrives; faster as a swarm's
-        // answers are played back, to keep up with them as they come out. On a map a gate not yet done holds it back.
+        // answers are played back, to keep up with them as they come out. A gate not yet done holds it back.
         const was = this.depth;
         this.depth = approach(this.depth, game.depth, 1 - Math.exp(-dt * (game.swarm?.played ? 7 : 1.6)), 25 * dt);
-        if (theme) this.depth = keepDepth(was, this.depth);
+        this.depth = keepDepth(was, this.depth);
       }
       diving = Math.abs(gap) > 4;
     }
@@ -667,25 +589,22 @@ export class Scene {
     const camera = colOf(this.depth);
     const scroll = camera - this.camera;
     this.camera = camera;
-    // On a map what the camera moves the humans walked: a walk cycle is 6 frames of `STEP` columns, two feet down; a cut is no walk.
-    this.noise.map = !!theme;
-    if (theme && Math.abs(scroll) <= 40) this.walkedFar += Math.abs(scroll);
+    // What the camera moves the humans walked: a walk cycle is 6 frames of `STEP` columns, two feet down; a cut is no walk.
+    if (Math.abs(scroll) <= 40) this.walkedFar += Math.abs(scroll);
     this.noise.steps = Math.floor(this.walkedFar / FOOTFALL);
-    if (theme) this.noise.ground = surfaceAt(theme, camera + 10 - startCol);
-    if (theme && !this.escaping) {
+    this.noise.ground = surfaceAt(theme, camera + 10 - startCol);
+    if (!this.escaping) {
       // A gate is set off again once every human is back before it, as at the start of a new dive.
       const furthest = Math.max(middle(this.depth), ...(crew ?? []).map((diver) => middle(this.shown.get(diver.name) ?? 0)));
       for (const [key, gate] of this.gates) if (furthest < gate.trigger) this.gates.delete(key);
     }
-    // On a map the camera goes up and down with the floor under the human in focus, up the ramp at the end too.
-    const up = theme ? riseAt(theme, camera + 10 - startCol, gateState) : 0;
+    // The camera goes up and down with the floor under the human in focus, up the ramp at the end too.
+    const up = riseAt(theme, camera + 10 - startCol, gateState);
     this.rise = Math.abs(scroll) > 300 || game.phase === "title" ? up : approach(this.rise, up, 1 - Math.exp(-dt * 5), 40 * dt);
     const rise = Math.round(this.rise);
     // In a glance the diver stands at the right, out of the words' way; in a room every place stays in view.
     const aside = this.glance ? W - GLANCE_LINE - diverX : 0;
     const across = Math.round(this.across - aside + (places.across - this.across + aside) * this.spread);
-    const sideways = across - this.shifted;
-    this.shifted = across;
     const asked = !wide && !this.glance && (game.phase === "ask" || game.phase === "verdict") && !!game.prompts[game.round];
     // In a room the divers stand a little higher, to leave room between them and the dock.
     const goal = asked ? Math.min(Math.max(H * 0.36, this.hudBottom + 12), H - 76) : H * (this.lobby ? (wide ? 0.28 : 0.2) : 0.36);
@@ -693,11 +612,10 @@ export class Scene {
     const base = (this.base = Math.round(this.place)); // screen row of the top of the diver in focus
     const colAt = (x: number) => camera + x - diverX + across;
     const screenX = (col: number) => col - camera + diverX - across;
-    // At the end on a map the humans go up the ramp into the bunker, and once up turn to face the way they came.
-    const ending = theme && !crew ? this.escaping : null;
-    /** On a map, how many rows under the camera's floor the floor is at a column of the frame: up stairs it is above it. */
+    // At the end the humans go up the ramp into the bunker, and once up turn to face the way they came.
+    const ending = !crew ? this.escaping : null;
+    /** How many rows under the camera's floor the floor is at a column of the frame: up stairs it is above it. */
     const ground = (x: number) => {
-      if (!theme) return 0;
       const along = colAt(x) - startCol;
       return rise - riseAt(theme, along, gateState);
     };
@@ -710,16 +628,16 @@ export class Scene {
     const shut = ending ? bunkerShut() : 0;
     // Seconds since the nuke went off, once the humans hold the bunker; on the end screen it is long over.
     const nuked = ending && humansWon(game) ? (game.phase === "done" ? Infinity : ending.hold - NUKE_AT) : -Infinity;
-    const door = ending && shut > 0 ? screenX(ending.top - Math.round((theme!.ramp.run - theme!.ramp.under) * shut)) : Infinity;
+    const door = ending && shut > 0 ? screenX(ending.top - Math.round((theme.ramp.run - theme.ramp.under) * shut)) : Infinity;
     // Under the white the zombies are gone.
-    const horde = ending && nuked < 0.3 ? this.horde(ending, screenX(ending.top), screenX(ending.top + theme!.ramp.to - theme!.ramp.from - theme!.ramp.run), door, fell, time) : [];
+    const horde = ending && nuked < 0.3 ? this.horde(ending, screenX(ending.top), screenX(ending.top + theme.ramp.to - theme.ramp.from - theme.ramp.run), door, fell, time) : [];
     const overrun = fell && horde.length ? Math.max(...horde.map((one) => one.x)) + 8 : -Infinity;
     // The humans shoot down the ramp till the door is shut over it.
     const shooting = turned && !fell && shut < 1;
     // The ramp has fallen once the zombies are over its top.
     this.overrun = overrun > (ending ? screenX(ending.top) : Infinity);
     // Before the end, the zombies come after the humans as the air runs out; a right answer gets the humans away.
-    const chase = theme && !crew && !ending && !this.lobby && (game.phase === "ask" || game.phase === "verdict") && game.prompts[game.round] ? this.chaseState(game, colAt(this.rear), colAt(-30), this.prey(game.crowd, (dx) => colAt(diverX + dx)), dt) : null;
+    const chase = !crew && !ending && !this.lobby && (game.phase === "ask" || game.phase === "verdict") && game.prompts[game.round] ? this.chaseState(game, colAt(this.rear), colAt(-30), this.prey(game.crowd, (dx) => colAt(diverX + dx)), dt) : null;
     this.pursuit = chase ? pursue(this.pursuit, chase) : null;
     if (!this.pursuit) this.joined.clear();
     // Whoever a zombie has reached turns there and then, infected by it.
@@ -734,7 +652,7 @@ export class Scene {
     // The hindmost humans shoot at those in sight, which only makes them flinch as they come on.
     const targets = chasers.filter((one) => !one.fade && one.x > -12);
     const fighting = targets.length > 0;
-    this.listen(chasers, horde, shut, chase ? this.pursuit!.round : null, (x) => (theme ? surfaceAt(theme, colAt(x) + 10 - startCol) : "metal"));
+    this.listen(chasers, horde, shut, chase ? this.pursuit!.round : null, (x) => surfaceAt(theme, colAt(x) + 10 - startCol));
     for (const one of targets) one.x -= Math.round(3 * Math.abs(Math.sin(time * 7 + one.seed * 1.9)));
     /** The way in, where every line starts: what is hauled back goes out of sight through it. */
     const gate = screenX(startCol);
@@ -749,7 +667,6 @@ export class Scene {
 
     if (!crew && game.lamps.length === 0 && this.reached.size > 0) {
       this.reached.clear();
-      this.ambient.clear();
     }
     /** The lamps of a line that are in view, hanging under it behind where each was lit. A lit one shows once its diver has come to it. */
     const hang = (marks: Map<number, number>, list: Lamp[], depth: number, x: number, rope: number) => {
@@ -766,8 +683,8 @@ export class Scene {
         if (at < -70 || at > W + 70) return [];
         const newer = list.slice(i + 1).filter((other) => other.lit).length;
         const flare = Math.max(0, 1 - (time - (reachedAt ?? 0)) / 0.9);
-        // On a map a prompt's trigger is left on the wall where it was pressed, at the height of a hand.
-        return [{ lit: lamp.lit, rarity: lamp.rarity, x: at, y: theme ? rope + 2 + FEET - 16 + ground(at + 2) : rope + 3, rope, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
+        // A prompt's trigger is left on the wall where it was pressed, at the height of a hand.
+        return [{ lit: lamp.lit, rarity: lamp.rarity, x: at, y: rope + 2 + FEET - 16 + ground(at + 2), rope, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
       });
     };
 
@@ -784,30 +701,27 @@ export class Scene {
       // Hauled back, a diver is out of sight once they are through the way in.
       const hidden = start + 22 - gate;
       const death = diver.dying !== undefined ? dying(diver.dying, hidden) : null;
-      // A human stands on the floor, moving as their idle does: only a diver bobs.
-      const bob = !theme && settled && !death?.limp ? Math.round(Math.sin(time * 1.3 + diver.slot * 2)) : 0;
       const rest = base + staggered(diver.slot) - lane(diver.slot);
       const away = diver.going ? going(diver.going, hidden) : null;
       const x = start + (away?.dx ?? 0) + (death?.dx ?? 0);
       const marks = crew ? (this.marks.get(diver.name) ?? this.marks.set(diver.name, new Map()).get(diver.name)!) : this.reached;
-      const y = rest + bob - held(game) + (away?.dy ?? 0) + (death?.dy ?? 0) + sink(x);
+      const y = rest - held(game) + (away?.dy ?? 0) + (death?.dy ?? 0) + sink(x);
       // One hauled back out takes their lantern with them.
       const lit = diver.lit && (!death || death.lit) && (!away || (away.lit && x + 16 > gate));
       // The line runs over their head, along the way.
       const rope = rest - 2;
-      // On a map, the human they are: their frame now, where its top is, and the hand their flashlight is in.
-      // On their way along a map they walk, a step for every couple of columns; stopped, they play their idle.
-      const walking = theme && !settled && !death && !away;
+      // The human they are: their frame now, where its top is, and the hand their flashlight is in.
+      // On their way along the map they walk, a step for every couple of columns; stopped, they play their idle.
+      const walking = !settled && !death && !away;
       const idle = walking ? humanWalk(diver.suit, colOf(depth) + diver.slot * 3) : humanRows(diver.suit, time, diver.slot, !!death?.limp || !lit);
       const rows = turned ? mirror(idle) : idle;
       const stood = standing(diver.suit, x, y + FEET, rows);
       const { top } = stood;
       const hand = turned ? { x: 2 * x + rows[0]!.length - 4 - stood.hand.x, y: stood.hand.y } : stood.hand;
-      return { ...diver, x, y, bob, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, leader: diver.leader ?? isLeader(diver.lamps ?? []), lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
+      return { ...diver, x, y, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, leader: diver.leader ?? isLeader(diver.lamps ?? []), lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
     });
     const lamps = lines.flatMap((line) => line.lamps);
-    // Without the bob, or the top of the dock would bob with the divers.
-    this.floor = Math.max(0, ...lines.map((line) => line.y - line.bob + 34));
+    this.floor = Math.max(0, ...lines.map((line) => line.y + 34));
     const lead = lines.find((line) => line.focus);
     if (lead) this.focus = { x: lead.x + 10, y: lead.y + 12 };
     const sub = vessel(game);
@@ -820,23 +734,14 @@ export class Scene {
     const beat = Math.max(0, Math.sin(this.pulse)) ** 2;
     const sputter = 1 - this.panic * (0.45 + 0.3 * Math.max(0, Math.sin(time * 31) * Math.sin(time * 7.7)));
 
-    // Only the diver in focus is short of air: theirs is the lantern that sputters.
-    const lanterns = lines.filter((line) => line.lit).map((line) => ({ x: line.x + 18.5, y: line.y + 19.5, fade: line.focus ? 1 - 0.3 * this.panic : 1, sputter: line.focus ? sputter : 1 }));
-    const warm: Lit[] = lanterns.map(({ x, y, fade }) => ({ x, y, r: 62 * fade, i: 1 }));
-    for (const lamp of lamps) if (lamp.lit) warm.push({ x: lamp.x + 2.5, y: lamp.y + 2.5, r: 30 + lamp.glow * 14, i: Math.min(0.95, lamp.glow) });
-
     const flicker = 0.95 + 0.05 * Math.sin(time * 9) * Math.sin(time * 5.3);
-    const lights: Light[] = theme
-      ? lines.filter((line) => line.lit).flatMap((line) => {
-          const power = (line.focus ? sputter : 1) * flicker * (1 - line.fade);
-          if (!turned) return beam(line.hand.x + 4, line.hand.y, power);
-          const lens = line.hand.x - 1;
-          return beam(lens, line.hand.y, power).map((one) => ({ ...one, x: 2 * lens - one.x }));
-        })
-      : lanterns.flatMap(({ x, y, fade, sputter }): Light[] => [
-          { x, y, radius: 74 * fade, rgb: [255, 150, 60], strength: 0.62 * flicker * sputter },
-          { x, y, radius: 22, rgb: [255, 220, 150], strength: 0.45 * flicker * sputter },
-        ]);
+    // Only the human in focus is short of air: theirs is the flashlight that sputters.
+    const lights: Light[] = lines.filter((line) => line.lit).flatMap((line) => {
+      const power = (line.focus ? sputter : 1) * flicker * (1 - line.fade);
+      if (!turned) return beam(line.hand.x + 4, line.hand.y, power);
+      const lens = line.hand.x - 1;
+      return beam(lens, line.hand.y, power).map((one) => ({ ...one, x: 2 * lens - one.x }));
+    });
     for (const lamp of lamps) {
       if (lamp.lit) lights.push({ x: lamp.x + 2.5, y: lamp.y + 3, radius: 16 + lamp.glow * 20, rgb: triggerLight(lamp.rarity), strength: 0.12 + lamp.glow * 0.4 });
     }
@@ -855,135 +760,28 @@ export class Scene {
     if (game.chaos && !sub && Math.floor(time * 1.2) % 2 === 0) for (const line of lines) lights.push(...sunk("X", BUOY, gate - 2, line.rope - 3));
     for (const line of lines) {
       if (!alarmed(line)) continue;
-      const at = theme ? { x: line.hand.x + 3.5, y: line.hand.y + 0.5 } : { x: line.x + 18.5, y: line.y + 19.5 };
-      lights.push({ ...at, radius: 30, rgb: [210, 40, 70], strength: 0.6 });
+      lights.push({ x: line.hand.x + 3.5, y: line.hand.y + 0.5, radius: 30, rgb: [210, 40, 70], strength: 0.6 });
     }
 
-    const light = (list: Lit[], x: number, y: number) => {
-      let value = 0;
-      for (const l of list) {
-        const d = Math.hypot(x - l.x, y - l.y);
-        if (d < l.r) value += l.i * (1 - d / l.r) ** 2;
-      }
-      return value;
-    };
-    const rockLight = (x: number, y: number) => {
-      let value = 0;
-      for (const l of warm) {
-        const big = l.i >= 1;
-        const r = big ? 72 : 34 + l.i * 9;
-        const d = Math.hypot(x - l.x, (y - l.y) * (big ? 1 : 1.2));
-        if (d < r) value += (big ? 0.8 : l.i * 1.1) * (1 - d / r) ** 1.5;
-      }
-      return value;
-    };
-
     frame.clear();
-    if (this.water.length !== H) {
-      this.water = new Uint8Array(H);
+    if (this.wordsFrom.length !== H) {
       this.wordsFrom = new Int16Array(H).fill(W);
       this.wordsTo = new Int16Array(H).fill(-1);
     }
     const behindWords = (x: number, y: number) => x >= this.wordsFrom[y]! && x <= this.wordsTo[y]!;
-    const water = this.water;
-    /** The colours of the water this far along, and how far it has gone from the one to the other. */
-    const tone = (col: number): [number, number, number] => {
-      const depth = depthAt(col);
-      return col < startCol ? [1, 1, 0]
-        : depth < 200 ? [4, 3, depth / 200]
-        : depth < 1000 ? [3, 2, (depth - 200) / 800]
-        : depth < 3965 ? [2, 2, 0]
-        : depth < 4000 ? [2, 1, (depth - 3965) / 35]
-        : depth < 6000 ? [1, 1, 0]
-        : depth < 8500 ? [1, 0, (depth - 6000) / 2500]
-        : [0, 0, 0];
-    };
-    // The day's map, when there is one, stands where the sea and its rock otherwise are: none of the sea is drawn.
-    if (theme) drawBackdrop(frame, theme, (x) => colAt(x) - startCol, floorY, behindWords, rise, gateState);
-    // The floor, drawn later, covers the water under its top.
-    else for (let x = 0; x < W; x++) {
-      const col = colAt(x);
-      const [from, to, mix] = tone(col);
-      for (let y = 0; y < Math.min(H, floorY + 3); y++) {
-        if (col < startCol) frame.put(x, y, hash(col, y) < 0.003 ? 6 : 1);
-        else if (col === startCol && !behindWords(x, y)) frame.put(x, y, (y + Math.floor(time * 3)) % 9 < 5 ? 6 : 5);
-        else frame.put(x, y, mix > 0 && dither(col, y, mix) ? to : from);
-      }
-    }
-    {
-      // What lives in the water takes its colour from the water where the diver in focus is.
-      const [from, to, mix] = tone(colAt(diverX));
-      water.fill(mix > 0.5 ? to : from);
-    }
+    drawBackdrop(frame, theme, (x) => colAt(x) - startCol, floorY, behindWords, rise, gateState);
 
-    if (!theme && !game.chaos && gate > -10 && gate < W + 10) {
-      // The way in: a bulkhead, through which those hauled back go out of sight.
-      frame.block = 224;
-      for (let y = 0; y < floorY; y++) for (let i = 1; i <= 6; i++) frame.put(gate - i, y, i === 1 ? 3 : 0);
-      frame.block = -1;
-    }
-
-    // The roof over the way, as low in places as the far wall once stood near.
-    if (!theme) for (let x = 0; x < W; x++) {
-      const col = colAt(x);
-      if (col <= startCol) continue;
-      const [from] = tone(col);
-      const reach = Math.round(this.rock.far[rockAt(col)]! / 3);
-      for (let y = 0; y < reach; y++) frame.put(x, y, Math.max(0, from - 1));
-    }
-
-    if (!theme) for (let cx = Math.floor(colAt(0) / 24); cx <= Math.floor(colAt(W) / 24); cx++) {
-      if (depthAt(cx * 24) < 800) continue;
-      for (let cy = 0; cy * 24 < floorY; cy++) {
-        const chance = hash(cx * 7 + 3, cy);
-        const out = hash(cx + Math.floor(time * 0.7) * 31, cy) < 0.15;
-        if (chance > 0.3 || out) continue;
-        const col = cx * 24 + Math.floor(hash(cx, cy * 3 + 1) * 24);
-        const y = cy * 24 + Math.floor(hash(cx * 5, cy) * 24);
-        if (y < floorY) frame.put(screenX(col), y, chance < 0.15 ? 8 : 17);
-      }
-    }
-
-    this.ambient.chaos = game.chaos;
-    // The giant anglerfish comes only for one who is diving, never for one who watches a room's dive.
-    const watching = !!this.turn?.watcher;
-    this.ambient.diving = (game.phase === "ask" || game.phase === "verdict") && !watching;
-    this.ambient.focus = this.focus;
-    // Back on the title screen, or once the player only watches, the giant anglerfish of a dive that was left is gone.
-    if (game.phase === "title" || watching) this.ambient.creatures = this.ambient.creatures.filter((creature) => creature.kind !== "leviathan");
-    this.ambient.update(dt, this.depth, scroll + sideways, W, H, 0);
-    // A map has none of the sea's creatures.
-    frame.hushed = behindWords;
-    if (!theme) this.ambient.draw(frame, water, time, lights, behindWords);
-    frame.hushed = null;
-
-    const flakes = Math.round((W * H) / 250);
-    while (this.snow.length < flakes) this.snow.push({ x: Math.random() * W, y: Math.random() * H, k: Math.random() });
-    this.snow.length = flakes;
-    if (!theme) for (const flake of this.snow) {
-      flake.y = (((flake.y + (2 + flake.k * 4) * dt) % H) + H) % H;
-      flake.x = (((flake.x + Math.sin(time * 0.4 + flake.k * 20) * dt * 1.5 - (scroll + sideways) * (0.7 + 0.3 * flake.k)) % W) + W) % W;
-      const x = Math.floor(flake.x);
-      const y = Math.floor(flake.y);
-      if (colAt(x) <= startCol || y >= floorY) continue;
-      const w = light(warm, x, y);
-      const tint = w > 0.42 ? 16 : w > 0.2 ? 15 : w > 0.08 ? 14 : w > 0.03 ? 13 : 0;
-      frame.put(x, y, tint || (flake.k < 0.22 ? 4 : 3));
-    }
-
-    // Where each zone of the sea begins; on a map, where each of its places does, after the first, every time they come round.
+    // Where each of the map's places begins, after the first, every time they come round.
     // At the ramp none are named: how far they are is past what was scored.
     const boundaries = ending
       ? []
-      : theme
-      ? Array.from({ length: Math.floor((colAt(W) - startCol) / theme.section) - Math.max(1, Math.floor((colAt(-60) - startCol) / theme.section)) + 1 }, (_, k) => {
+      : Array.from({ length: Math.floor((colAt(W) - startCol) / theme.section) - Math.max(1, Math.floor((colAt(-60) - startCol) / theme.section)) + 1 }, (_, k) => {
           const n = Math.max(1, Math.floor((colAt(-60) - startCol) / theme.section)) + k;
           const col = startCol + n * theme.section;
           return { from: depthAt(col), name: t().dive.places[theme.id][n % theme.sections]!, x: screenX(col) };
-        })
-      : ZONES.map((from, i) => ({ from, name: t().dive.zones[i]!.short, x: screenX(colOf(from)) })).slice(1);
+        });
 
-    // The sea behind an open panel's words darkens towards them around their box, so the two meet without an edge.
+    // The map behind an open panel's words darkens towards them around their box, so the two meet without an edge.
     const box = this.shade;
     const ease = (from: number, to: number) => approach(from, to, 1 - Math.exp(-dt * 12), 60 * dt);
     const shaded = (this.shaded = box && this.shaded ? { left: ease(this.shaded.left, box.left), top: ease(this.shaded.top, box.top), bottom: ease(this.shaded.bottom, box.bottom) } : box);
@@ -1004,56 +802,9 @@ export class Scene {
       }
     }
 
-    // The floor, in strata that run down from it, stepping up or down a little where one stratum meets the next.
-    const step = (col: number) => Math.round((this.rock.edge[rockAt(col)]! - 54) / 6);
-    frame.block = 224;
-    if (!theme) for (let x = 0; x < W; x++) {
-      const col = colAt(x);
-      const r = rockAt(col);
-      const top = floorY + step(col);
-      const band = this.rock.band[r]!;
-      const [slab, offset] = this.rock.bands[band]!;
-      const lean = hash(band, -999);
-      for (let y = Math.max(0, top); y < H; y++) {
-        const grain = hash(band, Math.floor((y - floorY + offset) / slab));
-        const crack = (this.rock.bandTop[r] === 1 && grain > 0.3) || ((y - floorY + offset) % slab === 0 && grain > 0.55);
-        const lit = rockLight(x, y - (lean - 0.5) * 9) + (lean - 0.5) * 0.05 + (grain - 0.5) * 0.03;
-        const rim = y === top;
-        let level = lit > 0.29 ? 3 : lit > 0.165 ? 2 : lit > 0.085 ? 1 : 0;
-        if (crack && !rim) level = Math.max(0, level - 1);
-        frame.put(x, y, rim ? (lit > 0.3 ? 15 : lit > 0.17 ? 14 : lit > 0.08 ? 13 : 3) : [0, 1, 12, 13][level]!);
-      }
-    }
-
-    frame.block = -1;
-    if (!theme) for (let x = 0; x < W; x++) {
-      const col = colAt(x);
-      if (col < 1 || col > KELP_COLS) continue;
-      // Only a step, where the floor rises, holds anything.
-      if (step(col) >= step(col - 1)) continue;
-      const deep = col / KELP_COLS;
-      const top = floorY + step(col);
-      for (const [k, dx] of [0, 2].entries()) {
-        const chance = hash(col, k * 31 + 5);
-        if (chance > (k ? 0.35 : 0.8) - 0.4 * deep) continue;
-        const kelp = deep < 0.45 && chance < 0.5;
-        const tall = kelp ? Math.round((12 + 24 * hash(col, k + 9)) * (1 - deep)) : 3 + Math.floor(4 * hash(col, k + 17));
-        const sway = Math.sin(time * 0.8 + col * 0.9 + k * 2);
-        for (let h = 1; h <= tall; h++) {
-          const up = h / tall;
-          const px = Math.round(x + dx + sway * (kelp ? 2.5 : 1) * up ** 1.5);
-          const py = top - h;
-          if (py < 0 || colAt(px) <= startCol || behindWords(px, py)) continue;
-          const lit = rockLight(px, py);
-          frame.put(px, py, lit > 0.29 && up > 0.6 ? 21 : lit > 0.12 ? 20 : 19);
-          if (kelp && h % 5 === 3 && h < tall - 1) frame.put(px + (h % 10 === 3 ? 1 : -1), py - 1, lit > 0.12 ? 20 : 19);
-        }
-      }
-    }
-
-    // Where a zone begins, a post on the floor and its name under it. In a glance the depth in the corner says as much.
+    // Where a place begins, a post on the floor and its name under it. In a glance the depth in the corner says as much.
     for (const zone of this.glance ? [] : boundaries) {
-      // On a map, the floor where the place begins.
+      // The floor where the place begins.
       const floorAt = floorY + ground(zone.x);
       const top = floorAt + 5;
       const named = Math.max(measure(FONTS.tiny, zone.name), measure(FONTS.tiny, formatMeters(zone.from)));
@@ -1070,44 +821,8 @@ export class Scene {
       drawText(frame, FONTS.tiny, formatMeters(zone.from), zone.x + 3, top + 8, 5);
     }
 
-    // Each line runs from the way in, over its diver's head and on along the way. Before a dive, in a room, each diver
-    // hangs from a short bar of their own. A human on a map has no line.
     frame.block = 166;
-    const short = this.spread > 0.5;
-    for (const line of lines) {
-      const y = line.rope;
-      if (theme || y < 0 || y >= H) continue;
-      const snapped = line.going?.how === "banned" && line.going.t >= SNAP;
-      const from = Math.max(0, short ? line.x - 6 : snapped ? line.x + 12 : gate);
-      const to = Math.min(W, short ? line.x + 28 : W);
-      for (let x = from; x < to; x++) {
-        if (behindWords(x, y)) continue;
-        let near = 99;
-        for (const l of warm) if (Math.abs(l.y - y) < 30) near = Math.min(near, Math.abs(x - l.x) / (l.i < 1 ? l.i * 0.9 + 0.2 : 2.2));
-        const col = colAt(x);
-        const link = ((col % 3) + 3) % 3 !== 2;
-        let color = link ? 5 : 3;
-        if (near < 3) color = link ? 15 : 14;
-        else if (near < 7) color = link ? 14 : 13;
-        else if (near < 11) color = link ? 13 : 12;
-        else if (x > line.x + 29) color = link ? ((x - line.x - 29) / Math.max(1, W - line.x - 29) > 0.5 ? 3 : 4) : 2;
-        frame.put(x, y, color);
-      }
-    }
-    if (this.lobby && !theme) {
-      for (let slot = 0; slot < MAX_PLAYERS; slot++) {
-        if (members.some((diver) => Math.round(diver.slot) === slot)) continue;
-        const x = lineX(slot, 0);
-        const rope = base + staggered(slot) - 2;
-        for (let i = -6; i < 28; i += 2) frame.put(x + i, rope, 5);
-        frame.put(x + 8, rope + 1, 6);
-        frame.put(x + 8, rope + 2, 6);
-        frame.put(x + 9, rope + 3, 6);
-        frame.put(x + 10, rope + 2, 6);
-      }
-    }
     for (const lamp of lamps) {
-      if (!theme) for (let y = lamp.rope + 1; y < lamp.y; y++) frame.put(lamp.x + 2, y, lamp.lit ? 13 : 5);
       // A prompt answered right leaves its trigger pressed, lit by the answer's tier; one missed leaves it unpressed.
       if (lamp.lit) drawPressedTrigger(frame, lamp.rarity, lamp.x, lamp.y, time);
       else frame.sprite(TRIGGER_UNPRESSED, lamp.x, lamp.y);
@@ -1125,45 +840,6 @@ export class Scene {
     }
     frame.block = -1;
 
-    if (game.phase !== "drop") this.freed = false;
-    else if (!this.freed && game.phaseTime >= RELEASE && lead) {
-      this.freed = true;
-      for (let i = 0; i < 10; i++) this.bubbles.push({ x: lead.x + 6 + Math.random() * 10, y: lead.y - 2 + Math.random() * 8, size: 1 + Math.floor(Math.random() * 3), phase: Math.random() * 6 });
-    }
-    for (const line of lines) {
-      if (line.going?.how !== "banned" || line.going.t < SNAP || line.going.t - dt >= SNAP) continue;
-      for (let i = 0; i < 8; i++) this.bubbles.push({ x: line.x + 6 + Math.random() * 10, y: line.y - 4 + Math.random() * 6, size: 1 + Math.floor(Math.random() * 3), phase: Math.random() * 6 });
-    }
-    for (const line of lines) {
-      if (line.spoken === undefined) continue;
-      if (line.spoken > (this.spoken.get(line.name) ?? line.spoken)) {
-        for (let i = 0; i < 4; i++) this.bubbles.push({ x: line.x + 10 + Math.random() * 4, y: line.y - 1 - i * 3, size: 1 + Math.floor(Math.random() * 2), phase: Math.random() * 6 });
-      }
-      this.spoken.set(line.name, line.spoken);
-    }
-    this.nextBubble -= dt;
-    // One whose lantern has gone out in the dive breathes no more.
-    if (this.nextBubble <= 0 && lead && !(lead.dying !== undefined && lead.dying >= LIGHTS_OUT)) {
-      this.nextBubble = (0.5 + Math.random() * 0.9) * (1 - 0.7 * this.panic);
-      this.bubbles.push({ x: lead.x + 11 + Math.random() * 3, y: lead.y - 3, size: 1 + Math.floor(Math.random() * 3), phase: Math.random() * 6 });
-    }
-    this.bubbles = this.bubbles.filter((bubble) => {
-      bubble.y -= 13 * dt;
-      bubble.x -= scroll + sideways;
-      return bubble.y > -4 && colAt(Math.floor(bubble.x)) > startCol;
-    });
-    // On a map there is no water to breathe out into.
-    if (!theme) for (const bubble of this.bubbles) {
-      const x = Math.round(bubble.x + Math.sin(time * 2 + bubble.phase) * 1.5);
-      const y = Math.round(bubble.y);
-      const w = light(warm, x, y);
-      const hi = w > 0.3 ? 16 : w > 0.1 ? 15 : 7;
-      const lo = w > 0.3 ? 14 : w > 0.1 ? 13 : 5;
-      if (bubble.size === 1) frame.put(x, y, lo);
-      else if (bubble.size === 2) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) frame.put(x + i, y + j, i + j ? lo : hi);
-      else for (const [i, j, c] of [[1, 0, hi], [0, 1, hi], [2, 1, lo], [1, 2, lo]] as const) frame.put(x + i, y + j, c);
-    }
-
     // On a wide screen in a dive the words stand on the right: a diver gone on so far that they would be under them is
     // named at the top instead, as one off the screen is.
     const ahead = wide && !everyPlace ? 172 : W;
@@ -1176,7 +852,7 @@ export class Scene {
     // Those who turn join the zombies there and then.
     const pursuit = this.pursuit;
     const joins = pursuit ? (name: string, left: number) => this.joined.has(name) || (join(pursuit, colAt(left), name) && !!this.joined.add(name)) : null;
-    const crowd = theme && !crew ? this.drawCrowd(frame, game.crowd, diverX, floorY, time, dt, sink, turned || fighting, packed, overrun, joins, scroll) : null;
+    const crowd = !crew ? this.drawCrowd(frame, game.crowd, diverX, floorY, time, dt, sink, turned || fighting, packed, overrun, joins, scroll) : null;
     if (crowd) this.rear = Math.min(crowd.rear, diverX);
     // At the ramp the foremost shoot down it; before it, the hindmost, nearest the zombies coming after them.
     if (ending && crowd && shooting) crowd.hands.slice(0, 5).forEach((hand, i) => lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, i + 1)));
@@ -1188,32 +864,22 @@ export class Scene {
       const veil = frame.veil;
       if (behind > -Infinity) frame.veil = (vx, vy) => vx < behind || !!veil?.(vx, vy);
       const draw = (rows: string[], left: number, from: number, glow?: string) => frame.sprite(spectral(faded(rows, fade), time, spirit), left, from, spirit ? undefined : glow);
-      if (theme) {
-        if (x < overrun) {
-          // The zombies came up the ramp and over the player too.
-          const zombie = ZOMBIES.shambler;
-          const shambling = zombie.frames[Math.floor(time * zombie.fps) % zombie.frames.length]!;
-          frame.sprite(shambling, x, y + FEET - shambling.length, zombie.glow);
-          frame.veil = veil;
-          continue;
-        }
-        // A leader glows, so that the others can see where they go.
-        if (leader && !fade && !spirit && !dead) lights.push(...drawLeaderGlow(frame, rows, x, top, time));
-        // A human, and the flashlight in their hand: lit, out, or blinking red while the host calls them.
-        draw(rows, x, top, humanGlow(suit));
-        const alarm = alarmed({ lit, called });
-        const flashlight = lit ? FLASHLIGHT_ON : alarm ? FLASHLIGHT_CALLED : FLASHLIGHT_OFF;
-        draw(turned ? mirror(flashlight) : flashlight, hand.x, hand.y, lit ? "w" : alarm ? "x" : undefined);
-        if (shooting) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0, leader));
+      if (x < overrun) {
+        // The zombies came up the ramp and over the player too.
+        const zombie = ZOMBIES.shambler;
+        const shambling = zombie.frames[Math.floor(time * zombie.fps) % zombie.frames.length]!;
+        frame.sprite(shambling, x, y + FEET - shambling.length, zombie.glow);
         frame.veil = veil;
         continue;
       }
-      // They let go of the line once they are more ghost than diver.
-      if (spirit < 0.5) draw(lit ? ["rRo"] : ["rrR"], x + 8, y - 1);
-      draw(WORN[suit]![lit ? 1 : 0]!, x, y - over(suit), SUITS[suit]!.glow);
-      if (!fade && !spirit) frame.put(x + 18, y + 16, lit ? 13 : 12);
+      // A leader glows, so that the others can see where they go.
+      if (leader && !fade && !spirit && !dead) lights.push(...drawLeaderGlow(frame, rows, x, top, time));
+      // A human, and the flashlight in their hand: lit, out, or blinking red while the host calls them.
+      draw(rows, x, top, humanGlow(suit));
       const alarm = alarmed({ lit, called });
-      draw(lit ? LANTERN : alarm ? LANTERN_CALLED : LANTERN_OUT, x + 16, y + 17, lit ? "ac" : alarm ? "xc" : undefined);
+      const flashlight = lit ? FLASHLIGHT_ON : alarm ? FLASHLIGHT_CALLED : FLASHLIGHT_OFF;
+      draw(turned ? mirror(flashlight) : flashlight, hand.x, hand.y, lit ? "w" : alarm ? "x" : undefined);
+      if (shooting) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0, leader));
       frame.veil = veil;
     }
     // The clamp holds the helmet from either side, so it is drawn over the diver.
@@ -1401,7 +1067,6 @@ export class Scene {
       frame.emit = 0;
     }
 
-    this.ambient.drawNear(frame, water, lights, behindWords);
     // The cut to the ramp goes through black.
     if (ending && ending.dark > 0) {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ending.dark >= 1 || dither(x, y, ending.dark)) frame.put(x, y, 0);
@@ -1416,7 +1081,7 @@ export class Scene {
     // The map as it stands under the words, which the end screen dims behind it.
     if (this.world.length !== frame.color.length) this.world = new Uint8Array(frame.color.length);
     this.world.set(frame.color);
-    this.drawWords(frame, game, menu, time, base, theme ? floorY : null, diving, covered);
+    this.drawWords(frame, game, menu, time, base, floorY, diving, covered);
     return lights;
   }
 
@@ -1714,7 +1379,7 @@ export class Scene {
     return x < this.menuLeft - 8 ? -1 : Math.floor((y - this.menuTop + 2) / MENU_ROW);
   }
 
-  /** Remember where words are, with a little room around them, so that the lines in the water break behind them. */
+  /** Remember where words are, with a little room around them, so that what the map draws breaks behind them. */
   cover(from: number, to: number, top: number, bottom: number) {
     for (let y = Math.max(0, top - 2); y <= Math.min(this.wordsFrom.length - 1, bottom + 2); y++) {
       this.wordsFrom[y] = Math.min(this.wordsFrom[y]!, from - 4);
@@ -1762,8 +1427,8 @@ export class Scene {
     return top + tiny.height + 4;
   }
 
-  /** `floor` is the row a map's floor is walked on, or null in the sea. */
-  private drawWords(frame: Frame, game: Game, menu: Menu, time: number, base: number, floor: number | null, diving: boolean, covered: boolean) {
+  /** `floor` is the row the map's floor is walked on. */
+  private drawWords(frame: Frame, game: Game, menu: Menu, time: number, base: number, floor: number, diving: boolean, covered: boolean) {
     const { width: W, height: H } = frame;
     const { tiny, medium, large, huge } = FONTS;
     const wide = W >= 300;
@@ -1789,12 +1454,12 @@ export class Scene {
       return { end, y };
     };
     const key = (kx: number, ky: number, label: string) => cover(kx, drawKey(frame, kx, ky, label, this.touch), ky, ky + KEY_TALL);
-    // On a map, the chat: on the left, above the hearts, its newest lines. Alone, the kill feed: on the right, over the
+    // The chat: on the left, above the hearts, its newest lines. Alone, the kill feed: on the right, over the
     // distance and under all the words above (`above`), as many of its newest lines as fit there. A glance has the diver
     // there. On a narrow screen the feed stands over the chat.
     const corners = (above: number) => {
       const turn = this.turn;
-      const chat = floor !== null && !turn && !this.glance ? shownChat(game.chat) : [];
+      const chat = !turn && !this.glance ? shownChat(game.chat) : [];
       const chatRoom = wide ? Math.min(170, (W >> 1) - 8) : W - 8;
       const chatTop = chat.length ? drawChat(frame, chat, t().chat.console, 4, wide ? above : Math.max(above, H - 29 - 3 * 10), H - 29, chatRoom) : H - 28;
       if (chat.length) cover(2, 6 + chatRoom, chatTop, H - 28);
@@ -1803,9 +1468,9 @@ export class Scene {
 
     if (game.phase === "title") {
       if (covered) return;
-      const below = floor === null ? null : floor + FLOOR_DEEP + 8;
+      const below = floor + FLOOR_DEEP + 8;
       // Where the name may stand left of the menu (see below), it is no wider than the room there.
-      const font = fit([huge, large, medium], "ZE_LLION", below !== null && !this.glance && wide ? x - TITLE_GAP - 10 : room);
+      const font = fit([huge, large, medium], "ZE_LLION", !this.glance && wide ? x - TITLE_GAP - 10 : room);
       // Jersey's "_" sits below the line, as deep as a fifth of its capitals: the words under the name start below it.
       const tall = font.height + descent(font, "ZE_LLION");
       const note = menu.note ?? t().title.tagline;
@@ -1820,17 +1485,17 @@ export class Scene {
         under.forEach((line, i) => say(tiny, line, left, top + i * gap, menu.note ? 18 : 6));
         return top + 4 + under.length * gap;
       };
-      // On a map the words are under its floor, clear of it: on a wide screen the name on the left, under the crowd, and
-      // the menu on the right; on a narrow one the menu under the name. Where they do not fit there, they are as in the sea.
+      // The words are under the map's floor, clear of it: on a wide screen the name on the left, under the crowd, and
+      // the menu on the right; on a narrow one the menu under the name. Where they do not fit there, they stand higher.
       const under = wrap(tiny, note, room).length;
       const menuX = x;
       const nameTall = 4 + tall + 2 + rise(tiny, note) + 4 + under * gap;
-      if (below !== null && !this.glance && wide && below + Math.max(nameTall, menuTall) <= H - 4) {
+      if (!this.glance && wide && below + Math.max(nameTall, menuTall) <= H - 4) {
         // The name and the line under it end a little before the menu, as wide as they need and no further left than the edge.
         const left = Math.max(10, x - TITLE_GAP - Math.max(measure(font, "ZE_LLION"), measure(tiny, note)));
         named(left, below - 4, x - TITLE_GAP - left);
         this.menuTop = below;
-      } else if (below !== null && !this.glance && !wide && below + nameTall + menuTall <= H - 4) {
+      } else if (!this.glance && !wide && below + nameTall + menuTall <= H - 4) {
         this.menuTop = named(x, below - 4);
       } else {
         const titleY = wide ? base - 4 : this.glance ? 8 : base + 32;

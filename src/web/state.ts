@@ -104,13 +104,11 @@ export const survivors = (game: Game) => game.crowd.alive.length + game.crowd.ov
 /** Whether the humans won the round: enough of them are left, and the player did not run out of air in chaos. */
 export const humansWon = (game: Game) => !lostDive(game) && survivors(game) >= ZOMBIES_WIN_UNDER;
 
-/**
- * How long a dive's end takes before its end screen. In the sea the diver is hauled up, the deeper the longer. On a map,
- * `onMap`, the humans run on to the ramp the round ends at, go up it into the bunker and hold it.
- */
-export function ascentSeconds(depth: number, onMap = false): number {
-  return onMap ? RAMP_SECONDS : 1 + 2 * Math.min(1, depth / 5000);
+/** How long a room's dive takes to haul every diver up before its end screen: the deeper, the longer. */
+export function ascentSeconds(depth: number): number {
+  return 1 + 2 * Math.min(1, depth / 5000);
 }
+/** How long a dive's end takes alone: the humans run on to the ramp the round ends at, go up it into the bunker and hold it. */
 export const RAMP_SECONDS = 6.5;
 /**
  * A round the humans won on a map ends with the map killing the zombies: from `SLAIN_FROM` seconds into the end, as the
@@ -148,7 +146,7 @@ function vote(game: Game, rarity: number, correct: boolean) {
 }
 
 function finish(game: Game, result: Result) {
-  cull(game.crowd, result.rarity, result.correct, Math.random, !!todaysTheme());
+  cull(game.crowd, result.rarity, result.correct, Math.random, true);
   chatter(game.chat, game.crowd, t().chat, result.rarity, result.correct);
   vote(game, result.rarity, result.correct);
   game.result = result;
@@ -171,8 +169,7 @@ export async function start(game: Game, packs?: Chosen, kind: Kind = "descend"):
   name(game);
   game.air = fullAir(game);
   enter(game, chaos ? "drop" : "ask");
-  const theme = todaysTheme();
-  if (theme) mapSays(game.chat, t().chat.maps[theme.id].start);
+  mapSays(game.chat, t().chat.maps[todaysTheme().id].start);
   return true;
 }
 
@@ -301,7 +298,7 @@ function tickSwarm(game: Game, swarm: Swarming, dt: number) {
   game.lamps.push({ depth: game.depth, lit: points > 0, rarity: points });
   const suits = [...new Set(swarm.mine.flatMap((one) => (one.suit === undefined ? [] : [one.suit])))];
   game.results.push({ answer: answers[0] ?? "", rarity: points, correct: points > 0, answers, ...(suits.length ? { suits } : {}) });
-  cull(game.crowd, points, points > 0, Math.random, !!todaysTheme());
+  cull(game.crowd, points, points > 0, Math.random, true);
   chatter(game.chat, game.crowd, t().chat, points, points > 0);
   vote(game, points, points > 0);
   game.swarm = swarming();
@@ -318,10 +315,9 @@ function next(game: Game) {
   enter(game, last ? "ascent" : "ask");
   if (last) recordDaily(game);
   // As they stop at the next prompt, someone calls where to hold; at the end, the map says the bunker is closing.
-  const theme = todaysTheme();
   if (!last) someoneSays(game.chat, game.crowd, "human", t().chat.hold, Math.random, 1.6);
-  else if (theme) mapSays(game.chat, t().chat.maps[theme.id].end);
-  if (last && theme) {
+  else mapSays(game.chat, t().chat.maps[todaysTheme().id].end);
+  if (last) {
     // The end has no zombies after the humans to reach those still to turn.
     release(game.crowd);
     if (humansWon(game)) slay(game.crowd, SLAIN_FROM, SLAIN_WITHIN);
@@ -341,9 +337,9 @@ export function tick(game: Game, dt: number) {
   tickCrowd(game.crowd, dt);
   game.chat = tickChat(game.chat, dt);
   if (game.leaderIn !== null) game.leaderIn = Math.max(0, game.leaderIn - dt);
-  // A round the humans won on a map is not over before the map has killed the zombies, whatever is left of them.
-  const ascent = todaysTheme() && humansWon(game) ? Math.max(RAMP_SECONDS, SLAIN_FROM + SLAIN_WITHIN) : ascentSeconds(game.depth, !!todaysTheme());
-  if (game.phase === "ascent" && game.phaseTime >= ascent && !(todaysTheme() && settling(game.crowd))) enter(game, "done");
+  // A round the humans won is not over before the map has killed the zombies, whatever is left of them.
+  const ascent = humansWon(game) ? Math.max(RAMP_SECONDS, SLAIN_FROM + SLAIN_WITHIN) : RAMP_SECONDS;
+  if (game.phase === "ascent" && game.phaseTime >= ascent && !settling(game.crowd)) enter(game, "done");
   if (game.phase === "drop" && game.phaseTime >= DROP_SECONDS) enter(game, "ask");
   if (game.phase === "lost" && game.phaseTime >= LOST_SECONDS) enter(game, "done");
   if (game.swarm) return tickSwarm(game, game.swarm, dt);
@@ -360,7 +356,7 @@ export function tick(game: Game, dt: number) {
 export function pressEnter(game: Game) {
   if (game.phase === "title") {
     void start(game);
-  } else if (game.phase === "ascent" && todaysTheme() && game.phaseTime > 0.5) {
+  } else if (game.phase === "ascent" && game.phaseTime > 0.5) {
     // The hold at the ramp can be skipped to the end screen.
     enter(game, "done");
   } else if (game.phase === "done") {

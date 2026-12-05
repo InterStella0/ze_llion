@@ -93,15 +93,14 @@ THEMES.reduce((at, theme) => (bases.set(theme, at), at + theme.colors.length - 1
 export const THEME_PALETTE = THEMES.flatMap((theme) => theme.colors.slice(1));
 
 /** The theme of a day: they take turns, a day each, from daily dive #1. */
-export function themeOf(day: string): Theme | null {
-  if (!THEMES.length) return null;
+export function themeOf(day: string): Theme {
   const n = THEMES.length;
   return THEMES[(((numberOf(day) - 1) % n) + n) % n]!;
 }
 
-let today: { minute: number; theme: Theme | null } | null = null;
+let today: { minute: number; theme: Theme } | null = null;
 /** Today's theme, looked at again once a minute, so a session that runs past midnight takes the new day's. */
-export function todaysTheme(now = Date.now()): Theme | null {
+export function todaysTheme(now = Date.now()): Theme {
   const minute = Math.floor(now / 60_000);
   if (today?.minute !== minute) today = { minute, theme: themeOf(dayOf(now)) };
   return today.theme;

@@ -48,7 +48,7 @@ const placesOf = (theme: Theme): string[] => en.dive.places[theme.id] ?? [];
 const today = dayOf();
 const stored = load();
 const settings = {
-  theme: THEMES.some((theme) => theme.id === stored.theme) ? stored.theme! : (themeOf(today)?.id ?? THEMES[0]!.id),
+  theme: THEMES.some((theme) => theme.id === stored.theme) ? stored.theme! : themeOf(today).id,
   height: stored.height ?? 180,
   floor: stored.floor ?? 150,
   zoom: stored.zoom ?? 0,
@@ -77,7 +77,7 @@ function fittingZoom(): number {
 function showDay() {
   const day = pickDay.value || today;
   const theme = themeOf(day);
-  ofDay.textContent = `#${numberOf(day)}${day === today ? " (today)" : ""} → ${theme?.name ?? "the sea"}`;
+  ofDay.textContent = `#${numberOf(day)}${day === today ? " (today)" : ""} → ${theme.name}`;
 }
 
 /** The human walked along the map, once it is first drawn: their gates open as they come to them. */
@@ -213,9 +213,7 @@ pickTheme.addEventListener("change", () => {
 });
 pickDay.addEventListener("change", () => {
   showDay();
-  const theme = themeOf(pickDay.value || today);
-  if (!theme) return;
-  pickTheme.value = settings.theme = theme.id;
+  pickTheme.value = settings.theme = themeOf(pickDay.value || today).id;
   changed(0);
 });
 heightInput.addEventListener("change", () => {
