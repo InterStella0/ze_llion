@@ -85,6 +85,18 @@ export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () 
 }
 
 /**
+ * A zombie got into the humans as they held (see `holdOn`): the hindmost is infected as soon as it reaches them (`bite`).
+ * Says who, or null with no one left but the player, who is never infected so.
+ */
+export function breach(crowd: Crowd): string | null {
+  const victim = crowd.alive.pop();
+  if (victim === undefined) return null;
+  crowd.doomed.push(victim);
+  crowd.feed.push({ killer: null, how: "zombie", headshot: false, victim, infected: true, wait: 0, age: 0, chased: true });
+  return victim;
+}
+
+/**
  * The zombies won the round: they overrun the humans left, the hindmost first, and every one of them is infected. A line
  * for each in the feed, one after another from `from` seconds on, and after the lines already waiting, all of them within
  * `within` seconds. The player, called `you` in the feed, is the last: they stand foremost.

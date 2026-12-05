@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { LANGUAGES, isLanguage, type Language } from "../shared/language";
 import type { Pack, SystemPackSummary } from "../shared/types";
 import { sql } from "./db";
+import { DEV_PACK_ID } from "./game";
 import { PACKS_DIR, loadBuiltIn, validatePack } from "./packs";
 import { PROMPT_COUNTS, summaries, type PromptRow } from "./summaries";
 import { loadZePack } from "./ze";
@@ -40,6 +41,7 @@ export async function saveSystemPack(language: Language, pack: unknown, replace:
   const problems = validatePack(pack);
   if (problems.length) return { problems };
   const { id, prompts } = pack as Pack;
+  if (id === DEV_PACK_ID) return { problems: [`"${id}" is developer mode's pack, kept in dev/${id}.json`] };
   const [row] = await sql`select language, data from system_packs where id = ${id}`;
   if (row && row.language !== language) return { problems: [`"${id}" is already a ${row.language} pack: a pack's id is unique across every language`] };
   const kept = new Set(prompts.map((prompt) => prompt.id));

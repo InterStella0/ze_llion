@@ -91,11 +91,12 @@ export const zhTW: Words = {
     places: {
       mars: ["紅土場", "貨艙", "捲門大廳", "混凝土隧道", "氣閘", "升降機", "販賣機室", "地堡"],
     },
+    lastStand: {
+      mars: { hold: "守住坡道", fell: "殭屍攻破了坡道" },
+    },
     tiers: ["卡門", "防守", "神器", "指揮", "Solo"],
     distance: "距離",
     humans: "人類",
-    holdRamp: "守住坡道",
-    rampFell: "殭屍攻破了坡道",
     air: "守點",
     watching: (n: number) => `${n} 人觀戰`,
     taken: (answers: string) => `已答 ~ ${answers}`,
@@ -117,6 +118,7 @@ export const zhTW: Words = {
     console: "Console",
     hold: ["守這裡", "就在這守", "別亂跑", "跟緊", "大家卡住", "別卡門"],
     coming: ["殭屍來了", "後面有殭屍", "打左邊", "快到了", "zm zm zm", "注意後面"],
+    breach: ["殭屍進來了", "進來了", "打裡面的", "有殭屍進來了!!", "誰放進來的", "別換彈了 打"],
     go: [
       ["走", "走吧", "衝"],
       ["走走走", "衝衝衝", "跟指揮"],

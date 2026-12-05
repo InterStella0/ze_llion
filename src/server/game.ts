@@ -9,6 +9,11 @@ export type PromptIndex = Map<string, PromptEntry>;
 const simplified = Converter({ from: "t", to: "cn" });
 /** Starts the prompt ids of a player's own pack. No built-in pack's id can hold a colon. */
 export const OWN = "own:";
+/**
+ * The pack developer mode adds to the built-in ones, for trying out a map (dev/ze-draft.json): a round of it alone asks
+ * the same prompts in the same order every time, so you know which answers set off what.
+ */
+export const DEV_PACK_ID = "ze-draft";
 
 /**
  * Reduce an answer to a comparison key: no case, accents, punctuation, spaces or leading "the",
@@ -99,6 +104,8 @@ export function pickPrompts(index: PromptIndex, count: number): GamePrompt[] {
     const pack = id.slice(0, id.indexOf("/"));
     byPack.set(pack, [...(byPack.get(pack) ?? []), prompt]);
   }
+  const dev = byPack.get(DEV_PACK_ID);
+  if (dev && byPack.size === 1) return dev.slice(0, count);
   const packs = [...byPack.values()].map((prompts) => ({ left: shuffle(prompts), given: 0 }));
   const firstRound = Math.min(count, packs.length);
   const picked: GamePrompt[] = [];

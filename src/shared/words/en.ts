@@ -104,11 +104,13 @@ export const en = {
       mars: ["Red yard", "Cargo bay", "Shutter hall", "Concrete tunnel", "Airlock", "Lift", "Vending room", "Bunker"],
     },
     /** A correct answer's tier, from the commonest answers to the rarest. */
+    /** Each map's last stand, over its end: while the humans hold it, and once the zombies have taken it. */
+    lastStand: {
+      mars: { hold: "Hold the ramp", fell: "Zombies took the ramp" },
+    },
     tiers: ["Doorhugger", "Defender", "Item Holder", "Leader", "Solo"],
     distance: "Distance",
     humans: "Humans",
-    holdRamp: "Hold the ramp",
-    rampFell: "Zombies took the ramp",
     air: "Hold",
     watching: (n: number) => `${n} watching`,
     taken: (answers: string) => `Taken ~ ${answers}`,
@@ -139,6 +141,8 @@ export const en = {
     hold: ["defend here", "hold here", "stay together", "dont doorhug", "camp this spot", "everyone hold"],
     /** Once the zombies are close behind. */
     coming: ["zm coming", "zombies behind", "shoot left", "they are close", "zm zm zm", "watch the back"],
+    /** A zombie got in among the humans as they held. */
+    breach: ["zm in", "they got in", "shoot inside", "zm inside!!", "who let him in", "stop reloading shoot"],
     /** After a right answer, as the humans go on: by its tier, from the commonest to the rarest. */
     go: [
       ["move", "ok go", "go go"],

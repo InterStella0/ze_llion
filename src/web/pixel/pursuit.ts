@@ -1,11 +1,13 @@
 import { shotsOf } from "../crowd";
 
 /**
- * The zombies after the humans during a dive on a map. They only ever come on: the emptier the air, the closer they come
- * behind the hindmost human, and with none left they are on them. The hindmost humans turn and shoot at them all the
- * while, which only makes them flinch; only the rarest answers kill (as many as the kill feed shows shot: `shotsOf`).
- * What gets the humans away is a right answer: they run on, the further the rarer it is, and the zombies follow at a
- * walk, held off by the shooting. A missed prompt lets them catch the humans, and they stay on them.
+ * The zombies after the humans during a dive on a map. At a prompt they come in to the humans' line of fire and are held
+ * there, as far off as the hold's `gap` says (see `holdOn`): pushing in as the guns run dry, in among the humans as one
+ * gets in, and knocked back as every human fires at once once it has bitten. The hindmost humans shoot at them all the
+ * while, which only knocks them back; only the rarest answers kill (as many as the kill feed shows shot: `shotsOf`).
+ * What gets the humans away is a right answer: they run on, the further the rarer it is, and the zombies are shot back
+ * off them and follow at a walk, held off by the shooting. A missed prompt leaves the humans out of bullets: the
+ * zombies catch them, and nothing knocks them back.
  *
  * No one turns without a zombie on them: for each human to be infected (`prey`) the nearest free one goes for them,
  * setting off so as to reach them as their line of the feed is due, and bites (`bites`) once it has and it is. Whoever
@@ -32,7 +34,8 @@ export function zombieOf(name: string): ChaserKind {
  * One zombie: the player it is (null for one with no name yet, before anyone has turned), where it is, where it was as
  * the prompt (or the verdict) began, how far it has walked for its gait, whether it moved this frame, and the seconds
  * into the verdict at which it is shot dead, if it is. `prey` is the human it goes for; `hop` the seconds into the
- * jump it is in, null on the ground, and `hops` how many it has made one straight after another.
+ * jump it is in, null on the ground, and `hops` how many it has made one straight after another. `knocked` is whether
+ * the humans' bullets knocked it back this frame.
  */
 export type Chaser = {
   name: string | null;
@@ -46,6 +49,7 @@ export type Chaser = {
   prey: string | null;
   hop: number | null;
   hops: number;
+  knocked: boolean;
 };
 /** `bites` are this frame's: who was bitten, and by whom. */
 export type Pursuit = { round: number; phase: "ask" | "verdict"; chasers: Chaser[]; made: number; bites: { victim: string; by: string | null }[] };
@@ -57,6 +61,15 @@ export const REACH = 14;
 const SPACING = 9;
 /** How far apart a new one comes in from off the left. */
 const BEHIND = 16;
+/** How much further off than that the humans' fire holds them while it holds out (`Hold.gap` 1). */
+export const LINE = 24;
+/**
+ * At a prompt they come on to where the hold has them at `CLOSE_IN` times the way still to go a second, at a walk at
+ * the least and as fast as they hop at the most; knocked back, they lose all but `KNOCK`'s share of the way back a second.
+ */
+const CLOSE_IN = 2.5;
+const WALK = 12;
+const KNOCK = 6;
 /** After a right answer they follow at this pace, held this much further off than they come at a miss. */
 const CHASE = 10;
 export const HELD = 22;
@@ -89,21 +102,21 @@ export function liftOf(one: Chaser): number {
 }
 
 const fresh = (name: string | null, col: number, kind: ChaserKind, seed: number): Chaser => ({
-  name, col, from: col, kind, seed, walked: 0, moving: false, dies: null, prey: null, hop: null, hops: 0,
+  name, col, from: col, kind, seed, walked: 0, moving: false, dies: null, prey: null, hop: null, hops: 0, knocked: false,
 });
 
 /** How many come after the humans: a couple at first, more as more have turned. */
 export const chasersFor = (zombies: number) => Math.min(CHASER_KINDS.length, 2 + Math.ceil(zombies / 6));
 
 /**
- * What the pursuit looks like now. `close` is how far the air has gone, from 0 to 1; `rear` is the column of the hindmost
+ * What the pursuit looks like now. `gap` is how far off the humans' fire holds them at a prompt (`Hold.gap`); `rear` is the column of the hindmost
  * human's left edge and `off` a column just off the left of the screen, where new ones come in from. In a verdict
  * `t` is the seconds into it and `rarity` the answer's points, `correct` whether it was right.
  */
 export type PursuitState = {
   round: number;
   phase: "ask" | "verdict";
-  close: number;
+  gap: number;
   t: number;
   correct: boolean;
   rarity: number;
@@ -166,14 +179,18 @@ export function pursue(was: Pursuit | null, s: PursuitState): Pursuit {
     } else {
       const lead = s.rear - REACH - i * SPACING;
       const target =
-        s.phase === "ask" ? one.from + Math.max(0, lead - one.from) * s.close
+        s.phase === "ask" ? lead - s.gap * LINE
         : s.correct ? Math.min(lead - HELD, one.from + CHASE * s.t)
         : Math.min(lead, one.from + RUSH * s.t);
-      // Never back the way they came.
-      one.col = Math.max(before, target);
+      // Out of bullets at a miss, nothing knocks them back; otherwise one past where the humans' fire holds it is knocked back to it.
+      const shot = s.phase === "ask" || s.correct;
+      if (shot && target < before) one.col = target + (before - target) * Math.exp(-KNOCK * s.dt);
+      else if (s.phase === "ask") one.col = before + Math.min(target - before, Math.min(BHOP_TOP, Math.max(WALK, (target - before) * CLOSE_IN)) * s.dt);
+      else one.col = Math.max(before, target);
     }
+    one.knocked = one.col < before - 1e-3;
     one.moving = one.col - before > 1e-3;
-    one.walked += one.col - before;
+    if (one.moving) one.walked += one.col - before;
     hop(one, s.dt > 0 ? (one.col - before) / s.dt : 0, s.dt);
   });
   return p;

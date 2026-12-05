@@ -81,6 +81,31 @@ test("no air is used while an answer is being judged", async () => {
   expect(game.air).toBe(AIR_SECONDS - 3);
 });
 
+test("the longer the answer takes, the more humans the zombies get as the guns run dry, before it is even played", async () => {
+  const prompts = [{ id: "p/a", text: "A", pack: "P" }, { id: "p/b", text: "B", pack: "P" }];
+  globalThis.fetch = (async (url: string) => Response.json(url === "/api/game" ? { prompts } : { answer: "Peru", rarity: 100 })) as unknown as typeof fetch;
+
+  const game = createGame();
+  pressEnter(game);
+  await Bun.sleep(1);
+  for (let t = 0; t < AIR_SECONDS * 0.6; t += 1 / 60) tick(game, 1 / 60);
+  expect(game.hold.breaches).toBe(0);
+  expect(game.crowd.alive).toHaveLength(63);
+  for (let t = AIR_SECONDS * 0.6; t < AIR_SECONDS * 0.95; t += 1 / 60) tick(game, 1 / 60);
+  expect(game.hold.breaches).toBeGreaterThan(0);
+  expect(game.crowd.alive).toHaveLength(63 - game.hold.breaches);
+  expect(game.chat.some((line) => line.side === "human")).toBe(true);
+  // A Solo costs nothing more; the next prompt starts with the zombies held off again.
+  game.input = "peru";
+  pressEnter(game);
+  await Bun.sleep(1);
+  expect(game.phase).toBe("verdict");
+  tick(game, 1);
+  pressEnter(game);
+  expect(game.round).toBe(1);
+  expect(game.hold).toMatchObject({ gap: 1, breaches: 0 });
+});
+
 test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the first prompt whose air runs out", async () => {
   const prompts = [{ id: "p/a", text: "A", pack: "P" }, { id: "p/b", text: "B", pack: "P" }, { id: "p/c", text: "C", pack: "P" }];
   globalThis.fetch = (async (url: string) =>

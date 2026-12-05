@@ -812,7 +812,8 @@ export class Ending {
         under: this.whyWords(),
       };
     }
-    const left = survivors(log);
+    // Once the zombies have won they infect every human left: none are.
+    const left = humansWon(log) ? survivors(log) : 0;
     const fact = `${words.humansLeft(left, HUMANS_AT_START)} ~ ${formatMeters(log.depth)}`;
     if (humansWon(log)) return { side: "humans", fact, mvp: words.you, ...humanAvatar(this.wardrobe?.worn ?? 0), under: words.survived(HUMANS_AT_START - left) };
     // The zombies' MVP is the mother zombie, the first to turn.

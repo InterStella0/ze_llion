@@ -12,6 +12,7 @@ import { drawFeed } from "./feed";
 import { mapSays, shownChat, someoneSays } from "../chat";
 import { drawChat } from "./chatbox";
 import { chasersFor, deathFade, join, liftOf, pursue, zombieOf, type Prey, type Pursuit, type PursuitState } from "./pursuit";
+import { DRY_FROM, VOLLEY_SECONDS } from "../hold";
 import { tierGlow, tierInk, tierNote } from "./tiers";
 import { drawBackdrop, riseAt, surfaceAt, todaysTheme, type GateState, type Theme } from "./themes";
 import type { Surface } from "../sfx";
@@ -468,11 +469,10 @@ export class Scene {
   /** Those of the crowd heard turning (`noise.infections`), while they are still seen as zombies. */
   private screamed = new Set<string>();
 
-  /** For the player whose air it is, not for those who watch. */
+  /** `panic`, for the player whose air it is, not for those who watch: how short the humans around them are of bullets. */
   get alarm(): number {
     return !this.turn || this.turn.yours ? this.panic : 0;
   }
-  pulse = 0;
 
   /** Draw one frame and return the soft lights to lay over it. While a panel is open (`covered`), the words it takes the place of are left out. */
   draw(frame: Frame, game: Game, menu: Menu, dt: number, time: number, covered: boolean): Light[] {
@@ -625,7 +625,7 @@ export class Scene {
       if (fade >= 1 || x < -24 || x > W) continue;
       chasers.push({ x, kind: one.kind, seed: one.seed, walked: one.moving ? one.walked : null, fade, lift: liftOf(one) });
     }
-    // The hindmost humans shoot at those in sight, which only makes them flinch as they come on.
+    // The hindmost humans shoot at those in sight, which knocks them back as they come on.
     const targets = chasers.filter((one) => !one.fade && one.x > -12);
     const fighting = targets.length > 0;
     this.listen(chasers, horde, shut, chase ? this.pursuit!.round : null, (x) => surfaceAt(theme, colAt(x) + 10 - startCol));
@@ -703,10 +703,8 @@ export class Scene {
 
     // A swarm's air running out only means time is up, so the alarm stops with it.
     const timeUp = (game.swarm || this.turn?.swarm) && game.air <= 0;
-    const starved = game.phase === "ask" && !timeUp ? Math.max(0, 1 - game.air / (this.full(game) / 3)) : 0;
+    const starved = game.phase === "ask" && !timeUp ? Math.max(0, 1 - game.air / (this.full(game) * DRY_FROM)) : 0;
     this.panic += (starved - this.panic) * Math.min(1, dt * 5);
-    this.pulse += dt * (1.2 + this.panic * 1.6) * Math.PI * 2;
-    const beat = Math.max(0, Math.sin(this.pulse)) ** 2;
     const sputter = 1 - this.panic * (0.45 + 0.3 * Math.max(0, Math.sin(time * 31) * Math.sin(time * 7.7)));
 
     const flicker = 0.95 + 0.05 * Math.sin(time * 9) * Math.sin(time * 5.3);
@@ -719,13 +717,6 @@ export class Scene {
     });
     for (const lamp of lamps) {
       if (lamp.lit) lights.push({ x: lamp.x + 2.5, y: lamp.y + 3, radius: 16 + lamp.glow * 20, rgb: triggerLight(lamp.rarity), strength: 0.12 + lamp.glow * 0.4 });
-    }
-    if (this.alarm > 0.01) {
-      const strength = this.alarm * (0.3 + 0.9 * beat);
-      const radius = Math.min(W, H) * 0.9;
-      const edges = [[W / 2, -radius / 6], [W / 2, H + radius / 6]];
-      if (W > H) edges.push([W + radius / 6, H / 2]);
-      for (const [x, y] of edges) lights.push({ x: x!, y: y!, radius, rgb: [210, 40, 70], strength });
     }
     for (const line of lines) {
       if (!alarmed(line)) continue;
@@ -813,7 +804,12 @@ export class Scene {
     if (crowd) this.rear = Math.min(crowd.rear, diverX);
     // At the ramp the foremost shoot down it; before it, the hindmost, nearest the zombies coming after them.
     if (ending && crowd && shooting) crowd.hands.slice(0, 5).forEach((hand, i) => lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, i + 1)));
-    if (fighting && crowd) crowd.hands.slice(-5).forEach((hand, i) => lights.push(...this.shoot(frame, hand, targets, floorY, sink, time, i + 1)));
+    if (fighting && crowd) {
+      // While the guns hold out the five hindmost shoot, fewer as they run dry and reload; once one has got in, all of them.
+      const volley = game.hold.volley < VOLLEY_SECONDS;
+      const shooters = volley ? crowd.hands.length : Math.max(1, Math.round(5 * (1 - 0.8 * this.panic)));
+      crowd.hands.slice(-shooters).forEach((hand, i) => lights.push(...this.shoot(frame, hand, targets, floorY, sink, time, i + 1)));
+    }
     const shown = lines.filter((line) => !unseen(line)).sort((a, b) => Number(a.focus) - Number(b.focus) || lane(b.slot) - lane(a.slot));
     for (const { x, y, suit, lit, called, fade, going: away, dying: dead, spirit, rows, top, hand, leader } of shown) {
       // One hauled back goes out through the way in, and is not seen past it.
@@ -1147,7 +1143,7 @@ export class Scene {
     return {
       round: game.round,
       phase: verdict ? "verdict" : "ask",
-      close: verdict ? 1 : Math.min(1, Math.max(0, 1 - game.air / this.full(game))),
+      gap: game.hold.gap,
       t: verdict ? game.phaseTime : 0,
       correct: verdict && (played ? rarity > 0 : !!game.result?.correct),
       rarity,
@@ -1500,12 +1496,13 @@ export class Scene {
       frame.sprite(SPENT, start + 10 * pitch + 2, H - 13);
     }
 
-    // At the end on a map, what the humans are doing at the ramp instead of the prompt.
+    // At the end on a map, the map's last stand instead of the prompt: held, or taken.
     if (this.escaping && !this.turn) {
       let under = 14;
       if (this.escaping.chase > 0) {
         const held = !this.overrun;
-        const words = held ? t().dive.holdRamp : t().dive.rampFell;
+        const stand = t().dive.lastStand[(this.theme ?? todaysTheme()).id];
+        const words = held ? stand.hold : stand.fell;
         const font = fit([large, medium, tiny], words, W - 16);
         frame.emit = held ? 200 : 120;
         drawText(frame, font, words, Math.round((W - measure(font, words)) / 2), 14, held ? amber(font.height) : 18);

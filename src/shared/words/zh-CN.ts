@@ -91,11 +91,12 @@ export const zhCN: Words = {
     places: {
       mars: ["红土场", "货舱", "卷帘门大厅", "混凝土隧道", "气闸", "升降机", "售货机室", "地堡"],
     },
+    lastStand: {
+      mars: { hold: "守住坡道", fell: "僵尸攻破了坡道" },
+    },
     tiers: ["卡门", "防守", "神器", "指挥", "Solo"],
     distance: "距离",
     humans: "人类",
-    holdRamp: "守住坡道",
-    rampFell: "僵尸攻破了坡道",
     air: "守点",
     watching: (n: number) => `${n} 人观战`,
     taken: (answers: string) => `已答 ~ ${answers}`,
@@ -117,6 +118,7 @@ export const zhCN: Words = {
     console: "Console",
     hold: ["守这里", "就在这守", "别乱跑", "跟紧", "大家卡住", "别卡门"],
     coming: ["僵尸来了", "后面有僵尸", "打左边", "快到了", "zm zm zm", "注意后面"],
+    breach: ["僵尸进来了", "进来了", "打里面的", "有僵尸进来了!!", "谁放进来的", "别换弹了 打"],
     go: [
       ["走", "走吧", "冲"],
       ["走走走", "冲冲冲", "跟指挥"],

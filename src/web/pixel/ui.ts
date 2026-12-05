@@ -298,6 +298,10 @@ export class Ui {
   /** The browser's own pointer handling of a range input is ignored: the pointer is read here, from the drawing. */
   private pointing = false;
   private scale = 1;
+  /** Heard as the pointer or the keys light a control, or the keys shift what one shows. */
+  lit?: () => void;
+  /** Heard as a control is pressed, by the pointer or the keys. */
+  clicked?: () => void;
 
   /** `takeKeys` hands the keys back to the game when the panel closes. */
   constructor(
@@ -314,6 +318,7 @@ export class Ui {
     // A press on the form between its lines would take the focus from the line that has it.
     form.addEventListener("mousedown", (event) => event.target === form && event.preventDefault());
     this.leave.addEventListener("click", () => {
+      this.clicked?.();
       this.retreat(true);
       this.sync();
       if (this.step.sure) return void this.leave.focus({ preventScroll: true });
@@ -324,13 +329,21 @@ export class Ui {
     });
     this.leave.addEventListener("blur", () => this.step.sure?.());
     this.copier.addEventListener("click", () => {
+      this.clicked?.();
       this.copier.focus({ preventScroll: true });
       this.step.code?.copy();
       this.sync();
     });
     for (const control of [this.leave, this.copier]) this.hover(control);
     form.append(this.sizer, this.leave, this.copier);
-    form.addEventListener("keydown", (event) => this.key(event));
+    form.addEventListener("keydown", (event) => {
+      const before = document.activeElement;
+      this.key(event);
+      // The keys that move about the step are heard as the pointer is: when they light another control.
+      const after = document.activeElement;
+      const moving = event.key === "Tab" || ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(steering(event));
+      if (moving && after !== before && after !== this.form && this.form.contains(after)) this.lit?.();
+    });
     // A browser presses a button as Space comes up; only Enter presses (owner, 2026-11-21).
     form.addEventListener("keyup", (event) => spaceOnControl(event) && event.preventDefault());
     form.addEventListener("submit", (event) => {
@@ -428,6 +441,7 @@ export class Ui {
   private act(id: string) {
     const part = this.parts.get(id);
     if (!part || !pressed(part) || this.busy) return;
+    this.clicked?.();
     this.pressing = id;
     if ("press" in part) part.press?.();
     this.sync();
@@ -489,6 +503,7 @@ export class Ui {
       });
     } else if (part.kind === "press") {
       Object.assign(control, { type: "file", accept: ".json,application/json", multiple: !!part.multiple });
+      control.addEventListener("click", () => this.clicked?.());
       control.addEventListener("change", () => {
         const files = [...(control.files ?? [])];
         control.value = ""; // so that the same file can be chosen again once it is mended
@@ -574,7 +589,10 @@ export class Ui {
     else if (key === "ArrowDown") go("down");
     else if (here.part.kind === "press" && here.part.shift && (key === "ArrowLeft" || key === "ArrowRight")) {
       event.preventDefault();
-      if (!this.busy) here.part.shift(key === "ArrowLeft" ? -1 : 1);
+      if (!this.busy) {
+        here.part.shift(key === "ArrowLeft" ? -1 : 1);
+        this.lit?.();
+      }
       this.sync();
     }
     else if (isControl(here.part) && pressed(here.part) && key === "ArrowLeft") {
@@ -1051,6 +1069,7 @@ export class Ui {
       if (this.step.chat && document.activeElement === this.controls.get(this.step.chat.id)) return;
       this.pointed = control;
       control.focus({ preventScroll: true });
+      this.lit?.();
     });
     control.addEventListener("pointerleave", (event) => {
       if (event.pointerType !== "mouse" || document.activeElement !== control) return;

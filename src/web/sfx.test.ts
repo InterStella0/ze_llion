@@ -114,7 +114,7 @@ test("a trigger taken beeps once for each tier the answer reached, a miss's once
 });
 
 test("every signal outside the panel is heard and none clips", () => {
-  for (const name of ["notch", "pulse", "klaxon", "dropout", "poweroff", "scare"] as const) {
+  for (const name of ["notch", "klaxon", "dropout", "poweroff", "scare"] as const) {
     expect(bank[name].every(Number.isFinite)).toBe(true);
     expect(peak(bank[name])).toBeGreaterThan(0.5);
     expect(peak(bank[name])).toBeLessThanOrEqual(1);
@@ -124,15 +124,6 @@ test("every signal outside the panel is heard and none clips", () => {
     expect(variants[0]).not.toEqual(variants[1]);
     for (const sound of variants) expect(peak(sound)).toBeLessThanOrEqual(1);
   }
-});
-
-test("the alarm's heartbeat is two thumps, the second softer, quiet between them", () => {
-  const p = bank.pulse;
-  const lub = loudness(p, 0, 40);
-  const dub = loudness(p, 170, 210);
-  expect(dub).toBeLessThan(lub);
-  expect(dub).toBeGreaterThan(lub / 4);
-  expect(loudness(p, 130, 165)).toBeLessThan(dub / 2);
 });
 
 test("the failing set's noise and the static loop with no seam", () => {

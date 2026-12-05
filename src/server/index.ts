@@ -15,9 +15,10 @@ import { DISCORD_COMMANDS, fromDiscord, interact } from "./commands";
 import { heard } from "./counts";
 import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, pickDaily, record, standing, streakOf } from "./daily";
 import { migrate } from "./db";
+import { loadDevPack } from "./devpack";
 import { playingNames } from "./names";
 import { DISCORD_CLIENT_ID, DISCORD_SIGN_IN, WAITING_MINUTES, authorizeUrl, stopWaiting, userFrom, wait, waitingUser } from "./discord";
-import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
+import { DEV_PACK_ID, OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playable, playOf, type PromptIndex } from "./game";
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
@@ -29,7 +30,8 @@ import { isZeStatus, listZe, requestRefresh, setZeStatus, zeBuiltAt } from "./ze
 
 /**
  * Developer mode (ZE_LLION_DEV_MODE=1) gives the game a menu of shortcuts, adds an endpoint that
- * gives away pack answers, and a page that shows every day's map whole (`/dev/maps`).
+ * gives away pack answers, a page that shows every day's map whole (`/dev/maps`), and the pack in dev/ze-draft.json
+ * among the built-in ones, whose rounds ask the same prompts in the same order (see `DEV_PACK_ID`).
  * Never turn it on for an instance other people play on.
  */
 const DEV_MODE = process.env.ZE_LLION_DEV_MODE === "1";
@@ -72,15 +74,19 @@ const VERSION = await versionOf();
 let builtInPacks: Pack[];
 let summaries: PackSummary[];
 let prompts: PromptIndex;
+/** The built-in packs the daily round draws from: every one but developer mode's. */
+let dailyPacks: Pack[];
 /** Whether the built-in packs have a prompt for the daily round, which normal play asks. */
 let daily = false;
 /** Loads the built-in packs: at start-up, and again whenever one changes. */
 async function useBuiltIn() {
   const builtIn = await loadSystemPacks();
+  if (DEV_MODE) builtIn.en.push(await loadDevPack());
   builtInPacks = Object.values(builtIn).flat();
+  dailyPacks = builtInPacks.filter((pack) => pack.id !== DEV_PACK_ID);
   summaries = builtInPacks.map((pack): PackSummary => ({ id: pack.id, name: pack.name, ...countPlays(pack.prompts.map(playOf)) }));
   prompts = buildIndex(builtInPacks);
-  daily = pickDaily(builtInPacks, dayOf()).length > 0;
+  daily = pickDaily(dailyPacks, dayOf()).length > 0;
   usePrompts(builtIn);
 }
 await migrate();
@@ -252,7 +258,7 @@ const server = Bun.serve({
       POST: (req) =>
         dailyPlayer(req, async (player) => {
           const day = dayOf();
-          const asked = await dailyPrompts(builtInPacks, prompts, day);
+          const asked = await dailyPrompts(dailyPacks, prompts, day);
           if (!asked.length) return new Response("No daily round today", { status: 404 });
           const scored = await claim(player, day);
           const { depth } = await standing(player, day);

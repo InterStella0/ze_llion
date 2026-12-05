@@ -3,8 +3,8 @@
 <p align="center"><img src="src/web/og-3.png" alt="ze_llion: a crowd of humans running across Mars to a base, over the title screen"></p>
 
 *ze_llion* is a zombie escape word game in the browser. Each prompt asks you to name something from ZE, and the rarer
-your answer, the further the humans get through the map. Too many common answers, or running out of ammo, and the
-zombies catch up.
+your answer, the further the humans get through the map. The longer you take, the more the humans' guns run dry and the
+more zombies get in among them. Too many common or slow answers, and the zombies win.
 
 It is a fork of [Hadal](https://github.com/seriaati/hadal) by seria. Since December 2026 it has been reworked into a
 game of its own, with a new theme, maps, characters, modes and sound.

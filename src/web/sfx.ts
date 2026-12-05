@@ -2,7 +2,7 @@
 /**
  * The game's core bank of sounds rendered once into samples: footsteps on each kind of floor, gunshots, a reload, a
  * human's scream as they turn, and the map's control panel: every guess presses one of its triggers, and the game's
- * every signal is one of its buttons. Around the panel: the keys typed on, the alarm's heartbeat, and a chaos round's
+ * every signal is one of its buttons. Around the panel: the keys typed on and a chaos round's
  * failing set (see `SIGNALS` and `deck`).
  * A map names the floor its sections are made of (`Theme.surfaces`) from `SURFACES`, as a Source map's materials name
  * a surface the engine has the sounds of; no map makes sounds of its own. Every sound here is a placeholder.
@@ -402,7 +402,7 @@ function accepted(rate: number, tier: number): Float32Array {
 }
 
 /** Everything else the game signals outside the panel: see `SIGNALS`. */
-export type Signal = "notch" | "pulse" | "klaxon" | "dropout" | "poweroff" | "scare";
+export type Signal = "notch" | "klaxon" | "dropout" | "poweroff" | "scare";
 
 /**
  * Noise held at each value for `hold` samples (or a random run of them, up to `hold`, with `jitter`): the stepped,
@@ -455,7 +455,6 @@ function letter(rate: number, seed: number): Float32Array {
 
 /**
  * - notch: a slider moved a step: a rotary switch's detent, a click with a dull ring;
- * - pulse: the alarm as the air runs low, as a heartbeat: a low thump and a softer one after it;
  * - klaxon: a chaos round's drop: the panel's speaker blaring two tones, high then low;
  * - dropout: the signal lost: a test tone that stutters, falls apart and slides down into stepped noise;
  * - poweroff: a lost round's set switched off: a relay's clack and the mains buzz dying away as it falls;
@@ -468,14 +467,6 @@ const SIGNALS: Record<Signal, (rate: number) => Float32Array> = {
     click(m, 0, 0.7);
     m.tone(0.001, 0.01, 0.25, 1250);
     return m.finish(1, 0.8);
-  },
-  pulse: (rate) => {
-    const m = new Mix(rate, 0.5, random(43));
-    for (const [at, level] of [[0, 1], [0.17, 0.65]] as const) {
-      m.tone(at, 0.07, level, 64, 40, 0.03);
-      m.noise(at, 0.025, level * 0.4, "lowpass", 180);
-    }
-    return m.finish(1.6, 0.9);
   },
   klaxon: (rate) => panelled(rate, 0.5, 47, (m) => {
     beep(m, 0, 0.22, 622, 0.5, 0.5);

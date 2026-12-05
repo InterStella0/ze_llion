@@ -1,6 +1,7 @@
 // All rights reserved, not under the AGPL: see ASSETS.md.
 import { DARK_AT, OFF_AT, type Glitch } from "./pixel/glitch";
 import type { Scene } from "./pixel/scene";
+import { selection } from "./pixel/ui";
 import { MARS_NUKE } from "./sounds/mars";
 import { ROUND_WIN } from "./sounds/announcer";
 import { DRY_FIRE } from "./sounds/cs2";
@@ -126,6 +127,8 @@ type Heard = {
   phase: Phase;
   guesses: number;
   typed: string;
+  /** The letters selected in the line of typing that has the focus, as "from:to"; "" if none are. */
+  selected: string;
   /** The prompt of a room's round or a swarm, counted from 0; 0 otherwise. */
   round: number;
   rejected: Game["rejected"];
@@ -135,7 +138,6 @@ type Heard = {
   right: number;
   spent: boolean;
   played: number;
-  beat: number;
   /** A chaos round's set: its faults and losses of signal so far, whether it is off, the letters typed, the eyes. */
   faults: number;
   losses: number;
@@ -144,7 +146,7 @@ type Heard = {
   scared: boolean;
 };
 
-const UNHEARD: Heard = { phase: "title", guesses: 0, typed: "", round: 0, rejected: null, results: 0, lit: 0, right: 0, spent: false, played: 0, beat: 0, faults: 0, losses: 0, off: false, letters: 0, scared: false };
+const UNHEARD: Heard = { phase: "title", guesses: 0, typed: "", selected: "", round: 0, rejected: null, results: 0, lit: 0, right: 0, spent: false, played: 0, faults: 0, losses: 0, off: false, letters: 0, scared: false };
 
 /** The game's ears: each frame it reads the game and the scene and plays what changed in them, and changes neither. */
 export class Sound {
@@ -158,9 +160,13 @@ export class Sound {
   private shotTime = -Infinity;
   private radioTime = -Infinity;
   private stepTime = -Infinity;
+  private selectTime = -Infinity;
+  private hoverTime = -Infinity;
   private shuffleTime = -Infinity;
   private screamTime = -Infinity;
   private droppedTime = -Infinity;
+  /** In the audio clock's seconds: when another human around the player runs dry (see `dry`). */
+  private dryTime = 0;
   /** Shots fired since the last reload. */
   private magazine = 0;
   /** The base's countdown to the nuke while it is under way (see `nuke`): what is still to be heard of it. */
@@ -189,6 +195,19 @@ export class Sound {
       localStorage.setItem(SAVED, JSON.stringify(this.levels));
     } catch {}
     this.mix();
+  }
+
+  /** Something that can be pressed lit, by the pointer or the keys: a lighter detent than a slider's. */
+  hover() {
+    const clock = this.rig?.context.currentTime ?? 0;
+    if (!this.playing || clock - this.hoverTime < 0.04) return;
+    this.hoverTime = clock;
+    this.play("notch", 0.16, 1.5 + 0.08 * Math.random());
+  }
+
+  /** Something pressed, by the pointer or the keys: the detent pushed home, lower and firmer than a hover's. */
+  press() {
+    this.play("notch", 0.38, 0.85 + 0.06 * Math.random());
   }
 
   /** A slider moved a step. */
@@ -308,11 +327,13 @@ export class Sound {
 
     const was = this.heard;
     const swarm = game.swarm;
+    const selected = selection(document.activeElement);
     const now: Heard = {
       ...was,
       phase: game.phase,
       guesses: game.guesses,
       typed: game.input,
+      selected: selected ? selected.join(":") : "",
       round: scene.turn || swarm ? game.round : 0,
       rejected: game.rejected,
       results: game.results.length,
@@ -320,13 +341,17 @@ export class Sound {
       right: swarm?.mine.filter((one) => one.answer !== null).length ?? 0,
       spent: !!swarm && game.phase === "ask" && game.air <= 0,
       played: swarm?.played?.out ?? 0,
-      // A beat of the red pulse on screen.
-      beat: Math.floor((scene.pulse - 0.6) / (Math.PI * 2)),
     };
     this.heard = now;
 
     if (now.guesses > was.guesses) this.trigger();
     if (now.typed !== was.typed) this.play(this.pick(rig.bank.keys, "key"), 0.25, 0.92 + 0.16 * Math.random());
+    // Letters selected, or the selection grown or shrunk: a slider's detent, higher the more is taken. A drag across
+    // the line moves it every frame, so one in 0.05 s is heard.
+    else if (selected && now.selected !== was.selected && rig.context.currentTime - this.selectTime >= 0.05) {
+      this.selectTime = rig.context.currentTime;
+      this.play("notch", 0.22, 1.2 + Math.min(0.6, 0.03 * (selected[1] - selected[0])));
+    }
     // A round's first prompt comes up: a lever thrown; in a chaos round its beeps are out of tune.
     if (now.phase === "ask" && (was.phase === "title" || was.phase === "drop")) this.button(game.chaos ? "cracked" : "start", 0.42);
     // In a room or a swarm the prompt changes by itself: two blips say so. A swarm's prompt ends as its trigger is
@@ -344,7 +369,7 @@ export class Sound {
     if (now.results > was.results && !game.results.at(-1)!.correct && !swarm) this.empty();
     // A swarm's trigger holds all its answers' points, which can pass the rarest tier's.
     if (now.lit > was.lit) this.accepted(Math.min(TIERS.gem, game.results.findLast((result) => result.correct)?.rarity ?? 0));
-    if (now.beat !== was.beat && scene.alarm > 0.05) this.play("pulse", 0.3 + 0.4 * scene.alarm);
+    this.dry(scene.alarm);
     if (glitch) this.failing(game, glitch, was, now);
   }
 
@@ -495,6 +520,28 @@ export class Sound {
   /** A human infected, turning into a zombie: each a little higher or lower than the last. */
   private scream() {
     this.sample(this.pick(this.rig!.bank.scream, "scream"), 0.45, 0.94 + 0.12 * Math.random());
+  }
+
+  /**
+   * As the air runs low (`alarm`, 0 to 1), the humans around the player run out of bullets: here and there, near and
+   * far, a trigger is pulled on an empty magazine (now and then twice), and mostly the gun is reloaded after it. Rare
+   * at first, then more and more often until the air is out, when the player's own gun clicks empty (`empty`).
+   */
+  private dry(alarm: number) {
+    const now = this.rig!.context.currentTime;
+    const buffer = this.files.get(DRY_FIRE);
+    if (alarm <= 0.05 || !buffer) {
+      this.dryTime = now + 0.3 + Math.random() * 0.5;
+      return;
+    }
+    if (now < this.dryTime) return;
+    // Every 1.6 s or so at first, every 0.25 s at the end, never quite in step.
+    this.dryTime = now + (1.6 - 1.35 * alarm) * (0.5 + Math.random());
+    const near = Math.random();
+    const level = 0.15 + 0.4 * near * (0.6 + 0.4 * alarm);
+    this.sample(buffer, level, 0.93 + 0.14 * Math.random());
+    if (Math.random() < 0.3) this.sample(buffer, level * 0.9, 0.93 + 0.14 * Math.random(), 0.2 + Math.random() * 0.1);
+    if (Math.random() < 0.65) this.sample(this.pick([this.rig!.bank.reload], "reload"), level * 0.8, 0.97 + 0.06 * Math.random(), 0.35 + Math.random() * 0.35);
   }
 
   private reload() {

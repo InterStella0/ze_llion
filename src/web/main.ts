@@ -22,7 +22,7 @@ import { settingsStep } from "./pixel/settings";
 import { selection, steering, Ui, type Part, type Step } from "./pixel/ui";
 import { Wardrobe, recordOf } from "./pixel/wardrobe";
 
-const REPO = "https://github.com/InterStella0/ze_nillion";
+const REPO = "https://github.com/InterStella0/ze_llion";
 /** How often an open page asks whether a newer version of the game is out, in milliseconds. */
 const VERSION_EVERY = 5 * 60 * 1000;
 const ARROWS: Record<string, "up" | "down" | "left" | "right"> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -51,6 +51,8 @@ const display = new Display(canvas, document.querySelector<HTMLCanvasElement>(".
 const sound = new Sound();
 const glitch = new Glitch();
 const ui = new Ui(form, () => takeKeys());
+ui.lit = () => sound.hover();
+ui.clicked = () => sound.press();
 const settings = () => settingsStep(sound, display, () => ui.go(credits));
 const account: AccountPanel = new AccountPanel(ui, () => void packs.load());
 const packs = new PacksPanel(ui, account, sound, (pack) => void dive("descend", { builtIn: [], own: [pack] }));
@@ -166,6 +168,7 @@ const menu: Menu = { items: menuItems(), choice: 0 };
 let menuPointed = false;
 let menuParked = 0;
 const choose = (line: number) => {
+  sound.press();
   if (line === 0) openSingle();
   else if (line === 1) multiplayer.show();
   else if (line === 2) packs.show();
@@ -221,7 +224,7 @@ void config().then((config) => {
     connect(config.discord);
     if (config.discordSignIn) void account.throughDiscord();
   }
-  if (config.devMode) showDevMenu(stage, { game, multiplayer, wardrobe });
+  if (config.devMode) showDevMenu(stage, { game, multiplayer, wardrobe, draft: () => void dive("descend", { builtIn: ["ze-draft"], own: [] }) });
 });
 /** What Discord shows the player doing: in a room, its divers make the party. */
 const presence = (): Presence => {
@@ -247,7 +250,7 @@ const onKey = (event: KeyboardEvent) => {
   const way = ARROWS[key];
   if (ending && done && way) {
     event.preventDefault();
-    ending.move(way, frame);
+    if (ending.move(way, frame)) sound.hover();
     return;
   }
   // An open panel has the focus and its own keys; these come here while it waits for a dive to begin, and are not for the title.
@@ -259,11 +262,14 @@ const onKey = (event: KeyboardEvent) => {
   }
   if (shown.phase === "title" && (key === "ArrowUp" || key === "ArrowDown")) {
     menuPointed = false;
+    const was = menu.choice;
     if (menu.choice < 0) menu.choice = menuParked;
     else menu.choice = (menu.choice + (key === "ArrowUp" ? -1 : 1) + menu.items.length) % menu.items.length;
+    if (menu.choice !== was) sound.hover();
   }
   if (event.key !== "Enter" && event.key !== "Escape") return;
   event.preventDefault();
+  if (ending && !event.repeat) sound.press();
   if (ending) return event.repeat || (event.key === "Enter" && ending.enter()) ? undefined : closeEnding();
   if (event.key === "Escape") return event.repeat ? undefined : openMenu();
   if (multiplayer.diving) {
@@ -293,6 +299,12 @@ talk.addEventListener("keydown", (event) => {
 });
 // The cog and the title menu are drawn, not page controls, so the pointer is tested against them here.
 let hovered: "cog" | "admin" | "update" | null = null;
+/** What the pointer last moved onto that can be pressed, drawn on the game: coming onto something else is heard. */
+let pointedAt: string | null = null;
+const pointAt = (target: string | null) => {
+  if (target && target !== pointedAt) sound.hover();
+  pointedAt = target;
+};
 const framePoint = (event: MouseEvent) => {
   const at = canvas.getBoundingClientRect();
   return { x: (event.clientX - at.left) / display.scale, y: (event.clientY - at.top) / display.scale };
@@ -304,7 +316,9 @@ const onPointer = (event: PointerEvent) => {
     canvas.style.cursor = spot ? "pointer" : "";
     // As in ui.ts: a pointer that only rests over a lamp does not take the focus back from the keys.
     if (event.type === "pointermove" && !(event.pointerType === "mouse" && (event.movementX || event.movementY))) return;
+    if (event.type === "pointermove") pointAt(spot && `end:${JSON.stringify(spot)}`);
     if (spot) ending.choose(spot);
+    if (event.type !== "pointermove" && spot) sound.press();
     if (event.type !== "pointermove" && spot === "back") closeEnding();
     else if (event.type !== "pointermove" && spot && spot !== "share") ending.enter();
     return;
@@ -320,6 +334,7 @@ const onPointer = (event: PointerEvent) => {
   if (event.type === "pointermove") {
     // Moving the pointer over a line of the menu chooses it, and moving off takes the choice away, as with a control of a panel.
     if (!(event.pointerType === "mouse" && (event.movementX || event.movementY))) return;
+    pointAt(hovered ?? (line >= 0 ? `line:${line}` : named ? `player:${named.id}` : null));
     if (line >= 0) {
       menu.choice = line;
       menuPointed = true;
@@ -328,7 +343,9 @@ const onPointer = (event: PointerEvent) => {
       menu.choice = -1;
       menuPointed = false;
     }
-  } else if (update) location.reload();
+  } else if (update || key || cog || named) sound.press();
+  if (event.type === "pointermove") return;
+  if (update) location.reload();
   else if (key) {
     if (admin.showing) ui.back();
     else admin.show();
@@ -357,7 +374,10 @@ canvas.addEventListener("pointerdown", (event) => {
   if (!finger) onPointer(event);
 });
 canvas.addEventListener("pointermove", onPointer);
-canvas.addEventListener("pointerleave", () => (hovered = null));
+canvas.addEventListener("pointerleave", () => {
+  hovered = null;
+  pointedAt = null;
+});
 canvas.addEventListener("click", (event) => {
   if (finger) onPointer(event);
   const { x, y } = framePoint(event);

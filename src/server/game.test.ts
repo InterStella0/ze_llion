@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { SUIT } from "../shared/suits";
 import type { Pack } from "../shared/types";
-import { buildIndex, judge, named, nearestAnswer, normalize, pickPrompts, playable, typos } from "./game";
+import { DEV_PACK_ID, buildIndex, judge, named, nearestAnswer, normalize, pickPrompts, playable, typos } from "./game";
+import { loadDevPack } from "./devpack";
 import { loadBuiltIn } from "./packs";
 
 // A few prompts cut from the built-in packs, which are not kept in git.
@@ -72,6 +73,16 @@ test("the nearest answer is never one already given", () => {
   const second = nearestAnswer(index, ASIA, 10, [first]);
   expect(second).not.toBe(first);
   expect(judge(index, ASIA, second!)?.answer).toBe(second);
+});
+
+test("a round of developer mode's pack alone asks its prompts in its order, every time", async () => {
+  const dev = await loadDevPack();
+  expect(dev.id).toBe(DEV_PACK_ID);
+  const order = dev.prompts.map((prompt) => `${DEV_PACK_ID}/${prompt.id}`);
+  const devIndex = buildIndex([dev]);
+  for (let i = 0; i < 3; i++) expect(pickPrompts(devIndex, order.length).map((prompt) => prompt.id)).toEqual(order);
+  // Beside another pack it is drawn from as any other.
+  expect(new Set(pickPrompts(new Map([...devIndex, ...index]), 7).map((prompt) => prompt.id)).size).toBe(7);
 });
 
 test("pickPrompts returns distinct prompts", () => {

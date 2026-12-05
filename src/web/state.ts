@@ -1,6 +1,7 @@
 import { DEFAULT_AIR, DROP_SECONDS, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
 import { chatter, mapSays, someoneSays, tickChat, voteLeader, type ChatLine } from "./chat";
 import { createCrowd, cull, fetchNames, overrun, pending, release, slay, tickCrowd, type Crowd } from "./crowd";
+import { freshHold, holdOn, type Hold } from "./hold";
 import { t } from "./language";
 import { todaysTheme } from "./pixel/themes";
 import { tierOf } from "./pixel/tiers";
@@ -74,6 +75,8 @@ export type Game = {
   results: Result[];
   /** The humans of the dive, who fall as it goes. */
   crowd: Crowd;
+  /** The zombies pushing in on the humans as they hold for the prompt: see `holdOn`. */
+  hold: Hold;
   /** What the map and the other players say: see `chat`. */
   chat: ChatLine[];
   /**
@@ -86,7 +89,7 @@ export type Game = {
 export function createGame(): Game {
   return {
     phase: "title", chaos: false, swarm: null, daily: null, phaseTime: 0, prompts: [], round: 0, input: "", air: AIR_SECONDS,
-    judging: null, guesses: 0, rejected: null, depth: 0, lamps: [], result: null, results: [], crowd: createCrowd(), chat: [], leaderIn: null,
+    judging: null, guesses: 0, rejected: null, depth: 0, lamps: [], result: null, results: [], crowd: createCrowd(), hold: freshHold(), chat: [], leaderIn: null,
   };
 }
 
@@ -273,7 +276,9 @@ async function give(game: Game, swarm: Swarming) {
 /** The air never stops in a swarm: answers are judged while the diver gives more. */
 function tickSwarm(game: Game, swarm: Swarming, dt: number) {
   if (game.phase === "ask") {
+    const was = game.air;
     game.air = Math.max(0, game.air - dt);
+    press(game, was, dt);
     if (game.air > 0) return;
     // What is still typed as the air runs out goes as one more answer, judged while "Time's up" stands.
     if (swarm.spentAt === null) {
@@ -311,6 +316,7 @@ function next(game: Game) {
   game.air = fullAir(game);
   game.rejected = null;
   game.result = null;
+  game.hold = freshHold();
   const last = game.round === game.prompts.length;
   enter(game, last ? "ascent" : "ask");
   if (last) recordDaily(game);
@@ -331,6 +337,14 @@ export function leave(game: Game) {
   Object.assign(game, createGame());
 }
 
+/** The zombies push in on the humans over `dt` seconds, in which the air went from `was` to what is left; someone calls each one that gets in. */
+function press(game: Game, was: number, dt: number) {
+  const full = fullAir(game);
+  const got = game.hold.breaches;
+  holdOn(game.hold, game.crowd, { dt, spent: 1 - game.air / full, share: (was - game.air) / full, leader: leads(game), swarm: !!game.swarm });
+  if (game.hold.breaches > got) someoneSays(game.chat, game.crowd, "human", t().chat.breach, Math.random, 0.2);
+}
+
 /** When the air runs out, whatever is typed gets one last chance. */
 export function tick(game: Game, dt: number) {
   game.phaseTime += dt;
@@ -344,9 +358,10 @@ export function tick(game: Game, dt: number) {
   if (game.phase === "lost" && game.phaseTime >= LOST_SECONDS) enter(game, "done");
   if (game.swarm) return tickSwarm(game, game.swarm, dt);
   // No air is used while an answer is being judged: that wait is not the diver's doing.
-  if (game.phase !== "ask" || game.judging) return;
+  if (game.phase !== "ask" || game.judging) return press(game, game.air, dt);
   const was = game.air;
   game.air = Math.max(0, game.air - dt);
+  press(game, was, dt);
   if (was > fullAir(game) * CLOSE && game.air <= fullAir(game) * CLOSE) someoneSays(game.chat, game.crowd, "human", t().chat.coming, Math.random, 0);
   if (game.air > 0) return;
   if (game.input.trim()) void attempt(game);

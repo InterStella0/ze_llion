@@ -6,7 +6,8 @@ import type { MultiplayerPanel } from "./pixel/multiplayer";
 import type { Wardrobe } from "./pixel/wardrobe";
 import { pressEnter, type Game } from "./state";
 
-export type DevTools = { game: Game; multiplayer: MultiplayerPanel; wardrobe: Wardrobe };
+/** `draft` starts a round of the draft pack (dev/ze-draft.json): the same prompts in the same order, to try a map on. */
+export type DevTools = { game: Game; multiplayer: MultiplayerPanel; wardrobe: Wardrobe; draft: () => void };
 
 /** From a verdict, this first moves on to the next prompt. */
 function asking(game: Game): boolean {
@@ -107,7 +108,7 @@ export function showDevMenu(parent: HTMLElement, tools: DevTools) {
       hide,
       line("Answer in tier", Object.entries(TIERS).map(([tier, points]) => button(tier, () => void answer(tools, points)))),
       line("Hold", [button("Run out", () => asking(game) && (game.air = 0))]),
-      line("Dive", [button("End", () => endDive(game))]),
+      line("Dive", [button("Draft pack", tools.draft), button("End", () => endDive(game))]),
       line("Suit", suits(tools)),
       line("Discord", [button("PiP", () => setGlancing(!glancing()))]),
       line("Maps", [button("View all", () => window.open("/dev/maps", "_blank"))]),
