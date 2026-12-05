@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { createGame } from "../state";
 import { Ending, sharedText, type RoomLog } from "./ending";
 import { Frame } from "./frame";
@@ -141,4 +141,20 @@ test("the copied result has a square for each lamp, by its tier", () => {
     "🟨🟧⬛🟧💎🟫🟩⬛🟨🟫",
     "hadal.example",
   ]);
+});
+
+test("the picture of a daily dive's result is drawn once, and makes no picture of its own", () => {
+  const real = Ending.prototype.draw;
+  let draws = 0;
+  const draw = spyOn(Ending.prototype, "draw").mockImplementation(function (this: Ending, ...args) {
+    // A picture that made its own picture would recurse until the stack ran out: stop it well before.
+    if (++draws > 10) throw new Error("the picture drew itself again");
+    return real.apply(this, args);
+  });
+  try {
+    new Ending({ ...daily(), daily: { ...daily().daily, beaten: 0.4 } }).draw(WIDE, [], 5, 0);
+    expect(draws).toBe(2);
+  } finally {
+    draw.mockRestore();
+  }
 });

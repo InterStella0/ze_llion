@@ -377,9 +377,10 @@ export class Ending {
    */
   draw(frame: Frame, sea: Light[], since: number, time: number): Light[] {
     const { width: W, height: H } = frame;
-    // Made ahead, since the share sheet must be opened during the press, which would not wait for it.
+    // Made ahead, since the share sheet must be opened during the press, which would not wait for it. Not by the picture
+    // itself: it is drawn while its maker's `picture` is still unset, so each picture would make another, without end.
     const log = this.log;
-    if (this.shares && !this.picture && !isRoom(log) && log.daily?.beaten !== undefined) {
+    if (this.shares && !this.pictured && !this.picture && !isRoom(log) && log.daily?.beaten !== undefined) {
       const day = log.daily.day;
       this.makePicture().then((picture) => this.keep?.(day, picture, sharedText(log, siteHost())), () => {});
     }
