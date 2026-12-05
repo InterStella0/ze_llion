@@ -362,7 +362,10 @@ export class MultiplayerPanel {
       for (const one of this.swarm.rung.slice(-2)) this.sound.chime(one.rarity);
       // As the air runs out on the player's own clock, what is still in the box goes as one more answer: the server waits a moment for it.
       if (this.yours && game.air <= 0) {
-        if (this.typed.trim()) this.client.send({ type: "answer", text: this.typed });
+        if (this.typed.trim()) {
+          this.client.send({ type: "answer", text: this.typed });
+          this.sound.trigger();
+        }
         this.spent = `swarm:${swarm.round}`;
       }
       return game;
@@ -456,6 +459,7 @@ export class MultiplayerPanel {
   answer(text: string): boolean {
     if (!this.yours || this.client.view!.dive?.judging || !text.trim()) return false;
     this.client.send({ type: "answer", text });
+    this.sound.trigger();
     this.typed = "";
     return true;
   }

@@ -3,7 +3,7 @@ import { createGame } from "../state";
 import { Frame } from "./frame";
 import { MAX_PLAYERS } from "../../shared/room";
 import { SUITS } from "../../shared/suits";
-import { Scene, approach, lobbyPlaces, type Crew } from "./scene";
+import { Scene, approach, lobbyPlaces, nukeFlash, type Crew } from "./scene";
 import { tierOf } from "./tiers";
 import { SKINS, SUIT_COLORS } from "./skins";
 import { humanRows, humanWalk } from "./people";
@@ -107,4 +107,14 @@ test("on a map the humans wait at the airlock's door until it opens after its sw
   expect(middle(scene.depth)).toBeGreaterThan(door.stop + 40);
   // The concrete tunnel and the airlock are a floor up, up the stairs.
   expect(scene.rise).toBe(LEVEL);
+});
+
+test("the nuke's white comes in fast, holds, and is gone in a few seconds", () => {
+  expect(nukeFlash(-1)).toBe(0);
+  expect(nukeFlash(0.15)).toBeCloseTo(0.5);
+  expect(nukeFlash(0.5)).toBe(1);
+  expect(nukeFlash(1.5)).toBeGreaterThan(0);
+  expect(nukeFlash(1.5)).toBeLessThan(1);
+  expect(nukeFlash(3)).toBe(0);
+  expect(nukeFlash(Infinity)).toBe(0);
 });

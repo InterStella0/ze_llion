@@ -1,9 +1,10 @@
 import { DEFAULT_AIR, DROP_SECONDS, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
-import { chatter, mapSays, someoneSays, tickChat, type ChatLine } from "./chat";
-import { createCrowd, cull, fetchNames, overrun, slay, tickCrowd, type Crowd } from "./crowd";
+import { chatter, mapSays, someoneSays, tickChat, voteLeader, type ChatLine } from "./chat";
+import { createCrowd, cull, fetchNames, overrun, pending, release, slay, tickCrowd, type Crowd } from "./crowd";
 import { t } from "./language";
 import { todaysTheme } from "./pixel/themes";
-import { METERS_PER_POINT, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
+import { tierOf } from "./pixel/tiers";
+import { METERS_PER_POINT, TIERS, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
 
 /** Seconds of air the diver has for each prompt. Wrong answers can be retried until it runs out. */
 export const AIR_SECONDS = 25;
@@ -62,6 +63,8 @@ export type Game = {
   air: number;
   /** The answer that is with the server, while one is. */
   judging: string | null;
+  /** How many guesses the player has sent since the game began: each presses a trigger. */
+  guesses: number;
   /** The latest wrong answer to this prompt, and the `phaseTime` at which it was rejected. */
   rejected: { text: string; at: number } | null;
   /** Depth in metres. */
@@ -73,12 +76,17 @@ export type Game = {
   crowd: Crowd;
   /** What the map and the other players say: see `chat`. */
   chat: ChatLine[];
+  /**
+   * After a Leader answer the humans vote the player their leader: the seconds until the last vote is in, and they lead
+   * from then to the end of the round, from 0 on. Null while nobody has voted for them.
+   */
+  leaderIn: number | null;
 };
 
 export function createGame(): Game {
   return {
     phase: "title", chaos: false, swarm: null, daily: null, phaseTime: 0, prompts: [], round: 0, input: "", air: AIR_SECONDS,
-    judging: null, rejected: null, depth: 0, lamps: [], result: null, results: [], crowd: createCrowd(), chat: [],
+    judging: null, guesses: 0, rejected: null, depth: 0, lamps: [], result: null, results: [], crowd: createCrowd(), chat: [], leaderIn: null,
   };
 }
 
@@ -111,13 +119,13 @@ export const RAMP_SECONDS = 6.5;
  * `horde` in scene.ts), all within `OVERRUN_WITHIN`. Either way the end screen waits until the feed has shown the last
  * line for `LAST_SHOWN`.
  */
-export const SLAIN_FROM = 6;
+export const SLAIN_FROM = 8.3;
 const SLAIN_WITHIN = 1.5;
 export const OVERRUN_FROM = 3.2;
 const OVERRUN_WITHIN = 1.2;
 const LAST_SHOWN = 1.5;
 /** Whether the end of a round on a map is still waiting for lines of the feed, or for the last of them to be seen. */
-const settling = (crowd: Crowd) => crowd.feed.some((kill) => kill.wait > 0) || crowd.feed.some((kill) => kill.age < LAST_SHOWN);
+const settling = (crowd: Crowd) => crowd.feed.some(pending) || crowd.feed.some((kill) => kill.age < LAST_SHOWN);
 
 function enter(game: Game, phase: Phase) {
   game.phase = phase;
@@ -127,9 +135,22 @@ function enter(game: Game, phase: Phase) {
 /** With the air down to this share of it, the zombies are close behind, and someone says so. */
 const CLOSE = 0.35;
 
+/** The player's name, as the other humans call them in the chat: the account's or Discord's, or else "You". */
+let you: string | null = null;
+export function nameThePlayer(name: string | null) {
+  you = name;
+}
+/** Whether the player leads the round: the humans have voted them in. */
+export const leads = (game: Game) => game.leaderIn !== null && game.leaderIn <= 0;
+/** A Leader answer has the humans vote the player their leader, unless they lead already. */
+function vote(game: Game, rarity: number, correct: boolean) {
+  if (correct && game.leaderIn === null && tierOf(rarity) === tierOf(TIERS.rare)) game.leaderIn = voteLeader(game.chat, game.crowd, you ?? t().ending.you);
+}
+
 function finish(game: Game, result: Result) {
-  cull(game.crowd, result.rarity, result.correct);
+  cull(game.crowd, result.rarity, result.correct, Math.random, !!todaysTheme());
   chatter(game.chat, game.crowd, t().chat, result.rarity, result.correct);
+  vote(game, result.rarity, result.correct);
   game.result = result;
   game.results.push(result);
   enter(game, "verdict");
@@ -193,7 +214,11 @@ export function keepCard(day: string, picture: Blob, text: string) {
 function fail(game: Game) {
   game.lamps.push({ depth: game.depth, lit: false, rarity: 0 });
   finish(game, { answer: "", rarity: 0, correct: false });
-  if (game.chaos) enter(game, "lost");
+  // Out of air in chaos the dive is lost: no zombies come on to reach those still to turn.
+  if (game.chaos) {
+    release(game.crowd);
+    enter(game, "lost");
+  }
 }
 
 /** A wrong answer only costs the time it took. */
@@ -202,6 +227,7 @@ async function attempt(game: Game) {
   const typed = game.input.trim();
   game.input = "";
   game.judging = typed;
+  game.guesses++;
   const res = await fetch("/api/answer", {
     method: "POST",
     body: JSON.stringify({ promptId: prompt.id, answer: typed }),
@@ -231,6 +257,7 @@ async function give(game: Game, swarm: Swarming) {
   const typed = game.input.trim();
   game.input = "";
   if (swarm.mine.length >= SWARM_MOST) return;
+  game.guesses++;
   const again = () => {
     game.rejected = { text: typed, at: game.phaseTime };
     swarm.repeated = true;
@@ -274,8 +301,9 @@ function tickSwarm(game: Game, swarm: Swarming, dt: number) {
   game.lamps.push({ depth: game.depth, lit: points > 0, rarity: points });
   const suits = [...new Set(swarm.mine.flatMap((one) => (one.suit === undefined ? [] : [one.suit])))];
   game.results.push({ answer: answers[0] ?? "", rarity: points, correct: points > 0, answers, ...(suits.length ? { suits } : {}) });
-  cull(game.crowd, points, points > 0);
+  cull(game.crowd, points, points > 0, Math.random, !!todaysTheme());
   chatter(game.chat, game.crowd, t().chat, points, points > 0);
+  vote(game, points, points > 0);
   game.swarm = swarming();
   next(game);
 }
@@ -294,6 +322,8 @@ function next(game: Game) {
   if (!last) someoneSays(game.chat, game.crowd, "human", t().chat.hold, Math.random, 1.6);
   else if (theme) mapSays(game.chat, t().chat.maps[theme.id].end);
   if (last && theme) {
+    // The end has no zombies after the humans to reach those still to turn.
+    release(game.crowd);
     if (humansWon(game)) slay(game.crowd, SLAIN_FROM, SLAIN_WITHIN);
     else overrun(game.crowd, OVERRUN_FROM, OVERRUN_WITHIN, t().ending.you);
   }
@@ -310,7 +340,10 @@ export function tick(game: Game, dt: number) {
   game.phaseTime += dt;
   tickCrowd(game.crowd, dt);
   game.chat = tickChat(game.chat, dt);
-  if (game.phase === "ascent" && game.phaseTime >= ascentSeconds(game.depth, !!todaysTheme()) && !(todaysTheme() && settling(game.crowd))) enter(game, "done");
+  if (game.leaderIn !== null) game.leaderIn = Math.max(0, game.leaderIn - dt);
+  // A round the humans won on a map is not over before the map has killed the zombies, whatever is left of them.
+  const ascent = todaysTheme() && humansWon(game) ? Math.max(RAMP_SECONDS, SLAIN_FROM + SLAIN_WITHIN) : ascentSeconds(game.depth, !!todaysTheme());
+  if (game.phase === "ascent" && game.phaseTime >= ascent && !(todaysTheme() && settling(game.crowd))) enter(game, "done");
   if (game.phase === "drop" && game.phaseTime >= DROP_SECONDS) enter(game, "ask");
   if (game.phase === "lost" && game.phaseTime >= LOST_SECONDS) enter(game, "done");
   if (game.swarm) return tickSwarm(game, game.swarm, dt);

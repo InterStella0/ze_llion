@@ -1,4 +1,5 @@
 import { dayOf, numberOf } from "../../../shared/day";
+import type { Surface } from "../../sfx";
 import type { Frame } from "../frame";
 import * as mars from "./mars";
 
@@ -28,6 +29,11 @@ export type Theme = {
   rise: (local: number, state: (section: number) => number) => number;
   /** What holds the humans back until it is done: see `mars.GATES`. At most one a section. */
   gates: mars.Gate[];
+  /**
+   * What the floor is made of, for the footsteps on it: from `from` columns into a run of the sections, till the next
+   * entry's `from`, in order. The sounds are the game's own (`SURFACES`): a map only names them.
+   */
+  surfaces: { from: number; surface: Surface }[];
 };
 
 export const THEMES: Theme[] = [
@@ -42,8 +48,30 @@ export const THEMES: Theme[] = [
     climb: mars.CLIMB,
     rise: mars.riseAt,
     gates: mars.GATES,
+    surfaces: [
+      { from: 0, surface: "metal" }, // the cargo bay's diamond plate
+      { from: mars.SECTION, surface: "dirt" }, // the red yard, open to the sky: Mars dust over its plate
+      { from: 2 * mars.SECTION, surface: "metal" }, // the shutter hall
+      { from: mars.STAIRS.from, surface: "grate" }, // its open steel stairs
+      { from: mars.STAIRS.from + mars.STAIRS.step * (mars.STAIRS.steps - 1), surface: "metal" }, // their landing
+      { from: 3 * mars.SECTION, surface: "concrete" }, // the concrete tunnel
+      { from: 4 * mars.SECTION, surface: "metal" }, // the airlock
+      { from: mars.SHAFT.from, surface: "grate" }, // the lift's car
+      { from: mars.SHAFT.to, surface: "metal" },
+      { from: 6 * mars.SECTION, surface: "tile" }, // the vending room
+      { from: 7 * mars.SECTION, surface: "concrete" }, // the bunker
+      { from: mars.RAMP.from, surface: "metal" }, // its ramp
+      { from: mars.RAMP.from + mars.RAMP.run, surface: "concrete" }, // its floor
+    ],
   },
 ];
+
+/** What the floor is made of `along` columns from the way in: the first entry's before it. */
+export function surfaceAt(theme: Theme, along: number): Surface {
+  const length = theme.section * theme.sections;
+  const local = ((along % length) + length) % length;
+  return theme.surfaces.findLast((one) => one.from <= local)?.surface ?? theme.surfaces[0]!.surface;
+}
 
 /** How far each gate has gone, by the run of the sections it is in and its section, from 0 to 1. */
 export type GateState = (run: number, section: number) => number;

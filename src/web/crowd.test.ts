@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { HUMANS_AT_START } from "../shared/types";
-import { FEED_SECONDS, createCrowd, cull, humansLeft, lossOf, overrun, shown, slay, stillHuman, tickCrowd } from "./crowd";
+import { CATCH_SECONDS, FEED_SECONDS, bite, createCrowd, cull, humansLeft, lossOf, overrun, release, shown, slay, stillHuman, tickCrowd } from "./crowd";
 
 test("a dive starts with 64 humans: the player, the names given once each, and bots for the rest", () => {
   const crowd = createCrowd(["a", "b", "a"]);
@@ -106,4 +106,36 @@ test("as the zombies win, every human left is infected, the hindmost first and t
   expect(humansLeft(crowd)).toBe(0);
   expect(stillHuman(crowd)).toHaveLength(0);
   expect(crowd.zombies).not.toContain("You");
+});
+
+test("on a map one infected turns only once a zombie reaches them, by that zombie, or at last without one", () => {
+  const crowd = createCrowd();
+  cull(crowd, 0, false, () => 0, true);
+  const [first, second, third] = crowd.feed.filter((kill) => kill.infected);
+  // Not before their time, and not at it either while no zombie has reached them.
+  expect(bite(crowd, first!.victim, null)).toBe(false);
+  tickCrowd(crowd, 1);
+  expect(shown(crowd)).toEqual([]);
+  expect(crowd.zombies).toEqual([]);
+  expect(bite(crowd, first!.victim, null)).toBe(true);
+  expect(shown(crowd).map((kill) => kill.victim)).toEqual([first!.victim]);
+  expect(shown(crowd)[0]!.killer).toBeNull();
+  // The newly turned bites the next.
+  expect(bite(crowd, second!.victim, first!.victim)).toBe(true);
+  expect(shown(crowd)[1]!.killer).toBe(first!.victim);
+  // One no zombie reaches turns anyway, a while after their time.
+  tickCrowd(crowd, third!.wait + CATCH_SECONDS - 0.1);
+  expect(crowd.zombies).not.toContain(third!.victim);
+  tickCrowd(crowd, 0.2);
+  expect(crowd.zombies).toContain(third!.victim);
+});
+
+test("once nothing comes after the humans, those still chased turn at their time", () => {
+  const crowd = createCrowd();
+  cull(crowd, 0, false, () => 0, true);
+  tickCrowd(crowd, 0.5);
+  release(crowd);
+  expect(crowd.zombies).toHaveLength(1);
+  tickCrowd(crowd, 0.4);
+  expect(crowd.zombies).toHaveLength(2);
 });

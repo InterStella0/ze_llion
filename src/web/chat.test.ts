@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CHAT_SECONDS, SOLO_SPAM, chatter, mapSays, shownChat, someoneSays, tickChat, type Callouts } from "./chat";
+import { CHAT_SECONDS, LEADER_VOTES, SOLO_SPAM, chatter, mapSays, shownChat, someoneSays, tickChat, voteLeader, type Callouts } from "./chat";
 import { createCrowd, cull } from "./crowd";
 import { en } from "../shared/words/en";
 
@@ -58,4 +58,18 @@ test("a right answer under a Solo is called out once", () => {
   const chat: ReturnType<typeof shownChat> = [];
   chatter(chat, createCrowd(), callouts, 85, true, () => 0.1);
   expect(chat.filter((line) => line.side === "human")).toHaveLength(1);
+});
+
+test("a leader vote is !vl and the name, from different humans, and says when the last vote shows", () => {
+  const chat: ReturnType<typeof shownChat> = [];
+  const last = voteLeader(chat, createCrowd(), "sarah", () => 0.5);
+  expect(chat.length).toBeGreaterThanOrEqual(LEADER_VOTES[0]);
+  expect(chat.length).toBeLessThanOrEqual(LEADER_VOTES[1]);
+  expect(chat.every((line) => line.text === "!vl sarah" && line.side === "human")).toBe(true);
+  expect(new Set(chat.map((line) => line.name)).size).toBe(chat.length);
+  expect(last).toBe(Math.max(...chat.map((line) => line.wait)));
+  // With nobody left to vote, the vote is over at once.
+  const empty = createCrowd();
+  empty.alive.length = 0;
+  expect(voteLeader([], empty, "sarah")).toBe(0);
 });

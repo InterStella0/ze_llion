@@ -59,6 +59,24 @@ export function chatter(chat: ChatLine[], crowd: Crowd, callouts: Callouts, rari
   if (crowd.doomed.length && random() < 0.6) add(chat, { name: pick(crowd.doomed, random), side: "zombie", text: pick(callouts.infected, random) }, 1.4);
 }
 
+/** How many humans vote a new leader in: from the least to the most. */
+export const LEADER_VOTES: [number, number] = [4, 7];
+
+/**
+ * A Leader answer, as a ZE server's chat greets a player fit to lead: one human after another types the vote for them,
+ * `!vl` and their name, each a different human. Returns in how many seconds the last vote shows; 0 with nobody to vote.
+ */
+export function voteLeader(chat: ChatLine[], crowd: Crowd, name: string, random: () => number = Math.random): number {
+  const who = [...crowd.alive];
+  const [least, most] = LEADER_VOTES;
+  const count = Math.min(who.length, least + Math.floor(random() * (most - least + 1)));
+  for (let i = 0; i < count; i++) {
+    const [voter] = who.splice(Math.floor(random() * who.length), 1);
+    add(chat, { name: voter!, side: "human", text: `!vl ${name}` }, i === 0 ? 0.7 : 0.25 + random() * 0.45);
+  }
+  return Math.max(0, ...chat.map((one) => one.wait));
+}
+
 /** How many lines a Solo floods the chat with: from the least to the most. */
 export const SOLO_SPAM: [number, number] = [5, 10];
 

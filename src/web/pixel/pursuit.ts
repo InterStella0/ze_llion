@@ -7,6 +7,11 @@ import { shotsOf } from "../crowd";
  * What gets the humans away is a right answer: they run on, the further the rarer it is, and the zombies follow at a
  * walk, held off by the shooting. A missed prompt lets them catch the humans, and they stay on them.
  *
+ * No one turns without a zombie on them: for each human to be infected (`prey`) the nearest free one goes for them,
+ * setting off so as to reach them as their line of the feed is due, and bites (`bites`) once it has and it is. Whoever
+ * is bitten turns and joins them (`join`), free to go for the next. Any going faster than a walk bunny hops, as a
+ * zombie does in Counter-Strike: one jump straight into the next as it lands, each a little faster than the last.
+ *
  * Columns are the world's, which the camera moves over: on screen nothing moves while the humans stand.
  */
 export const CHASER_KINDS = ["shambler", "hoodie", "brute", "skeleton", "parasite", "shambler", "demon", "hoodie"] as const;
@@ -26,10 +31,26 @@ export function zombieOf(name: string): ChaserKind {
 /**
  * One zombie: the player it is (null for one with no name yet, before anyone has turned), where it is, where it was as
  * the prompt (or the verdict) began, how far it has walked for its gait, whether it moved this frame, and the seconds
- * into the verdict at which it is shot dead, if it is.
+ * into the verdict at which it is shot dead, if it is. `prey` is the human it goes for; `hop` the seconds into the
+ * jump it is in, null on the ground, and `hops` how many it has made one straight after another.
  */
-export type Chaser = { name: string | null; col: number; from: number; kind: ChaserKind; seed: number; walked: number; moving: boolean; dies: number | null };
-export type Pursuit = { round: number; phase: "ask" | "verdict"; chasers: Chaser[]; made: number };
+export type Chaser = {
+  name: string | null;
+  col: number;
+  from: number;
+  kind: ChaserKind;
+  seed: number;
+  walked: number;
+  moving: boolean;
+  dies: number | null;
+  prey: string | null;
+  hop: number | null;
+  hops: number;
+};
+/** `bites` are this frame's: who was bitten, and by whom. */
+export type Pursuit = { round: number; phase: "ask" | "verdict"; chasers: Chaser[]; made: number; bites: { victim: string; by: string | null }[] };
+/** A human to be infected: their column, and the seconds till their line of the feed is due (0 or less once it is). */
+export type Prey = { name: string; col: number; wait: number };
 
 /** How close behind the hindmost human the foremost comes, and how far each next one is behind the one before. */
 export const REACH = 14;
@@ -46,6 +67,30 @@ const SHOT_EVERY = 0.3;
 const RUSH = 70;
 /** How long one shot dead takes to fade. */
 export const DEATH_FADE = 0.5;
+/** How close behind the left edge of the human it goes for one has to come to bite: on them. */
+export const BITE = 8;
+/**
+ * Going for a human, one bunny hops at `BHOP` columns a second, `BHOP_GAIN` faster each hop after the first, up to
+ * `BHOP_TOP`. Each hop is `HOP_SECONDS` long and `HOP_HEIGHT` rows high at the top; any going faster than `HOP_FROM`
+ * hops, the rush at a miss too.
+ */
+export const BHOP = 90;
+const BHOP_GAIN = 14;
+export const BHOP_TOP = 160;
+export const HOP_SECONDS = 0.42;
+const HOP_HEIGHT = 7;
+const HOP_FROM = 30;
+
+/** How high off the floor one is, in rows. */
+export function liftOf(one: Chaser): number {
+  if (one.hop === null) return 0;
+  const p = Math.min(1, one.hop / HOP_SECONDS);
+  return Math.round(HOP_HEIGHT * 4 * p * (1 - p));
+}
+
+const fresh = (name: string | null, col: number, kind: ChaserKind, seed: number): Chaser => ({
+  name, col, from: col, kind, seed, walked: 0, moving: false, dies: null, prey: null, hop: null, hops: 0,
+});
 
 /** How many come after the humans: a couple at first, more as more have turned. */
 export const chasersFor = (zombies: number) => Math.min(CHASER_KINDS.length, 2 + Math.ceil(zombies / 6));
@@ -67,6 +112,10 @@ export type PursuitState = {
   zombies: string[];
   rear: number;
   off: number;
+  /** Those to be infected, the first to turn first. */
+  prey: Prey[];
+  /** Seconds since the last frame. */
+  dt: number;
 };
 
 export function pursue(was: Pursuit | null, s: PursuitState): Pursuit {
@@ -81,17 +130,19 @@ export function pursue(was: Pursuit | null, s: PursuitState): Pursuit {
     const names = s.zombies.filter((name) => !coming.has(name));
     while (chasers.length < s.size) {
       const name = names.shift() ?? null;
-      chasers.push({ name, col: back, from: back, kind: name ? zombieOf(name) : CHASER_KINDS[made % CHASER_KINDS.length]!, seed: made, walked: 0, moving: false, dies: null });
+      chasers.push(fresh(name, back, name ? zombieOf(name) : CHASER_KINDS[made % CHASER_KINDS.length]!, made));
       made++;
       back -= BEHIND;
     }
-    p = { round: s.round, phase: s.phase, chasers, made };
+    p = { round: s.round, phase: s.phase, chasers, made, bites: [] };
     for (const one of chasers) one.from = one.col;
   }
   if (p.phase !== s.phase) {
     p.phase = s.phase;
     for (const one of p.chasers) one.from = one.col;
   }
+  p.bites = [];
+  hunt(p, s);
   // The foremost first: each has its place behind the one before.
   const order = p.chasers.toSorted((a, b) => b.col - a.col);
   if (s.phase === "verdict" && s.correct) {
@@ -100,19 +151,67 @@ export function pursue(was: Pursuit | null, s: PursuitState): Pursuit {
       if (one.dies === null && i < kills) one.dies = FIRST_SHOT + i * SHOT_EVERY;
     });
   }
+  const prey = new Map(s.prey.map((one) => [one.name, one]));
   order.forEach((one, i) => {
-    const lead = s.rear - REACH - i * SPACING;
-    const target =
-      s.phase === "ask" ? one.from + Math.max(0, lead - one.from) * s.close
-      : s.correct ? Math.min(lead - HELD, one.from + CHASE * s.t)
-      : Math.min(lead, one.from + RUSH * s.t);
-    // Never back the way they came.
     const before = one.col;
-    one.col = Math.max(before, target);
+    const victim = one.prey === null ? undefined : prey.get(one.prey);
+    if (victim) {
+      // It goes for them as fast as it hops, and once on them stays on them till they are due.
+      const speed = Math.min(BHOP_TOP, BHOP + one.hops * BHOP_GAIN);
+      one.col = Math.max(before, Math.min(victim.col - BITE, before + speed * s.dt));
+      if (one.col >= victim.col - BITE - 0.5 && victim.wait <= 0) {
+        p.bites.push({ victim: victim.name, by: one.name });
+        one.prey = null;
+      }
+    } else {
+      const lead = s.rear - REACH - i * SPACING;
+      const target =
+        s.phase === "ask" ? one.from + Math.max(0, lead - one.from) * s.close
+        : s.correct ? Math.min(lead - HELD, one.from + CHASE * s.t)
+        : Math.min(lead, one.from + RUSH * s.t);
+      // Never back the way they came.
+      one.col = Math.max(before, target);
+    }
     one.moving = one.col - before > 1e-3;
     one.walked += one.col - before;
+    hop(one, s.dt > 0 ? (one.col - before) / s.dt : 0, s.dt);
   });
   return p;
+}
+
+/**
+ * Sends free ones after those to be infected, the first to turn first: for each, the nearest free one behind them, once
+ * it has to set off to reach them in time. Each waits for the one before, so they turn in order. One whose human has
+ * turned, or who is shot, is free again.
+ */
+function hunt(p: Pursuit, s: PursuitState) {
+  const wanted = new Set(s.prey.map((one) => one.name));
+  for (const one of p.chasers) if (one.prey !== null && (!wanted.has(one.prey) || one.dies !== null)) one.prey = null;
+  const hunted = new Set(p.chasers.map((one) => one.prey));
+  for (const victim of s.prey) {
+    if (hunted.has(victim.name)) continue;
+    const free = p.chasers.filter((one) => one.prey === null && one.dies === null && one.col <= victim.col).sort((a, b) => b.col - a.col)[0];
+    if (!free || (victim.col - BITE - free.col) / BHOP < victim.wait) break;
+    free.prey = victim.name;
+  }
+}
+
+/** One going `speed` columns a second jumps, and as it lands jumps again while it is still going as fast: a bunny hop. */
+function hop(one: Chaser, speed: number, dt: number) {
+  const going = speed > HOP_FROM;
+  if (one.hop === null) {
+    if (going) one.hop = 0;
+    return;
+  }
+  one.hop += dt;
+  if (one.hop < HOP_SECONDS) return;
+  if (going) {
+    one.hop -= HOP_SECONDS;
+    one.hops++;
+  } else {
+    one.hop = null;
+    one.hops = 0;
+  }
 }
 
 /** The most still coming at once: past it, the newly turned are left behind instead of joining them. */
@@ -121,7 +220,7 @@ export const MOST_CHASERS = 14;
 /** `name`, who has just turned at `col`, joins those coming after the humans, there: says whether there was room. */
 export function join(p: Pursuit, col: number, name: string): boolean {
   if (p.chasers.filter((one) => one.dies === null).length >= MOST_CHASERS) return false;
-  p.chasers.push({ name, col, from: col, kind: zombieOf(name), seed: p.made++, walked: 0, moving: false, dies: null });
+  p.chasers.push(fresh(name, col, zombieOf(name), p.made++));
   return true;
 }
 

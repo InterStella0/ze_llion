@@ -12,9 +12,15 @@ export type How = "zombie" | "skull" | "ak47" | "negev";
 /**
  * A line of the kill feed. `killer` is null for a mother zombie, who turns with no one to infect them, and for a zombie
  * the map kills (`how` "skull"). `wait` is the
- * seconds until it happens, then `age` the seconds since. A human infected (`infected`) is one less.
+ * seconds until it happens, then `age` the seconds since. A human infected (`infected`) is one less. One `chased` turns
+ * only once a zombie has reached them (`bite`), or `CATCH_SECONDS` after their time if none does.
  */
-export type Kill = { killer: string | null; how: How; headshot: boolean; victim: string; infected: boolean; wait: number; age: number };
+export type Kill = { killer: string | null; how: How; headshot: boolean; victim: string; infected: boolean; wait: number; age: number; chased?: boolean };
+
+/** How long past their time one chased waits for a zombie to reach them before they turn anyway. */
+export const CATCH_SECONDS = 5;
+/** Whether a line of the feed is still to happen. */
+export const pending = (kill: Kill) => kill.wait > 0 || !!kill.chased;
 
 export type Crowd = {
   /** Every other, in the order they stand behind the player. */
@@ -57,8 +63,11 @@ export const humansLeft = (crowd: Crowd) => crowd.alive.length + crowd.doomed.le
 
 const pick = <T>(list: T[], random: () => number): T => list[Math.floor(random() * list.length)]!;
 
-/** What an answer of `rarity` points costs the humans, played out in the feed one line after another. */
-export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random) {
+/**
+ * What an answer of `rarity` points costs the humans, played out in the feed one line after another. With the zombies
+ * `chased` after them on a map, each infected turns only once one reaches them: see `bite`.
+ */
+export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random, chased = false) {
   const last = Math.max(0, ...crowd.feed.map((kill) => kill.wait));
   let wait = last + STEP;
   const deaths = Math.round(crowd.alive.length * lossOf(rarity, correct));
@@ -67,7 +76,7 @@ export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () 
     const victim = crowd.alive.pop()!;
     crowd.doomed.push(victim);
     // Who infects them is found as it happens, so that the newly turned infect too.
-    crowd.feed.push({ killer: null, how: "zombie", headshot: false, victim, infected: true, wait, age: 0 });
+    crowd.feed.push({ killer: null, how: "zombie", headshot: false, victim, infected: true, wait, age: 0, ...(chased ? { chased } : {}) });
   }
   const shots = shotsOf(rarity, correct);
   for (let i = 0; i < shots; i++, wait += STEP) {
@@ -111,29 +120,58 @@ export function slay(crowd: Crowd, from: number, within: number) {
 /** The feed moves on: what is due happens, and old lines go. Shots with no zombie yet to shoot, or no human left to fire, never happen. */
 export function tickCrowd(crowd: Crowd, dt: number, random: () => number = Math.random) {
   for (const kill of crowd.feed) {
-    if (kill.wait <= 0) {
+    if (!pending(kill)) {
       kill.age += dt;
       continue;
     }
     kill.wait -= dt;
     if (kill.wait > 0) continue;
-    if (kill.infected) {
-      // The first to turn is a mother zombie, infected by no one.
-      kill.killer = crowd.zombies.length ? pick(crowd.zombies, random) : null;
-      crowd.doomed.splice(crowd.doomed.indexOf(kill.victim), 1);
-      // The player is not one of the others: they never speak in the chat as a zombie.
-      if (kill.victim !== crowd.you) crowd.zombies.push(kill.victim);
-    } else if (kill.how === "skull") {
-      // The map kills the zombies in the order they turned; with none left to kill, the line never happens.
-      const victim = crowd.zombies.find((one) => !crowd.slain.includes(one));
-      if (victim === undefined) kill.age = FEED_SECONDS;
-      else crowd.slain.push((kill.victim = victim));
-    } else if (crowd.zombies.length && crowd.alive.length) {
-      kill.killer = pick(crowd.alive, random);
-      kill.victim = pick(crowd.zombies, random);
-    } else kill.age = FEED_SECONDS;
+    // One chased waits for the zombie coming for them, but not for ever.
+    if (kill.chased && kill.wait > -CATCH_SECONDS) continue;
+    happen(crowd, kill, random);
   }
   crowd.feed = crowd.feed.filter((kill) => kill.age < FEED_SECONDS);
+}
+
+/**
+ * A zombie (`by`, null for one with no name) has reached `victim`, who is chased and due: they turn now, infected by it.
+ * Says whether they did; one not yet due waits with the zombie on them.
+ */
+export function bite(crowd: Crowd, victim: string, by: string | null, random: () => number = Math.random): boolean {
+  const kill = crowd.feed.find((one) => one.infected && one.chased && one.victim === victim && one.wait <= 0);
+  if (!kill) return false;
+  happen(crowd, kill, random, by);
+  return true;
+}
+
+/** Nothing comes after the humans any more: each still chased turns at their time, or now if it has gone. */
+export function release(crowd: Crowd, random: () => number = Math.random) {
+  for (const kill of crowd.feed) {
+    if (!kill.chased) continue;
+    if (kill.wait <= 0) happen(crowd, kill, random);
+    else delete kill.chased;
+  }
+}
+
+/** A line of the feed happens. A zombie that is one of them (`by`) is who infects; else one is picked. */
+function happen(crowd: Crowd, kill: Kill, random: () => number, by?: string | null) {
+  delete kill.chased;
+  kill.wait = Math.min(kill.wait, 0);
+  if (kill.infected) {
+    // The first to turn is a mother zombie, infected by no one.
+    kill.killer = by && crowd.zombies.includes(by) ? by : crowd.zombies.length ? pick(crowd.zombies, random) : null;
+    crowd.doomed.splice(crowd.doomed.indexOf(kill.victim), 1);
+    // The player is not one of the others: they never speak in the chat as a zombie.
+    if (kill.victim !== crowd.you) crowd.zombies.push(kill.victim);
+  } else if (kill.how === "skull") {
+    // The map kills the zombies in the order they turned; with none left to kill, the line never happens.
+    const victim = crowd.zombies.find((one) => !crowd.slain.includes(one));
+    if (victim === undefined) kill.age = FEED_SECONDS;
+    else crowd.slain.push((kill.victim = victim));
+  } else if (crowd.zombies.length && crowd.alive.length) {
+    kill.killer = pick(crowd.alive, random);
+    kill.victim = pick(crowd.zombies, random);
+  } else kill.age = FEED_SECONDS;
 }
 
 /** The others still standing, those about to turn among them, in the order they stand. */
@@ -143,7 +181,7 @@ export function stillHuman(crowd: Crowd): string[] {
 }
 
 /** The lines of the feed that have happened, oldest first. */
-export const shown = (crowd: Crowd) => crowd.feed.filter((kill) => kill.wait <= 0 && kill.age < FEED_SECONDS);
+export const shown = (crowd: Crowd) => crowd.feed.filter((kill) => !pending(kill) && kill.age < FEED_SECONDS);
 
 /** The others' names for a dive, from the server; none if it does not answer soon. */
 export async function fetchNames(): Promise<string[]> {

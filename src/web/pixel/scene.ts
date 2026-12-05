@@ -2,21 +2,22 @@ import { DEATH_SECONDS, MAX_HEARTS, MAX_PLAYERS, PAUSE_SECONDS, START_HEARTS, ty
 import { METERS_PER_POINT, TIERS } from "../../shared/types";
 import { ZONES, formatMeters, lightOf } from "../depth";
 import { t } from "../language";
-import { ascentSeconds, fullAir, humansWon, type Game, type Lamp } from "../state";
+import { ascentSeconds, fullAir, humansWon, leads, type Game, type Lamp } from "../state";
 import { Ambient } from "./creatures";
 import { FONTS, descent, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, type Frame, type Light } from "./frame";
 import { TRIGGER_UNPRESSED, drawPressedTrigger, triggerLight } from "./triggers";
 import { SUITS, WORN, over } from "./suits";
-import { humansLeft, shown, stillHuman, type Crowd } from "../crowd";
+import { bite, humansLeft, pending, shown, stillHuman, type Crowd } from "../crowd";
 import { ZOMBIES } from "./zombies";
 import { drawFeed } from "./feed";
 import { mapSays, shownChat, someoneSays } from "../chat";
 import { drawChat } from "./chatbox";
-import { chasersFor, deathFade, join, pursue, zombieOf, type Pursuit, type PursuitState } from "./pursuit";
+import { chasersFor, deathFade, join, liftOf, pursue, zombieOf, type Prey, type Pursuit, type PursuitState } from "./pursuit";
 import { tierGlow, tierInk, tierNote } from "./tiers";
-import { drawBackdrop, riseAt, todaysTheme, type GateState, type Theme } from "./themes";
-import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, LEADER_INK, beam, drawLeaderGlow, humanGlow, humanRows, humanWalk, isLeader, standing, walkRows } from "./people";
+import { drawBackdrop, riseAt, surfaceAt, todaysTheme, type GateState, type Theme } from "./themes";
+import type { Surface } from "../sfx";
+import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, LEADER_INK, STEP, beam, drawLeaderGlow, humanGlow, humanRows, humanWalk, isLeader, standing, walkRows } from "./people";
 import { drawCrown, drawMark, drawMuted } from "./ui";
 
 /**
@@ -50,14 +51,20 @@ const GLANCE_LINE = 28;
  * `RUN_ON` seconds; the screen goes dark for `CUT` either side of the cut to the ramp, which comes into view with the
  * player `RAMP_LEAD` columns before its top; `RAMP_UP` seconds later the player stops `RAMP_STOP` columns before the
  * bunker's end wall, and the humans turn to hold it. A ramp within `RAMP_NEAR` columns is run all the way to, with no cut.
- * If too few humans are left to hold it, the door stays open.
+ * If too few humans are left to hold it, the door stays open. Once it is shut the base is nuked (`NUKE_AT` seconds into
+ * the hold): the screen fades in to white and back out over `nukeFlash`, and the zombies are gone.
  */
 const RUN_ON = 1.1;
 const RUN_ON_COLUMNS = 120;
 const CUT = 0.3;
 const RAMP_UP = 2.2;
-const BUNKER_WAIT = 1.2;
+// Held long enough for the base's countdown to the nuke (see `nuke` in sound.ts).
+const BUNKER_WAIT = 3.5;
 const BUNKER_SHUT = 1.2;
+/** As the door is shut, as the feed's lines of the zombies killed by the map start (`SLAIN_FROM` in state.ts). */
+const NUKE_AT = BUNKER_WAIT + BUNKER_SHUT;
+/** How white the screen is `t` seconds after the nuke: in over 0.3 s, held, and out by 2.5 s. */
+export const nukeFlash = (t: number) => (t < 0 ? 0 : t < 0.3 ? t / 0.3 : t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 1.8));
 const RAMP_LEAD = 120;
 const RAMP_STOP = 22;
 const RAMP_NEAR = 360;
@@ -72,8 +79,8 @@ const ZOMBIE_SPEED = 40;
 
 /** The end of a dive on a map, `t` seconds in: see `RUN_ON`. `chase` is how long the zombies have been coming. */
 type Escape = { camera: number; dark: number; hold: number; chase: number; top: number };
-/** `walked` is how far one still coming has come, for its walk; one held back has none. */
-type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number; walked: number | null; fade?: number };
+/** `walked` is how far one still coming has come, for its walk; one held back has none. `lift` is how high it has jumped. */
+type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number; walked: number | null; fade?: number; lift?: number };
 
 /**
  * Where the camera is `t` seconds into the end of a dive that stopped at column `from`, how dark the cut makes the
@@ -116,6 +123,10 @@ const CROWD_WALK = 55;
 const CROWD_STILL = 3;
 /** How long one who has turned is seen as a zombie before they are left behind. */
 const TURNED_SECONDS = 2;
+/** Columns walked between one foot down and the other: half a walk cycle. */
+const FOOTFALL = 3 * STEP;
+/** The frame of its walk a zombie holds through a bunny hop. */
+const HOP_STRIDE = 1;
 const nameHash = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
 /** World columns count right from the diver's place at 0 m. The way in, the start of every line, is just left of it. */
 const START_COL = -34;
@@ -150,7 +161,8 @@ const TITLE_GAP = 14;
 const LANTERN = [".rRo.", "rRRRo", ".aca.", "accca", ".aca.", "rRRRo", ".rRo."];
 const LANTERN_OUT = [".rrR.", "rrrrR", ".434.", "43334", ".434.", "rrrrR", ".rrR."];
 const LANTERN_CALLED = [".rrR.", "rrrrR", ".xxx.", "xxcxx", ".xxx.", "rrrrR", ".rrR."];
-const ARROW = ["77777", ".777.", "..7.."];
+/** The forward sign after the key that goes on, as "»" on a ZE round's banner. */
+const FORWARD = ["7.7..", ".7.7.", "..7.7", ".7.7.", "7.7.."];
 const UP = ["..6..", ".666.", "66666"];
 const DOWN = ["66666", ".666.", "..6.."];
 const LEFT = ["..6", ".66", "666", ".66", "..6"];
@@ -198,6 +210,8 @@ export type Crew = {
   /** Metres. */
   depth: number;
   lamps?: Lamp[];
+  /** Whether they lead the round; without it, whether their answers have made them its leader. */
+  leader?: boolean;
   depthLabel?: boolean;
   hearts?: number;
   /** Hauled up in "longest". */
@@ -532,6 +546,22 @@ export class Scene {
   focus = { x: 0, y: 0 };
   /** How starved of air the diver is, from 0 (fine) to 1 (out). */
   panic = 0;
+  /**
+   * What a round on a map sounds like, for the sound to hear: counts that only go up, of the humans' footfalls, the
+   * foremost zombie's, shots and lasers fired, zombies shot dead and gates set off; how many zombies are walking, how far
+   * the bunker's floor door has shut, and whether this is a map at all. `ground` is what the floor under the humans is
+   * made of, `rot` under the foremost walking zombie.
+   */
+  noise: { map: boolean; steps: number; shuffles: number; walkers: number; shots: number; lasers: number; kills: number; infections: number; gates: number; door: number; ground: Surface; rot: Surface } = {
+    map: false, steps: 0, shuffles: 0, walkers: 0, shots: 0, lasers: 0, kills: 0, infections: 0, gates: 0, door: 0, ground: "metal", rot: "metal",
+  };
+  /** Columns the humans have walked, the foremost walking zombie's last footfall, each shooter's last shot, and the zombies heard shot dead. */
+  private walkedFar = 0;
+  private shuffle: { seed: number; step: number } | null = null;
+  private shotAt = new Map<number, number>();
+  private killed = new Set<string>();
+  /** Those of the crowd heard turning (`noise.infections`), while they are still seen as zombies. */
+  private screamed = new Set<string>();
 
   /** For the player whose air it is, not for those who watch. */
   get alarm(): number {
@@ -582,6 +612,7 @@ export class Scene {
           const key = `${run}:${gate.section}`;
           if (to >= trigger && !this.gates.has(key)) {
             this.gates.set(key, { at: time, trigger });
+            if (!this.gatesShown) this.noise.gates++;
             // The map says what the gate is doing, and someone tells the others to wait for it.
             if (!crew && !this.gatesShown) {
               mapSays(game.chat, t().chat.maps[theme.id].gates[theme.gates.indexOf(gate)] ?? "");
@@ -636,6 +667,11 @@ export class Scene {
     const camera = colOf(this.depth);
     const scroll = camera - this.camera;
     this.camera = camera;
+    // On a map what the camera moves the humans walked: a walk cycle is 6 frames of `STEP` columns, two feet down; a cut is no walk.
+    this.noise.map = !!theme;
+    if (theme && Math.abs(scroll) <= 40) this.walkedFar += Math.abs(scroll);
+    this.noise.steps = Math.floor(this.walkedFar / FOOTFALL);
+    if (theme) this.noise.ground = surfaceAt(theme, camera + 10 - startCol);
     if (theme && !this.escaping) {
       // A gate is set off again once every human is back before it, as at the start of a new dive.
       const furthest = Math.max(middle(this.depth), ...(crew ?? []).map((diver) => middle(this.shown.get(diver.name) ?? 0)));
@@ -672,27 +708,33 @@ export class Scene {
     const fell = !!ending && !humansWon(game);
     // The floor door's leading edge, as it slides from the top of the ramp back over the opening: the zombies are shoved before it.
     const shut = ending ? bunkerShut() : 0;
+    // Seconds since the nuke went off, once the humans hold the bunker; on the end screen it is long over.
+    const nuked = ending && humansWon(game) ? (game.phase === "done" ? Infinity : ending.hold - NUKE_AT) : -Infinity;
     const door = ending && shut > 0 ? screenX(ending.top - Math.round((theme!.ramp.run - theme!.ramp.under) * shut)) : Infinity;
-    const horde = ending ? this.horde(ending, screenX(ending.top), screenX(ending.top + theme!.ramp.to - theme!.ramp.from - theme!.ramp.run), door, fell, time) : [];
+    // Under the white the zombies are gone.
+    const horde = ending && nuked < 0.3 ? this.horde(ending, screenX(ending.top), screenX(ending.top + theme!.ramp.to - theme!.ramp.from - theme!.ramp.run), door, fell, time) : [];
     const overrun = fell && horde.length ? Math.max(...horde.map((one) => one.x)) + 8 : -Infinity;
     // The humans shoot down the ramp till the door is shut over it.
     const shooting = turned && !fell && shut < 1;
     // The ramp has fallen once the zombies are over its top.
     this.overrun = overrun > (ending ? screenX(ending.top) : Infinity);
     // Before the end, the zombies come after the humans as the air runs out; a right answer gets the humans away.
-    const chase = theme && !crew && !ending && !this.lobby && (game.phase === "ask" || game.phase === "verdict") && game.prompts[game.round] ? this.chaseState(game, colAt(this.rear), colAt(-30)) : null;
+    const chase = theme && !crew && !ending && !this.lobby && (game.phase === "ask" || game.phase === "verdict") && game.prompts[game.round] ? this.chaseState(game, colAt(this.rear), colAt(-30), this.prey(game.crowd, (dx) => colAt(diverX + dx)), dt) : null;
     this.pursuit = chase ? pursue(this.pursuit, chase) : null;
     if (!this.pursuit) this.joined.clear();
+    // Whoever a zombie has reached turns there and then, infected by it.
+    for (const { victim, by } of this.pursuit?.bites ?? []) bite(game.crowd, victim, by);
     const chasers: Attacker[] = [];
     for (const one of chase ? this.pursuit!.chasers : []) {
       const fade = deathFade(one, chase!.t, chase!.phase);
       const x = Math.round(screenX(one.col));
       if (fade >= 1 || x < -24 || x > W) continue;
-      chasers.push({ x, kind: one.kind, seed: one.seed, walked: one.moving ? one.walked : null, fade });
+      chasers.push({ x, kind: one.kind, seed: one.seed, walked: one.moving ? one.walked : null, fade, lift: liftOf(one) });
     }
     // The hindmost humans shoot at those in sight, which only makes them flinch as they come on.
     const targets = chasers.filter((one) => !one.fade && one.x > -12);
     const fighting = targets.length > 0;
+    this.listen(chasers, horde, shut, chase ? this.pursuit!.round : null, (x) => (theme ? surfaceAt(theme, colAt(x) + 10 - startCol) : "metal"));
     for (const one of targets) one.x -= Math.round(3 * Math.abs(Math.sin(time * 7 + one.seed * 1.9)));
     /** The way in, where every line starts: what is hauled back goes out of sight through it. */
     const gate = screenX(startCol);
@@ -731,7 +773,7 @@ export class Scene {
 
     // A chaos diver whose air ran out has a dead lantern.
     const members: Crew[] = crew?.map((diver) => ({ ...diver, slot: this.slots.get(diver.name) ?? diver.slot })) ?? [
-      { slot: 0, suit: this.suit, name: "", lit: game.phase !== "lost", focus: true, depth: game.depth, lamps: game.lamps },
+      { slot: 0, suit: this.suit, name: "", lit: game.phase !== "lost", focus: true, depth: game.depth, lamps: game.lamps, leader: leads(game) },
     ];
     // In a dive a diver is as far along as they have gone; in a room before one, each has a place along the way in.
     const lineX = (slot: number, depth: number) => Math.round(screenX(colOf(depth)) + slot * this.gap * this.spread);
@@ -761,7 +803,7 @@ export class Scene {
       const stood = standing(diver.suit, x, y + FEET, rows);
       const { top } = stood;
       const hand = turned ? { x: 2 * x + rows[0]!.length - 4 - stood.hand.x, y: stood.hand.y } : stood.hand;
-      return { ...diver, x, y, bob, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, leader: isLeader(diver.lamps ?? []), lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
+      return { ...diver, x, y, bob, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, leader: diver.leader ?? isLeader(diver.lamps ?? []), lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
     });
     const lamps = lines.flatMap((line) => line.lamps);
     // Without the bob, or the top of the dock would bob with the divers.
@@ -1365,6 +1407,12 @@ export class Scene {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ending.dark >= 1 || dither(x, y, ending.dark)) frame.put(x, y, 0);
       for (const one of lights) one.strength *= 1 - ending.dark;
     }
+    const flash = nukeFlash(nuked);
+    if (flash > 0) {
+      frame.emit = Math.round(220 * flash);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (flash >= 1 || dither(x, y, flash)) frame.put(x, y, 16);
+      frame.emit = 0;
+    }
     // The map as it stands under the words, which the end screen dims behind it.
     if (this.world.length !== frame.color.length) this.world = new Uint8Array(frame.color.length);
     this.world.set(frame.color);
@@ -1409,8 +1457,14 @@ export class Scene {
       this.crowdAt.set(name, { dx, row, walked: (at?.walked ?? nameHash(name) % 9) + Math.abs(over), way });
     });
     this.crowdPlaces = people.map((name) => this.crowdAt.get(name)!.dx);
-    const turnedAge = new Map(crowd.feed.filter((kill) => kill.infected && kill.wait <= 0 && kill.age < TURNED_SECONDS).map((kill) => [kill.victim, kill.age]));
+    const turnedAge = new Map(crowd.feed.filter((kill) => kill.infected && !pending(kill) && kill.age < TURNED_SECONDS).map((kill) => [kill.victim, kill.age]));
     for (const name of this.crowdAt.keys()) if (!people.includes(name) && !turnedAge.has(name)) this.crowdAt.delete(name);
+    // Each who turns is heard as they do; one already turned when first seen is not.
+    for (const [name, age] of turnedAge) if (!this.screamed.has(name)) {
+      this.screamed.add(name);
+      if (age < 0.5) this.noise.infections++;
+    }
+    for (const name of this.screamed) if (!turnedAge.has(name)) this.screamed.delete(name);
     const hushed = frame.hushed;
     let rear = Infinity;
     const hands: { x: number; y: number; at: number }[] = [];
@@ -1454,8 +1508,19 @@ export class Scene {
   /** The humans who have turned and joined it. */
   private joined = new Set<string>();
 
+  /**
+   * Those of the crowd to be infected as a zombie reaches them, the first to turn first, where they stood last frame:
+   * `colOf` is the column of a left edge `dx` from the player's.
+   */
+  private prey(crowd: Crowd, colOf: (dx: number) => number): Prey[] {
+    return crowd.feed.flatMap((kill) => {
+      const at = kill.infected && kill.chased ? this.crowdAt.get(kill.victim) : undefined;
+      return at ? [{ name: kill.victim, col: colOf(at.dx), wait: kill.wait }] : [];
+    });
+  }
+
   /** How the pursuit stands: `rear` is the column of the hindmost human, `off` one just off the left of the screen. */
-  private chaseState(game: Game, rear: number, off: number): PursuitState {
+  private chaseState(game: Game, rear: number, off: number, prey: Prey[], dt: number): PursuitState {
     const verdict = game.phase === "verdict";
     const played = game.swarm?.played;
     const rarity = played ? played.scored.reduce((sum, one) => sum + one.points, 0) : (game.result?.rarity ?? 0);
@@ -1470,6 +1535,8 @@ export class Scene {
       zombies: game.crowd.zombies,
       rear,
       off,
+      prey,
+      dt,
     };
   }
 
@@ -1501,12 +1568,16 @@ export class Scene {
   }
 
   private drawHorde(frame: Frame, horde: Attacker[], floor: number, sink: (left: number) => number, time: number) {
-    for (const { x, kind, seed, walked, fade } of horde) {
+    for (const { x, kind, seed, walked, fade, lift = 0 } of horde) {
       const zombie = ZOMBIES[kind];
-      const going = walked !== null ? walkRows(zombie.walk, walked + seed * 3) : zombie.frames[Math.floor(time * zombie.fps + seed * 3) % zombie.frames.length]!;
+      // In the air its legs keep to one stride.
+      const going =
+        lift > 0 ? zombie.walk[HOP_STRIDE % zombie.walk.length]!
+        : walked !== null ? walkRows(zombie.walk, walked + seed * 3)
+        : zombie.frames[Math.floor(time * zombie.fps + seed * 3) % zombie.frames.length]!;
       // One shot dead fades.
       const rows = faded(going, fade ?? 0);
-      frame.sprite(rows, x, floor + sink(x) - rows.length, zombie.glow);
+      frame.sprite(rows, x, floor + sink(x) - lift - rows.length, zombie.glow);
     }
   }
 
@@ -1521,6 +1592,14 @@ export class Scene {
     const period = 0.26 + (n % 3) * 0.05;
     const p = (time / period + n * 0.37) % 1;
     const [tx, ty] = [target.x + 14, floor + sink(target.x) - 15 + (n % 5)];
+    // Each wrap of `p` is a new shot.
+    const shot = Math.floor(time / period + n * 0.37);
+    const key = laser ? -1 - n : n;
+    if (this.shotAt.get(key) !== shot) {
+      this.shotAt.set(key, shot);
+      if (laser) this.noise.lasers++;
+      else this.noise.shots++;
+    }
     const emit = frame.emit;
     frame.emit = 255;
     const sx = Math.round(hand.x + (tx - hand.x) * p);
@@ -1544,6 +1623,33 @@ export class Scene {
     }
     frame.emit = emit;
     return lights;
+  }
+
+  /**
+   * Counts the zombies' footfalls and deaths for `noise`. Only the foremost walking zombie's feet are counted, as the
+   * nearest the humans and loudest; the rest only make it louder (`walkers`). `round` is the pursuit's, null without one.
+   */
+  private listen(chasers: Attacker[], horde: Attacker[], shut: number, round: number | null, groundAt: (x: number) => Surface) {
+    const walking = [...chasers, ...horde].filter((one) => one.walked !== null && !one.fade);
+    this.noise.walkers = walking.length;
+    const front = walking.reduce<Attacker | null>((a, b) => (a && a.x >= b.x ? a : b), null);
+    // One in the air puts no foot down till it lands, which is heard as one.
+    if (front?.lift) this.noise.rot = groundAt(front.x);
+    else if (front) {
+      const step = Math.floor(front.walked! / FOOTFALL);
+      if (this.shuffle && this.shuffle.seed === front.seed && this.shuffle.step !== step) this.noise.shuffles++;
+      this.shuffle = { seed: front.seed, step };
+      this.noise.rot = groundAt(front.x);
+    } else this.shuffle = null;
+    if (round === null) this.killed.clear();
+    for (const one of chasers) {
+      const key = `${round}:${one.seed}`;
+      if (one.fade && !this.killed.has(key)) {
+        this.killed.add(key);
+        this.noise.kills++;
+      }
+    }
+    this.noise.door = shut;
   }
 
   /** `keep` is where a diver may go from one depth towards another: on a map, a gate holds them back. */
@@ -2017,7 +2123,7 @@ function held(game: Game): number {
 function drawKey(frame: Frame, x: number, y: number, label: string, touch: boolean) {
   if (touch) {
     const end = drawText(frame, FONTS.tiny, label, x + 4, y + 3, 7);
-    frame.sprite(ARROW, end + 3, y + 4);
+    frame.sprite(FORWARD, end + 3, y + 4);
     const right = end + 11;
     for (let i = x + 1; i < right; i++) {
       frame.put(i, y, 6);
@@ -2041,7 +2147,7 @@ function drawKey(frame: Frame, x: number, y: number, label: string, touch: boole
   }
   drawText(frame, FONTS.tiny, "Enter", x + 3, y + 2, 7);
   const end = drawText(frame, FONTS.tiny, label, x + wide + 5, y + 2, 7);
-  frame.sprite(ARROW, end + 3, y + 4);
+  frame.sprite(FORWARD, end + 3, y + 3);
   return end + 8;
 }
 

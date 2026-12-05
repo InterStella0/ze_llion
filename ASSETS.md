@@ -16,6 +16,7 @@ Copyright © 2026 seria:
 - `src/web/pixel/creatures.ts`: the sea creatures drawn in code
 - `src/web/pixel/icons.ts`: the icons
 - `src/web/sound.ts`: every sound and the music
+- `src/web/sfx.ts`: the bank of sounds rendered into samples (footsteps, gunshots, the reload, the scream as a human turns, the panel's buttons)
 - `design/brand/helmet.ts`: the logo
 - `src/web/pixel/humans.ts`: the humans
 - `design/humans/`: the scripts that draw the humans, and their previews
@@ -39,6 +40,12 @@ Copyright © 2026 NekuMeow:
 `src/web/pixel/fanart.ts`, `design/fanart/` and the troll and brawler previews in `design/walk/previews/` draw
 characters that belong to other people: the trollface and Tifa Lockhart. Nothing above reserves them, and the rights
 to the characters stay with their owners.
+
+## Map sounds
+
+`src/web/sounds/mars/` holds sounds of the map ze_mars_escape, played as the base is nuked at the end of a round
+(`src/web/sounds/mars.ts`). They are not ze_llion's: nothing above reserves them, the AGPL does not cover them, and the
+rights to them stay with their owners.
 
 ## Name and logo
 

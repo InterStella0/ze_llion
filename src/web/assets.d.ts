@@ -3,3 +3,9 @@ declare module "*.woff2" {
   const url: string;
   export default url;
 }
+
+// So is a sound file.
+declare module "*.mp3" {
+  const url: string;
+  export default url;
+}

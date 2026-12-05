@@ -4,7 +4,7 @@ import { showDevMenu } from "./devmenu";
 import { connect, glancing, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
-import { createGame, keepCard, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
+import { createGame, keepCard, leave, lostDive, nameThePlayer, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
 import { createCrowd, cull } from "./crowd";
 import { AccountPanel } from "./pixel/account";
 import { AdminPanel } from "./pixel/admin";
@@ -87,8 +87,11 @@ const takeKeys = () => {
 };
 takeKeys();
 // The panel stays until the prompts have come, so the title does not show in between. Says whether the dive began.
+/** The humans call the player by their account's name, or else their Discord's. */
+const callPlayer = () => nameThePlayer(account.account?.username ?? account.discordName?.trim() ?? null);
 const dive = (kind: Kind, packs?: Chosen) => {
   input.focus();
+  callPlayer();
   return ui.wait(start(game, packs, kind)).then((started) => {
     if (started) ui.close();
     return started;
@@ -111,6 +114,7 @@ const loadDaily = () => {
 };
 const diveDaily = () => {
   input.focus();
+  callPlayer();
   void ui.wait(startDaily(game)).then((started) => started && ui.close());
 };
 const dailyNote = () => {

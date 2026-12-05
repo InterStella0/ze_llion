@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { LANGUAGES, wordsIn } from "../../../shared/language";
 import { PALETTE } from "../frame";
 import { CLIMB, COLORS, LEVEL, RAISE, RAMP, SECTION, SHAFT, STAIRS, UPSTAIRS, drawSection } from "./mars";
-import { BASE_COLORS, THEMES, riseAt, themeOf } from ".";
+import { SURFACES } from "../../sfx";
+import { BASE_COLORS, THEMES, riseAt, surfaceAt, themeOf } from ".";
 
 test("the themes' colours come after the game's 22, each theme's void being the game's own", () => {
   expect(PALETTE).toHaveLength(BASE_COLORS + THEMES.reduce((sum, theme) => sum + theme.colors.length - 1, 0));
@@ -79,4 +80,28 @@ test("the bunker's floor door slides across the ramp's opening, from open to shu
   const steel = COLORS.findIndex(([name]) => name === "S5");
   expect(drawSection(7, height, ground, 0).color[floor * 240 + x]).not.toBe(steel);
   expect(drawSection(7, height, ground, 1).color[floor * 240 + x]).toBe(steel);
+});
+
+test("a map's floors name the game's own surfaces, in order, from its way in", () => {
+  for (const theme of THEMES) {
+    expect(theme.surfaces[0]!.from).toBe(0);
+    for (const [i, one] of theme.surfaces.entries()) {
+      expect(SURFACES).toContain(one.surface);
+      if (i) expect(one.from).toBeGreaterThan(theme.surfaces[i - 1]!.from);
+    }
+  }
+});
+
+test("the Mars base's footsteps go with its floors, and again on its next run", () => {
+  const mars = THEMES.find((theme) => theme.id === "mars")!;
+  const length = SECTION * mars.sections;
+  const at = (along: number) => [surfaceAt(mars, along), surfaceAt(mars, along + length)];
+  expect(at(20)).toEqual(["metal", "metal"]);
+  expect(at(SECTION + 100)).toEqual(["dirt", "dirt"]);
+  expect(at(STAIRS.from + 4)).toEqual(["grate", "grate"]);
+  expect(at(3 * SECTION + 100)).toEqual(["concrete", "concrete"]);
+  expect(at((SHAFT.from + SHAFT.to) / 2)).toEqual(["grate", "grate"]);
+  expect(at(6 * SECTION + 100)).toEqual(["tile", "tile"]);
+  expect(at(RAMP.from + 10)).toEqual(["metal", "metal"]);
+  expect(at(RAMP.to)).toEqual(["concrete", "concrete"]);
 });
