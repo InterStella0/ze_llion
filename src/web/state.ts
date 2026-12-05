@@ -5,7 +5,7 @@ import { freshHold, holdOn, type Hold } from "./hold";
 import { t } from "./language";
 import { todaysTheme } from "./pixel/themes";
 import { tierOf } from "./pixel/tiers";
-import { METERS_PER_POINT, TIERS, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
+import { METERS_PER_POINT, TIERS, metersOf, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
 
 /** Seconds of air the diver has for each prompt. Wrong answers can be retried until it runs out. */
 export const AIR_SECONDS = 25;
@@ -19,9 +19,10 @@ export const LOST_SECONDS = 7.5;
 export type Lamp = { depth: number; lit: boolean; rarity: number };
 /**
  * In a swarm, `answers` are all the right answers to the prompt, the rarest first, `answer` the rarest, and `rarity` their
- * points in all. `suits` are those its right answers unlock. A right answer outside a swarm has the seconds of air it `took` and those `left`.
+ * points in all. `suits` are those its right answers unlock. A right answer outside a swarm has the seconds of air it `took` and those `left`,
+ * and the `meters` it took the humans, its quickness among them (`metersOf`).
  */
-export type Result = { answer: string; rarity: number; correct: boolean; answers?: string[]; suits?: number[]; took?: number; left?: number };
+export type Result = { answer: string; rarity: number; correct: boolean; answers?: string[]; suits?: number[]; took?: number; left?: number; meters?: number };
 /**
  * A chaos dive opens with the diver being dropped off ("drop"). After the last verdict the diver is hauled up ("ascent");
  * at the surface the end screen opens ("done"). A chaos dive ends at the first prompt whose air runs out: the signal is
@@ -237,9 +238,11 @@ async function attempt(game: Game) {
   if (game.prompts[game.round] !== prompt) return;
   game.judging = null;
   if (verdict.answer !== null) {
-    game.depth += verdict.rarity * METERS_PER_POINT;
+    // The sooner it is given, the further it takes the humans.
+    const meters = metersOf(verdict.rarity, game.air, fullAir(game));
+    game.depth += meters;
     game.lamps.push({ depth: game.depth, lit: true, rarity: verdict.rarity });
-    const air = { took: fullAir(game) - game.air, left: game.air };
+    const air = { took: fullAir(game) - game.air, left: game.air, meters };
     finish(game, { answer: verdict.answer, rarity: verdict.rarity, correct: true, ...(verdict.suit === undefined ? {} : { suits: [verdict.suit] }), ...air });
   } else if (game.air <= 0) {
     fail(game);

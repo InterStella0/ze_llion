@@ -104,7 +104,9 @@ test("a lit lamp takes the diver deeper, and everyone sees the verdict for a pau
   const { dive: d, clock, view } = dive([1, 2]);
   await d.answer(1, "Green");
   expect(view().verdict).toEqual({ answer: "Green", rarity: 60 });
-  expect(view().divers[0]).toMatchObject({ id: 1, depth: 660, lamps: [{ depth: 660, lit: true }] });
+  // Given at once, half again as far.
+  expect(view().gained).toBe(990);
+  expect(view().divers[0]).toMatchObject({ id: 1, depth: 990, lamps: [{ depth: 990, lit: true }] });
   expect(view().taken).toEqual(["Green"]);
   expect(view().running).toBe(false);
   await clock.pass(PAUSE_SECONDS - 0.1);
@@ -136,7 +138,8 @@ test("a wrong answer is said, and the diver tries again with the air that is lef
   expect(view().running).toBe(true);
   expect(view().air).toBe(AIR - 3);
   await d.answer(1, "blue");
-  expect(view().divers[0]!.depth).toBe(330);
+  // Given with 7 of its 10 seconds left: the sooner, the further.
+  expect(view().divers[0]!.depth).toBe(Math.round(330 * (1 + 0.5 * ((AIR - 3) / AIR))));
 });
 
 test("the air stands still while the live judge rules", async () => {
@@ -219,14 +222,14 @@ test("after the last prompt the dive ends with every diver's depth, place, point
   expect(ended).toEqual([
     [
       {
-        id: 1, depth: 110 + 935, won: false, place: 2, points: 95, outAt: null,
-        lamps: [{ depth: 110, lit: true, rarity: 10 }, { depth: 1045, lit: true, rarity: 85 }],
-        said: [{ prompt: flag, answer: "Red", rarity: 10, took: 0, left: AIR }, { prompt: sky, answer: "Grey", rarity: 85, took: 0, left: AIR }],
+        id: 1, depth: 165 + 1403, won: false, place: 2, points: 95, outAt: null,
+        lamps: [{ depth: 165, lit: true, rarity: 10 }, { depth: 1568, lit: true, rarity: 85 }],
+        said: [{ prompt: flag, answer: "Red", rarity: 10, took: 0, left: AIR, meters: 165 }, { prompt: sky, answer: "Grey", rarity: 85, took: 0, left: AIR, meters: 1403 }],
       },
       {
-        id: 2, depth: 330 + 1100, won: true, place: 1, points: 130, outAt: null,
-        lamps: [{ depth: 330, lit: true, rarity: 30 }, { depth: 1430, lit: true, rarity: 100 }],
-        said: [{ prompt: flag, answer: "Blue", rarity: 30, took: 0, left: AIR }, { prompt: sky, answer: "Azure", rarity: 100, took: 0, left: AIR }],
+        id: 2, depth: 495 + 1650, won: true, place: 1, points: 130, outAt: null,
+        lamps: [{ depth: 495, lit: true, rarity: 30 }, { depth: 2145, lit: true, rarity: 100 }],
+        said: [{ prompt: flag, answer: "Blue", rarity: 30, took: 0, left: AIR, meters: 495 }, { prompt: sky, answer: "Azure", rarity: 100, took: 0, left: AIR, meters: 1650 }],
       },
     ],
   ]);
@@ -328,8 +331,8 @@ test("in longest, when the prompts run out the deepest of those still in wins", 
   }
   expect(ended[0]!.map(({ id, depth, won, place, outAt }) => ({ id, depth, won, place, outAt }))).toEqual([
     { id: 1, depth: 0, won: false, place: 3, outAt: 2 },
-    { id: 2, depth: 330 + 935, won: true, place: 1, outAt: null },
-    { id: 3, depth: 110 + 660, won: false, place: 2, outAt: null },
+    { id: 2, depth: 495 + 1403, won: true, place: 1, outAt: null },
+    { id: 3, depth: 165 + 990, won: false, place: 2, outAt: null },
   ]);
   expect(ended[0]![0]!.said).toEqual([
     { prompt: "Name a colour of a flag", answer: null, rarity: 0 },

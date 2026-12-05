@@ -129,6 +129,8 @@ export const en = {
     inAll: (gain: string) => `${gain} in all`,
     watcher: "Watching",
     takenAnswer: "taken",
+    /** Under a right answer's gain, what its quickness added to it. */
+    quick: (gain: string) => `${gain} quick`,
     noLight: "Missed",
     outOfAir: "Out of ammo",
     endDive: "End the round",

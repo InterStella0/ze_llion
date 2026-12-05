@@ -73,6 +73,17 @@ export const OTHER_HUMANS = HUMANS_AT_START - 1;
 
 /** A correct answer scores its rarity in points; each point is this many metres. */
 export const METERS_PER_POINT = 11;
+/** How much further a right answer takes the humans given at once than at the last moment: half again. */
+export const QUICK_BONUS = 0.5;
+/**
+ * The metres a right answer of `rarity` points takes the humans, given with `left` of `air` seconds to spare: the
+ * sooner, the further, up to `QUICK_BONUS` more. Speed multiplies what the answer is worth, so a quick common answer
+ * never outruns a rare one. Not in a swarm, whose air is the time to answer in, not a choice: there speed is more answers.
+ */
+export function metersOf(rarity: number, left: number, air: number): number {
+  const spare = air > 0 ? Math.min(1, Math.max(0, left / air)) : 0;
+  return Math.round(rarity * METERS_PER_POINT * (1 + QUICK_BONUS * spare));
+}
 
 /** Whose API keys a player may keep: Anthropic's (Claude writes packs and judges answers) and TypeSafe's (Jev judges answers). */
 export const PROVIDERS = ["anthropic", "jev"] as const;

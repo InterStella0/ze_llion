@@ -22,7 +22,8 @@ export type Log = Game | RoomLog;
 export const isRoom = (log: Log): log is RoomLog => "divers" in log;
 
 /** `answer` is null when the air ran out first. `answers` are all of a swarm's right answers to the prompt, the rarest first. */
-export type Hung = { prompt: string; pack: string | null; answer: string | null; rarity: number; answers?: string[] };
+/** `meters` is how far a right answer took the humans, its quickness among them; without it, its points' worth. */
+export type Hung = { prompt: string; pack: string | null; answer: string | null; rarity: number; answers?: string[]; meters?: number };
 type Diver = RoomLog["divers"][number];
 /** A row of triggers on screen: `count` triggers of one line from its `from`th, wired to a conduit along the wall at `y`. */
 type Row = { line: number; from: number; count: number; y: number };
@@ -215,11 +216,11 @@ export class Ending {
   ) {
     if (isRoom(log)) {
       this.divers = log.divers.toSorted((a, b) => a.place - b.place);
-      this.lines = this.divers.map((diver) => diver.said.map((said) => ({ prompt: said.prompt, pack: null, answer: said.answer, rarity: said.rarity, answers: said.answers })));
+      this.lines = this.divers.map((diver) => diver.said.map((said) => ({ prompt: said.prompt, pack: null, answer: said.answer, rarity: said.rarity, answers: said.answers, meters: said.meters })));
     } else {
       this.lines = [log.prompts.slice(0, log.results.length).map((prompt, i) => {
         const result = log.results[i]!;
-        return { prompt: prompt.text, pack: prompt.pack, answer: result.correct ? result.answer : null, rarity: result.correct ? result.rarity : 0, answers: result.answers };
+        return { prompt: prompt.text, pack: prompt.pack, answer: result.correct ? result.answer : null, rarity: result.correct ? result.rarity : 0, answers: result.answers, meters: result.meters };
       })];
     }
     // The focus starts on the rarest lamp of the player's own line: the answer to remember.
@@ -944,7 +945,7 @@ export class Ending {
       if (i) y += pitch(tiny, line, tiny.height + 4);
       this.say(frame, font, line, W >> 1, y, hung.answer ? tierInk(glow(hung), font.height) : 18, true, hung.answer ? tierGlow(glow(hung)) : 0);
     });
-    const gain = `+${formatMeters(hung.rarity * METERS_PER_POINT)}`;
+    const gain = `+${formatMeters(hung.meters ?? hung.rarity * METERS_PER_POINT)}`;
     const light = lightOf(glow(hung));
     const note = `${gain} ~ ${light}`;
     y += font.height + 5 + rise(tiny, hung.answer ? note : t().dive.noLight);

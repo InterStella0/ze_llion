@@ -1,5 +1,5 @@
 import { DEATH_SECONDS, DROP_SECONDS, GRACE_SECONDS, MAX_HEARTS, PAUSE_SECONDS, START_HEARTS, type DiveView, type DiverView, type Finish, type Mode, type Said } from "../shared/room";
-import { MAX_ANSWER_LENGTH, METERS_PER_POINT, type GamePrompt, type Verdict } from "../shared/types";
+import { MAX_ANSWER_LENGTH, metersOf, type GamePrompt, type Verdict } from "../shared/types";
 import { judge, named, type PromptEntry, type PromptIndex } from "./game";
 
 /** What a dive keeps time with: the real clock in the game, one moved by hand in the tests. */
@@ -59,6 +59,8 @@ export class Dive {
   private refused: DiveView["refused"] = null;
   private refusals = 0;
   private verdict: Verdict | null = null;
+  /** The metres the turn gained, during the pause after it. */
+  private gained = 0;
   /** The seconds of air left while it stands still; while it runs, the moment it runs out. */
   private left = 0;
   private deadline: number | null = null;
@@ -119,6 +121,7 @@ export class Dive {
       taken: this.taken,
       refused: this.refused,
       verdict: this.verdict,
+      gained: this.verdict ? this.gained : 0,
       divers: this.divers,
       dropLeft: this.dropEnd === null ? 0 : Math.max(0, (this.dropEnd - this.setup.clock.now()) / 1000),
     };
@@ -223,8 +226,10 @@ export class Dive {
     this.stop();
     const diver = this.divers.find((one) => one.id === this.turn)!;
     const longest = this.setup.mode === "longest";
+    // The sooner the answer, the further it takes them: the air left was kept as the turn stopped.
+    this.gained = verdict ? metersOf(verdict.rarity, this.left, this.setup.air) : 0;
     if (verdict) {
-      diver.depth += verdict.rarity * METERS_PER_POINT;
+      diver.depth += this.gained;
       this.taken.push(verdict.answer!);
       if (longest) diver.bar += verdict.rarity;
       // A full bar is one more heart; what is over goes into the next bar. With the most hearts there is no bar to fill.
@@ -241,7 +246,7 @@ export class Dive {
     diver.lamps.push({ depth: diver.depth, lit: verdict !== null, rarity: verdict?.rarity ?? 0 });
     const said = this.said.get(diver.id) ?? [];
     const suit = verdict?.suit;
-    const air = verdict ? { took: this.setup.air - this.left, left: this.left } : {};
+    const air = verdict ? { took: this.setup.air - this.left, left: this.left, meters: this.gained } : {};
     said.push({ prompt: this.setup.prompts[this.round]!.text, answer: verdict?.answer ?? null, rarity: verdict?.rarity ?? 0, ...(suit === undefined ? {} : { suits: [suit] }), ...air });
     this.said.set(diver.id, said);
     this.verdict = verdict ?? WRONG;

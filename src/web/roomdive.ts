@@ -36,7 +36,7 @@ export class RoomDive {
     if (dive.verdict && game.phase !== "verdict") this.verdictAt = now;
     if (dive.verdict && !this.ended.has(turn)) {
       this.ended.add(turn);
-      const result: Result = { answer: dive.verdict.answer ?? "", rarity: dive.verdict.rarity, correct: dive.verdict.answer !== null };
+      const result: Result = { answer: dive.verdict.answer ?? "", rarity: dive.verdict.rarity, correct: dive.verdict.answer !== null, meters: dive.gained };
       game.results.push(result);
     }
     game.phase = dive.dropLeft ? "drop" : dive.verdict ? "verdict" : "ask";

@@ -109,6 +109,7 @@ export const zhTW: Words = {
     inAll: (gain: string) => `共 ${gain}`,
     watcher: "觀戰中",
     takenAnswer: "已被答過",
+    quick: (gain: string) => `${gain} 速度加成`,
     noLight: "沒答出",
     outOfAir: "彈藥耗盡",
     endDive: "結束回合",

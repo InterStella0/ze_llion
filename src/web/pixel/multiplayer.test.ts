@@ -22,6 +22,7 @@ const dive = (air: number): DiveView => ({
   taken: [],
   refused: null,
   verdict: null,
+  gained: 0,
   divers: [0, 1].map((id) => ({ id, depth: 0, lamps: [], hearts: 3, bar: 0, out: false })),
   dropLeft: 0,
 });

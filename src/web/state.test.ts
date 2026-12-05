@@ -32,8 +32,9 @@ test("a finished dive keeps how every round ended, then leads back to the title"
   tick(game, 5);
   pressEnter(game);
   expect(game.phase).toBe("done");
-  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: 0, left: AIR_SECONDS }, { answer: "", rarity: 0, correct: false }]);
-  expect(game.lamps).toEqual([{ depth: 440, lit: true, rarity: 40 }, { depth: 440, lit: false, rarity: 0 }]);
+  // Given at once, it took the humans half again as far.
+  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: 0, left: AIR_SECONDS, meters: 660 }, { answer: "", rarity: 0, correct: false }]);
+  expect(game.lamps).toEqual([{ depth: 660, lit: true, rarity: 40 }, { depth: 660, lit: false, rarity: 0 }]);
 
   tick(game, 2);
   pressEnter(game);
@@ -106,6 +107,25 @@ test("the longer the answer takes, the more humans the zombies get as the guns r
   expect(game.hold).toMatchObject({ gap: 1, breaches: 0 });
 });
 
+test("a right answer takes the humans further the sooner it is given, but a quick common one never outruns a rare one", async () => {
+  const prompts = [{ id: "p/a", text: "A", pack: "P" }];
+  const asked = async (rarity: number, after: number) => {
+    globalThis.fetch = (async (url: string) => Response.json(url === "/api/game" ? { prompts } : { answer: "Peru", rarity })) as unknown as typeof fetch;
+    const game = createGame();
+    pressEnter(game);
+    await Bun.sleep(1);
+    tick(game, after);
+    game.input = "peru";
+    pressEnter(game);
+    await Bun.sleep(1);
+    return game.depth;
+  };
+  expect(await asked(85, 0)).toBe(Math.round(85 * 11 * 1.5));
+  expect(await asked(85, AIR_SECONDS / 2)).toBe(Math.round(85 * 11 * 1.25));
+  expect(await asked(85, AIR_SECONDS - 0.5)).toBeLessThan(await asked(85, AIR_SECONDS / 2));
+  expect(await asked(30, 0)).toBeLessThan(await asked(60, AIR_SECONDS - 1));
+});
+
 test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the first prompt whose air runs out", async () => {
   const prompts = [{ id: "p/a", text: "A", pack: "P" }, { id: "p/b", text: "B", pack: "P" }, { id: "p/c", text: "C", pack: "P" }];
   globalThis.fetch = (async (url: string) =>
@@ -136,7 +156,7 @@ test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the 
   expect(game.phase).toBe("lost");
   tick(game, LOST_SECONDS);
   expect(game.phase).toBe("done");
-  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: expect.closeTo(0.2), left: expect.closeTo(CHAOS_AIR_SECONDS - 0.2) }, { answer: "", rarity: 0, correct: false }]);
+  expect(game.results).toEqual([{ answer: "Peru", rarity: 40, correct: true, took: expect.closeTo(0.2), left: expect.closeTo(CHAOS_AIR_SECONDS - 0.2), meters: 655 }, { answer: "", rarity: 0, correct: false }]);
 });
 
 test("a scored daily dive tells the server how deep it went when it ends, and an unscored one does not", async () => {
@@ -159,7 +179,7 @@ test("a scored daily dive tells the server how deep it went when it ends, and an
   tick(game, 1);
   pressEnter(game);
   expect(game.phase).toBe("ascent");
-  expect(recorded).toEqual([{ depth: 660 }]);
+  expect(recorded).toEqual([{ depth: 990 }]);
 
   scored = false;
   await startDaily(game);
@@ -186,7 +206,7 @@ test("a scored daily dive that is left keeps the depth it had reached", async ()
   pressEnter(game);
   await Bun.sleep(1);
   leave(game);
-  expect(recorded).toEqual([{ depth: 330 }]);
+  expect(recorded).toEqual([{ depth: 495 }]);
 });
 
 test("a swarm asks for prompts with answers enough, takes many answers, and plays the right ones back before the next prompt", async () => {

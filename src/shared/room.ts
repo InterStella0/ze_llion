@@ -103,8 +103,9 @@ export type DiveView = {
   taken: string[];
   /** The latest answer of this turn that lit nothing, numbered so that a repeat of the same words is still news. */
   refused: { text: string; taken: boolean; count: number } | null;
-  /** How the turn ended, during the pause after it. */
+  /** How the turn ended, during the pause after it, and the metres it gained (see `metersOf`). */
   verdict: Verdict | null;
+  gained: number;
   divers: DiverView[];
   /** Seconds of a chaos dive's drop-off left when this was sent, before the first turn's air starts to run. */
   dropLeft: number;
@@ -145,9 +146,9 @@ export type SwarmView = {
 /**
  * `answer` is the pack's answer, null when the air ran out. In "swarm" there is one for each prompt: `answers` are the
  * diver's right answers to it, the rarest first, `answer` the rarest of them, and `rarity` the points they scored in all. Elsewhere a right answer has the seconds of air it
- * `took` and those `left`.
+ * `took`, those `left`, and the `meters` it gained (see `metersOf`).
  */
-export type Said = { prompt: string; answer: string | null; rarity: number; answers?: string[]; suits?: number[]; took?: number; left?: number };
+export type Said = { prompt: string; answer: string | null; rarity: number; answers?: string[]; suits?: number[]; took?: number; left?: number; meters?: number };
 export type Finish = {
   id: number;
   depth: number;

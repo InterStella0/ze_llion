@@ -1580,14 +1580,14 @@ export class Scene {
         sayWrapped(fit([medium, tiny], text, room), text, line, good ? 10 : 18);
         frame.emit = 0;
       };
-      const gained = (answer: string, rarity: number) => `${plain(answer)} +${formatMeters(rarity * METERS_PER_POINT)}`;
+      const gained = (answer: string, meters: number) => `${plain(answer)} +${formatMeters(meters)}`;
       if (swarm && !asking) {
         const played = swarm.played;
         const one = played?.out ? played.scored[played.out - 1]! : null;
-        if (one) shout(gained(one.answer, one.points), true);
+        if (one) shout(gained(one.answer, one.points * METERS_PER_POINT), true);
         else if (played?.started) shout(t().dive.noLight, false);
       } else if (swarm && game.air <= 0) shout(t().dive.timesUp, false);
-      else if (result) shout(result.correct ? gained(result.answer, result.rarity) : t().dive.outOfAir, result.correct);
+      else if (result) shout(result.correct ? gained(result.answer, result.meters ?? result.rarity * METERS_PER_POINT) : t().dive.outOfAir, result.correct);
       else if (swarm?.mine.length) this.drawAnswers(frame, swarm.mine, game.round, x, line, room, time);
       else tellTurn();
       below = typingY;
@@ -1651,14 +1651,21 @@ export class Scene {
       // A right answer is in its tier's colour, and the rarer the brighter it shines.
       frame.emit = result.correct ? tierGlow(result.rarity) : 0;
       const last = sayWrapped(font, text, typingY, result.correct ? tierInk(result.rarity, tall) : 18);
-      const gain = `+${formatMeters(result.rarity * METERS_PER_POINT)}`;
+      const meters = result.meters ?? result.rarity * METERS_PER_POINT;
+      const gain = `+${formatMeters(meters)}`;
       const note = result.correct ? `~ ${lightOf(result.rarity)}` : "";
+      // What its quickness added, so that speed is never unseen.
+      const quick = result.correct ? meters - result.rarity * METERS_PER_POINT : 0;
       let y = last.y + tall + 7 + rise(tiny, result.correct ? note : t().dive.noLight);
       const ink = result.correct ? tierNote(result.rarity) : 18;
       const end = say(tiny, result.correct ? gain : t().dive.noLight, x, y, ink);
       frame.emit = 0;
       if (end + 3 + measure(tiny, note) > W - 4) say(tiny, note, x, (y += tiny.height + 3 + rise(tiny, note)), ink);
       else say(tiny, note, end + 3, y, ink);
+      if (quick > 0) {
+        const words = t().dive.quick(`+${formatMeters(quick)}`);
+        say(tiny, words, x, (y += tiny.height + 3 + rise(tiny, words)), 6);
+      }
       // In a room the next turn comes by itself. Over a phone's keyboard there may be no room above the depth: its own Enter key is there.
       if (!turn && !this.glance && !diving && game.phase === "verdict" && game.phaseTime > 0.6 && y + 13 + KEY_TALL <= H - 24) {
         key(x, y + 12, game.round + 1 === game.prompts.length ? t().dive.endDive : t().dive.keepGoing);
