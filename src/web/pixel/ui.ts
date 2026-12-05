@@ -161,7 +161,7 @@ export function factLines(facts: Summary["facts"], width: number): number[][] {
 }
 
 const valueRoom = (part: Summary) => (part.value ? measure(FONTS.tiny, plain(part.value)) + 8 : 0);
-const factGap = (part: Summary) => pitch(FONTS.tiny, plain(part.facts.map((fact) => fact.text).join("")), 8);
+const factGap = (part: Summary) => pitch(FONTS.tiny, plain(part.facts.map((fact) => fact.text).join("")), FONTS.tiny.height + 3);
 
 /**
  * `kept` holds, by the line the words come before, the most room the words before each line
@@ -200,13 +200,13 @@ export function lay(step: Step, width: number, line: number, kept?: Map<string, 
       let lines: string[] = [];
       let h = line;
       if (part.kind === "gap") h = 8;
-      else if (part.kind === "field") h = line + 10;
+      else if (part.kind === "field") h = line + 12;
       else if (part.kind === "action") h = line + 8;
       else if (part.kind === "summary") h = Math.max(line, (factLines(part.facts, width - INDENT - valueRoom(part)).length - 1) * factGap(part) + LINE);
       else if (part.kind === "note" || part.kind === "wait") {
         const text = plain(part.text);
         lines = wrap(FONTS.tiny, text, width - INDENT);
-        h = rise(FONTS.tiny, text) + lines.length * pitch(FONTS.tiny, text, 8) + (part.kind === "wait" ? 16 : 3);
+        h = rise(FONTS.tiny, text) + lines.length * pitch(FONTS.tiny, text, FONTS.tiny.height + 3) + (part.kind === "wait" ? 16 : 3);
       }
       let w = width - x;
       if (parts.length > 1) {
@@ -717,23 +717,24 @@ export class Ui {
 
     const say = (text: string, x: number, y: number, color: number) => {
       const end = drawText(frame, tiny, text, x, y, color);
-      if (y + 6 >= frame.clipTop && y < frame.clipBottom) scene.cover(x, end, y, y + 6);
+      if (y + tiny.height + 1 >= frame.clipTop && y < frame.clipBottom) scene.cover(x, end, y, y + tiny.height + 1);
       return end;
     };
     const cover = (control: HTMLElement, x: number, y: number, w: number, h: number) =>
       Object.assign(control.style, { left: `${x * scale}px`, top: `${y * scale}px`, width: `${w * scale}px`, height: `${h * scale}px` });
     const blink = Math.floor(time * 2.5) % 2 === 0;
     const waitingOn = this.busy && this.parts.has(this.pressing) ? this.pressing : null;
+    /** Dots that count up after words whose last row is `y`. */
     const dots = (x: number, y: number) => {
       frame.emit = 150;
-      for (let i = 0; i < Math.floor(time * 4) % 4; i++) frame.put(x + 2 + i * 3, y + 4, 15);
+      for (let i = 0; i < Math.floor(time * 4) % 4; i++) frame.put(x + 2 + i * 3, y, 15);
       frame.emit = 0;
     };
 
     const back = this.leave === document.activeElement;
     const head = this.step.sure ? 18 : back ? 16 : 6;
     frame.emit = back && !this.step.sure ? 70 : 0;
-    if (this.step.exit) EXIT.forEach((row, j) => [...row].forEach((char, i) => char === "#" && frame.put(left + i, top + 1 + j, head)));
+    if (this.step.exit) EXIT.forEach((row, j) => [...row].forEach((char, i) => char === "#" && frame.put(left + i, top + 2 + j, head)));
     else say("‹", left + 1, top + 1, head);
     const indent = this.step.exit ? 10 : INDENT;
     const named = say(plain(this.step.sure ? t().packs.sure : this.step.title), left + indent, top + 1, head);
@@ -782,9 +783,10 @@ export class Ui {
       };
       const px = left + x;
       const tx = px + INDENT;
-      const ty = py + ((h - 5) >> 1);
+      const ty = py + ((h - tiny.height) >> 1);
       const control = isControl(part) ? this.controls.get(part.id) : undefined;
       const on = control !== undefined && (waitingOn ? isControl(part) && part.id === waitingOn : control === document.activeElement);
+      // The mark is five pixels tall: beside words it stands in the middle of their seven.
       const mark = (at: number) => on && drawMark(frame, px + 1, at);
       const lit = (text: string, color: number) => {
         frame.emit = on ? 70 : 0;
@@ -797,9 +799,9 @@ export class Ui {
         const room = value ? measure(tiny, value) + (part.on === undefined ? 0 : 5) + 8 : 0;
         let label = plain(part.label);
         while (label.length > 1 && measure(tiny, label) > w - INDENT - room) label = label.slice(0, -1);
-        mark(ty);
+        mark(ty + 1);
         const end = part.danger ? say(label, tx, ty, 18) : lit(label, part.quiet ? 6 : 7);
-        if (on && waitingOn) dots(end, ty);
+        if (on && waitingOn) dots(end, ty + tiny.height - 1);
         if (value) {
           const end = px + w;
           const from = end - measure(tiny, value);
@@ -808,7 +810,7 @@ export class Ui {
           say(value, from, ty, pale ? (on ? 16 : 7) : 6);
           if (part.on !== undefined) {
             frame.emit = on && part.on ? 150 : 0;
-            for (let j = 0; j < 6; j++) frame.put(from - 5 + (j & 1), ty + 1 + (j >> 1), part.on ? (on ? 15 : 6) : 4);
+            for (let j = 0; j < 6; j++) frame.put(from - 5 + (j & 1), ty + 2 + (j >> 1), part.on ? (on ? 15 : 6) : 4);
           }
           frame.emit = 0;
         }
@@ -817,15 +819,15 @@ export class Ui {
         const value = plain(control!.value);
         const caret = (control as HTMLInputElement).selectionStart ?? value.length;
         const selected = selection(control!);
-        const typed = py + h - 11;
+        const typed = py + h - 12;
         const room = w - INDENT;
         let at = tx;
-        mark(typed);
+        mark(typed + 1);
         say(part.label, tx, py + 2, on ? 7 : 6);
         if (part.dots) {
           const dots = Math.min(value.length, Math.floor(room / 4));
-          if (selected) for (let i = selected[0]; i < Math.min(selected[1], dots); i++) for (let j = -1; j <= 5; j++) for (let k = -1; k < 3; k++) frame.put(tx + i * 4 + k, typed + j, 5);
-          for (let i = 0; i < dots; i++) for (let j = 0; j < 4; j++) frame.put(tx + i * 4 + (j & 1), typed + 2 + (j >> 1), 7);
+          if (selected) for (let i = selected[0]; i < Math.min(selected[1], dots); i++) for (let j = -1; j <= tiny.height; j++) for (let k = -1; k < 3; k++) frame.put(tx + i * 4 + k, typed + j, 5);
+          for (let i = 0; i < dots; i++) for (let j = 0; j < 4; j++) frame.put(tx + i * 4 + (j & 1), typed + 3 + (j >> 1), 7);
           at += Math.min(caret, dots) * 4;
         } else {
           // Of typing too long for the line, the end is shown: the part being typed.
@@ -837,9 +839,9 @@ export class Ui {
           if (caret > cut) at += measure(tiny, value.slice(cut, caret)) + 1;
         }
         frame.emit = on ? 120 : 0;
-        for (let i = tx; i < px + w; i++) frame.put(i, typed + 7, on ? 15 : 4);
+        for (let i = tx; i < px + w; i++) frame.put(i, typed + tiny.height + 1, on ? 15 : 4);
         frame.emit = 200;
-        if (on && blink && !selected) for (let j = -1; j < 6; j++) frame.put(at, typed + j, 16);
+        if (on && blink && !selected) for (let j = -1; j < tiny.height; j++) frame.put(at, typed + j, 16);
         frame.emit = 0;
         place(control!, px, w);
       } else if (part.kind === "slider") {
@@ -847,16 +849,16 @@ export class Ui {
         const chosen = Math.round(part.value * steps);
         // The control takes the whole row, so the label is pressed and hovered too.
         place(control!, px, w);
-        mark(ty);
+        mark(ty + 1);
         lit(part.label, 7);
         if (part.colors) {
           const track = px + w - part.colors.length * 9 + 2;
           part.colors.forEach((color, i) => {
             const x = track + i * 9;
-            for (let j = 0; j < 25; j++) frame.put(x + (j % 5), ty + Math.floor(j / 5), color);
+            for (let j = 0; j < 25; j++) frame.put(x + (j % 5), ty + 1 + Math.floor(j / 5), color);
             if (i !== chosen) return;
             frame.emit = on ? 150 : 0;
-            for (let k = -2; k < 7; k++) for (const j of [-2, 6]) frame.put(x + k, ty + j, on ? 15 : 7), frame.put(x + j, ty + k, on ? 15 : 7);
+            for (let k = -2; k < 7; k++) for (const j of [-2, 6]) frame.put(x + k, ty + 1 + j, on ? 15 : 7), frame.put(x + j, ty + 1 + k, on ? 15 : 7);
             frame.emit = 0;
           });
           const first = track - 2 - px;
@@ -874,9 +876,9 @@ export class Ui {
           const sign = (rows: string[], x: number, live: boolean) => {
             const at = x + ((zone - 5) >> 1);
             frame.emit = on && live ? 150 : 0;
-            rows.forEach((row, j) => [...row].forEach((char, i) => char === "#" && frame.put(at + i, ty + j, !live ? 4 : on ? 15 : 6)));
+            rows.forEach((row, j) => [...row].forEach((char, i) => char === "#" && frame.put(at + i, ty + 1 + j, !live ? 4 : on ? 15 : 6)));
             frame.emit = 0;
-            if (ty + 5 >= frame.clipTop && ty < frame.clipBottom) scene.cover(at, at + 5, ty, ty + 5);
+            if (ty + 6 >= frame.clipTop && ty + 1 < frame.clipBottom) scene.cover(at, at + 5, ty + 1, ty + 6);
           };
           sign(MINUS, less, chosen > 0);
           sign(PLUS, more, chosen < steps);
@@ -906,11 +908,10 @@ export class Ui {
       } else if (part.kind === "summary") {
         const value = plain(part.value ?? "");
         const lines = factLines(part.facts, w - INDENT - valueRoom(part));
-        // Lines are 5 tall.
         const gap = factGap(part);
-        const first = py + ((h - (lines.length - 1) * gap - 5) >> 1);
+        const first = py + ((h - (lines.length - 1) * gap - tiny.height) >> 1);
         const middle = first + (((lines.length - 1) * gap) >> 1);
-        mark(first);
+        mark(first + 1);
         lines.forEach((line, j) => {
           let x = tx;
           line.forEach((i, k) => {
@@ -935,7 +936,7 @@ export class Ui {
         frame.emit = on ? 90 : part.dim ? 0 : 40;
         const end = drawText(frame, medium, label, x + icon, y, part.dim ? (on ? 7 : 5) : on ? 16 : 15);
         frame.emit = 0;
-        if (on && waitingOn) dots(end, y + medium.height - 5);
+        if (on && waitingOn) dots(end, y + medium.height - 1);
         if (y + medium.height >= frame.clipTop && y < frame.clipBottom) scene.cover(x, end, y, y + medium.height);
         place(control!, x - 10, wide + 20);
       } else if (part.kind === "suit") {
@@ -953,7 +954,7 @@ export class Ui {
         place(control!, px, w);
       } else if (part.kind === "note" || part.kind === "wait") {
         const text = plain(part.text);
-        const gap = pitch(tiny, text, 8);
+        const gap = pitch(tiny, text, tiny.height + 3);
         const first = py + 1 + rise(tiny, text);
         lines.forEach((line, i) => say(line, tx, first + i * gap, part.kind === "wait" ? 7 : part.bad ? 18 : part.kind === "note" && part.warm ? 15 : 6));
         if (part.kind === "note") continue;
@@ -967,7 +968,7 @@ export class Ui {
           for (let j = 0; j < 12; j++) frame.put(tx + i * 6 + (j & 3), pips + (j >> 2), color);
         }
         frame.emit = 0;
-        say(t().packs.progress(Math.min(part.of, part.done + 1), part.of), tx + count * 6 + 4, pips - 1, 6);
+        say(t().packs.progress(Math.min(part.of, part.done + 1), part.of), tx + count * 6 + 4, pips - 2, 6);
       }
     }
     if (laid.height > fold - top) {

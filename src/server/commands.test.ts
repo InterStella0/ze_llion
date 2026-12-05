@@ -54,11 +54,11 @@ test("/status and /share tell a Discord user with no account to link one, in the
 test("/status says how the player stands in today's daily dive, to them alone", async () => {
   const number = numberOf(dayOf());
   const status = async () => ((await (await interact(command("status"))).json()) as { data: { content: string; flags: number } }).data;
-  expect((await status()).content).toBe(`You have not dived daily dive #${number} yet`);
+  expect((await status()).content).toBe(`You have not played daily round #${number} yet`);
   await claim(player);
-  expect((await status()).content).toBe(`You are diving daily dive #${number}`);
+  expect((await status()).content).toBe(`You are playing daily round #${number}`);
   await record(player, dayOf(), 1243);
-  expect(await status()).toEqual({ content: `Daily dive #${number}: 1,243 m`, flags: 64 });
+  expect(await status()).toEqual({ content: `Daily round #${number}: 1,243 m`, flags: 64 });
 });
 
 test("/share posts what the end screen shared, and nothing before it did", async () => {

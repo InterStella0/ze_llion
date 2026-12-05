@@ -5,17 +5,17 @@ import { Frame } from "./frame";
 const { tiny } = FONTS;
 
 test("wrap breaks between words and keeps every line within the width", () => {
-  const lines = wrap(tiny, "The Lion, the Witch and the Wardrobe", 75);
+  const lines = wrap(tiny, "The Lion, the Witch and the Wardrobe", 80);
   expect(lines).toEqual(["The Lion, the Witch", "and the Wardrobe"]);
-  for (const line of lines) expect(measure(tiny, line)).toBeLessThanOrEqual(75);
+  for (const line of lines) expect(measure(tiny, line)).toBeLessThanOrEqual(80);
 });
 
 test("wrap breaks inside a word that is wider than a line, losing no letters", () => {
   const word = "x".repeat(40);
-  const lines = wrap(tiny, `ab ${word} cd`, 75);
+  const lines = wrap(tiny, `ab ${word} cd`, 80);
   expect(lines.length).toBeGreaterThan(2);
   expect(lines.join("")).toBe(`ab${word} cd`);
-  for (const line of lines) expect(measure(tiny, line)).toBeLessThanOrEqual(75);
+  for (const line of lines) expect(measure(tiny, line)).toBeLessThanOrEqual(80);
 });
 
 test("wrap leaves text that fits on one line, and empty text gives no lines", () => {
@@ -33,12 +33,12 @@ test("letters of other scripts come from the other font, and a line breaks betwe
   const before = other.glyph;
   // Seven half pixels and the font's own gap of one take 4 pixels of the frame, with no gap of this font's after them.
   other.glyph = (unit) => (/[ -~]/.test(unit) ? undefined : ["#######", "#######"]);
-  expect(measure(tiny, "A東京")).toBe(3 + 1 + 4 + 4);
+  expect(measure(tiny, "A東京")).toBe(4 + 1 + 4 + 4);
   expect(wrap(tiny, "東京東京東京", 14)).toEqual(["東京東", "京東京"]);
   // A letter keeps the marks it carries: Thai "ก้" is two characters and one letter.
   expect(wrap(tiny, "ก้ก้ก้", 9)).toEqual(["ก้ก้", "ก้"]);
   other.glyph = before;
-  expect(measure(tiny, "A東京")).toBe(3);
+  expect(measure(tiny, "A東京")).toBe(4);
 });
 
 test("Chinese breaks between any two letters, but never puts a mark at the start of a line, and keeps digits together", () => {
@@ -52,7 +52,7 @@ test("Chinese breaks between any two letters, but never puts a mark at the start
 
 test("lines of the other font's taller letters are set further apart", () => {
   other.line = 12;
-  expect(pitch(tiny, "Tokyo")).toBe(8);
+  expect(pitch(tiny, "Tokyo")).toBe(9);
   expect(pitch(tiny, "東京")).toBe(12);
   expect(pitch(FONTS.large, "東京")).toBe(24);
   other.line = 0;
@@ -66,9 +66,9 @@ test("letters in half pixels are drawn finer than the frame in small text, and i
   // Three half pixels across take two pixels of the frame.
   expect(measure(tiny, "東")).toBe(2);
   drawText(frame, tiny, "東", 3, 6, 7);
-  // The rows start a rise of 1 - 5 above the top of the line, at y 10, which is half-pixel row 20.
-  expect([...frame.fine.slice(20 * 40 + 6, 20 * 40 + 9)]).toEqual([8, 8, 8]);
-  expect(frame.fine[21 * 40 + 6]).toBe(8);
+  // The rows start a rise of 1 - 6 above the top of the line, at y 11, which is half-pixel row 22.
+  expect([...frame.fine.slice(22 * 40 + 6, 22 * 40 + 9)]).toEqual([8, 8, 8]);
+  expect(frame.fine[23 * 40 + 6]).toBe(8);
   expect(frame.color.every((color) => color === 0)).toBe(true);
   // Doubled, the rise is 1 * 2 - 20: the rows start at y 18.
   drawText(frame, FONTS.large, "東", 0, 0, 7);

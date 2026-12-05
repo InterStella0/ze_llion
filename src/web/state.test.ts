@@ -73,12 +73,12 @@ test("no air is used while an answer is being judged", async () => {
   pressEnter(game);
   expect(game.judging).toBe("lima");
   tick(game, 60);
-  expect(game.air).toBe(16);
+  expect(game.air).toBe(AIR_SECONDS - 2);
   await Bun.sleep(10);
   expect(game.judging).toBeNull();
   expect(game.rejected?.text).toBe("lima");
   tick(game, 1);
-  expect(game.air).toBe(15);
+  expect(game.air).toBe(AIR_SECONDS - 3);
 });
 
 test("a chaos dive drops the diver off, gives 8 seconds of air, and ends at the first prompt whose air runs out", async () => {

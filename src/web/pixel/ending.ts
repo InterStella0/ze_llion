@@ -1,12 +1,13 @@
 import type { Finish, Mode } from "../../shared/room";
 import { COLOR_SUITS } from "../../shared/suits";
 import { HUMANS_AT_START, METERS_PER_POINT, TIERS } from "../../shared/types";
-import { formatMeters, lightOf, zoneAt } from "../depth";
+import { formatMeters, lightOf } from "../depth";
 import { siteHost } from "../discord";
 import { t } from "../language";
 import { CHAOS_AIR_SECONDS, humansWon, lostDive, survivors, type Daily, type Game } from "../state";
 import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
-import { Frame, dither, hash, still, type Light } from "./frame";
+import { Frame, PALETTE, dither, hash, still, type Light } from "./frame";
+import { themeOf } from "./themes";
 import { SMALL_TRIGGER_UNPRESSED, TRIGGER_UNPRESSED, drawPressedTrigger, pressedTrigger, triggerLight } from "./triggers";
 import { tierGlow, tierInk, tierNote } from "./tiers";
 import { SUIT_COLORS } from "./skins";
@@ -69,13 +70,28 @@ const SPARK = [".a.", "aca", ".a."];
 const CARD = { width: 300, height: 158, scale: 4 };
 /** Long enough after the divers surfaced for the whole screen to have come in. */
 const LONG_AFTER = 10;
+/** How bright the map stays behind the end screen, as a share of its colours. */
+const DIM = 0.2;
+/** For each colour, the one nearest to it at `DIM` of its brightness: the map behind the end screen in those. */
+const DIMMED = (() => {
+  const rgb = PALETTE.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+  return Uint8Array.from(rgb, (c) => {
+    let best = 0;
+    let far = Infinity;
+    rgb.forEach((o, k) => {
+      const d = o.reduce((sum, v, j) => sum + (v - c[j]! * DIM) ** 2, 0);
+      if (d < far) (far = d), (best = k);
+    });
+    return best;
+  });
+})();
 
 /**
  * The banner at the top, as a ZE server ends a round: a plate that says which side won with a fact of the round under
  * it, then a strip with the round's MVP. Heights in pixels, and the gap between the two.
  */
 const PLATE = 24;
-const STRIP = 20;
+const STRIP = 21;
 const BANNER_GAP = 3;
 const BANNER = PLATE + BANNER_GAP + STRIP;
 /** The MVP's picture, a square with a border. */
@@ -137,7 +153,7 @@ const SHARED_LAMPS = ["⬛", "🟫", "🟧", "🟨", "🟩", "💎"];
 /** A daily dive's result as text to paste elsewhere: the dive, its depth, a square for each lamp, and where to play. */
 export function sharedText(game: Game, address: string): string {
   const lamps = game.results.map((result) => SHARED_LAMPS[result.correct ? Object.values(TIERS).filter((points) => points <= result.rarity).length : 0]);
-  return [t().ending.shared(game.daily!.number), `${formatMeters(game.depth)} ~ ${zoneAt(game.depth)}`, lamps.join(""), address].join("\n");
+  return [t().ending.shared(game.daily!.number), [formatMeters(game.depth), themeOf(game.daily!.day)?.name].filter(Boolean).join(" ~ "), lamps.join(""), address].join("\n");
 }
 
 /**
@@ -151,6 +167,16 @@ export class Ending {
   private spot: Spot = "back";
   /** The lamp last in focus: the line back keeps its details on the screen. */
   private lastLamp: Lamp | null = null;
+  /** The frame's colours as the map was last drawn under the end screen. */
+  private map: { width: number; height: number; color: Uint8Array } | null = null;
+
+  /**
+   * The map as the scene last drew it under its words, `width` pixels wide: it stays behind the end screen, dimmed, as
+   * a ZE round ends over the map where the humans escaped.
+   */
+  keepMap(color: Uint8Array, width: number) {
+    this.map = { width, height: color.length / width, color: color.slice() };
+  }
   /** Likewise the new suit last in focus, whose way of unlocking stays on the screen. */
   private lastSuit: number | null = null;
   /** In a room whose rows are longer than the screen, the first lamp shown. */
@@ -357,7 +383,7 @@ export class Ending {
     if (!this.divers.length) {
       const count = this.lines[0]!.length;
       const per = wide || this.glance ? count : 5;
-      const under = isRoom(this.log) ? 0 : (this.log.chaos ? 8 : 0) + (this.log.daily ? 16 : 0);
+      const under = isRoom(this.log) ? 0 : (this.log.chaos ? tiny.height + 3 : 0) + (this.log.daily ? 2 * tiny.height + 6 : 0);
       const top = this.bannerTop(W) + BANNER + 12 + under;
       return Array.from({ length: Math.ceil(count / per) }, (_, i) => ({ line: 0, from: i * per, count: Math.min(per, count - i * per), y: top + i * 60 }));
     }
@@ -372,7 +398,7 @@ export class Ending {
     // A glance has no line back and no details: the rows take the whole screen, and as many as fit are shown, from the first place.
     const top = this.headHeight(W) + (wide || this.glance ? 8 : 14);
     const back = this.glance ? H - 4 : H - (wide ? 14 : 22);
-    const words = this.glance ? 0 : wide ? 52 : 72;
+    const words = this.glance ? 0 : wide ? 56 : 76;
     const count = this.divers.length;
     const pitch = Math.max(12, Math.min(wide ? 20 : 34, Math.floor((back - words - 10 - top) / count)));
     const fit = this.glance ? Math.max(1, Math.min(count, Math.floor((back - 10 - top) / pitch) + 1)) : count;
@@ -436,32 +462,27 @@ export class Ending {
     this.point = { x: W >> 1, y: H >> 1 };
     const swapped = this.unveiled === null ? 0 : (time - this.unveiled) / SWAP_SECONDS;
     if (swapped >= 1) {
-      this.dark(frame, 1, time);
+      this.dark(frame, 1);
       return this.drawSuits(frame, time - this.unveiled! - SWAP_SECONDS, time);
     }
     const fade = Math.min(1, since / FADE_SECONDS);
-    this.dark(frame, fade, time);
+    this.dark(frame, fade);
     const lights: Light[] = sea.map((light) => ({ ...light, strength: light.strength * (1 - fade) }));
     const shown = this.drawLamps(frame, lights, since, time);
     if (!swapped) return shown;
-    this.dark(frame, swapped, time);
+    this.dark(frame, swapped);
     this.wordsFrom.fill(W);
     this.wordsTo.fill(-1);
     return shown.map((light) => ({ ...light, strength: light.strength * (1 - swapped) }));
   }
 
-  /** The dark, over `fade` of the frame's pixels. */
-  private dark(frame: Frame, fade: number, time: number) {
+  /** The map the run ended on, dimmed, over `fade` of the frame's pixels; plain dark where there is none, or the frame has changed size. */
+  private dark(frame: Frame, fade: number) {
     const { width: W, height: H } = frame;
+    const map = this.map?.width === W && this.map.height === H ? this.map.color : null;
     frame.block = 0;
     for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) if (fade >= 1 || dither(x, y, fade)) frame.put(x, y, dither(x, y, 0.5 + 0.5 * Math.abs(y / H - 0.4)) ? 0 : 1);
-    }
-    for (let i = 0; i < (W * H) / 160; i++) {
-      const k = hash(i, 7);
-      const x = Math.floor(hash(i, 1) * W + Math.sin(time * 0.4 + k * 20) * 1.5);
-      const y = Math.floor((hash(i, 2) * H + time * (2 + k * 4)) % H);
-      if (fade >= 1 || dither(x, y, fade)) frame.put(x, y, k < 0.22 ? 4 : 3);
+      for (let x = 0; x < W; x++) if (fade >= 1 || dither(x, y, fade)) frame.put(x, y, map ? DIMMED[map[y * W + x]!]! : dither(x, y, 0.5 + 0.5 * Math.abs(y / H - 0.4)) ? 0 : 1);
     }
     frame.block = -1;
   }
@@ -548,7 +569,7 @@ export class Ending {
         } else {
           const label = String(lamp + 1);
           const ny = y + 14;
-          if (on) drawMark(frame, lx + 3 - (measure(tiny, label) >> 1) - 6, ny);
+          if (on) drawMark(frame, lx + 3 - (measure(tiny, label) >> 1) - 6, ny + 1);
           this.say(frame, tiny, label, lx + 3, ny, on ? 16 : hung.answer ? 6 : 4, true, on ? 70 : 0);
           this.spots.push({ spot: { line: row.line, lamp }, x: lx + 2 - (gap >> 1), y: top - 4, w: gap, h: 30 });
         }
@@ -572,7 +593,7 @@ export class Ending {
   private drawSignature(frame: Frame) {
     const { width: W, height: H } = frame;
     this.say(frame, large, "ZE_LLION", W >> 1, H - 40, amber(large.height), true, 110);
-    this.say(frame, tiny, siteHost().toUpperCase(), W >> 1, H - 20, 6, true);
+    this.say(frame, tiny, siteHost().toUpperCase(), W >> 1, H - 18, 6, true);
   }
 
   /** The lines under the lamps: the one that shares a daily dive's result, and the one back. */
@@ -596,8 +617,8 @@ export class Ending {
     for (const { line, x, y } of lines) {
       const on = this.focus === line;
       const label = labels[line];
-      if (on) drawMark(frame, x - 6, y);
-      if (on) this.point = { x: x + (measure(tiny, label) >> 1), y: y + 2 };
+      if (on) drawMark(frame, x - 6, y + 1);
+      if (on) this.point = { x: x + (measure(tiny, label) >> 1), y: y + 3 };
       this.say(frame, tiny, line === "share" && told && !told.refused && since < COPIED_SECONDS ? told.words : label, x, y, on ? 16 : 7, false, on ? 70 : 0);
       // Room for a fingertip around the line.
       this.spots.push({ spot: line, x: x - 10, y: y - 6, w: measure(tiny, label) + 20, h: 17 });
@@ -648,13 +669,13 @@ export class Ending {
       const line = worn ? words.suits.worn : words.ending.wear;
       const ly = feet + 15;
       if (on) {
-        drawMark(frame, cx - (measure(tiny, line) >> 1) - 6, ly);
-        this.point = { x: cx, y: ly + 2 };
+        drawMark(frame, cx - (measure(tiny, line) >> 1) - 6, ly + 1);
+        this.point = { x: cx, y: ly + 3 };
       }
       // Nothing is put on from a glance.
       if (!this.glance) this.say(frame, tiny, line, cx, ly, on ? 16 : worn ? 6 : 7, true, on ? 70 : 0);
       frame.veil = null;
-      this.spots.push({ spot: { suit }, x: cx - (cell >> 1), y: feet - 40, w: cell, h: ly + 10 - (feet - 40) });
+      this.spots.push({ spot: { suit }, x: cx - (cell >> 1), y: feet - 40, w: cell, h: ly + 12 - (feet - 40) });
     });
     const shown = after - 0.2 - (this.fresh.length - 1) * SUIT_STAGGER - SUIT_RISE;
     if (shown < 0 || this.glance) return lights;
@@ -666,8 +687,8 @@ export class Ending {
     const back = isRoom(this.log) ? t().ending.backToRoom : t().ending.backToTitle;
     const on = this.focus === "back";
     const bx = (W >> 1) - (measure(tiny, back) >> 1);
-    if (on) drawMark(frame, bx - 6, backY);
-    if (on) this.point = { x: W >> 1, y: backY + 2 };
+    if (on) drawMark(frame, bx - 6, backY + 1);
+    if (on) this.point = { x: W >> 1, y: backY + 3 };
     this.say(frame, tiny, back, bx, backY, on ? 16 : 7, false, on ? 70 : 0);
     frame.veil = null;
     this.spots.push({ spot: "back", x: bx - 10, y: backY - 6, w: measure(tiny, back) + 20, h: 17 });
@@ -864,10 +885,10 @@ export class Ending {
     frame.sprite(round.avatar, ax + 1, y0 + 2, round.glows);
     frame.emit = 0;
     const tx = ax + AVATAR + 4;
-    for (let j = 0; j < 7; j++) for (let i = 0; i < tagWidth; i++) frame.put(tx + i, y0 + 3 + j, side.edge);
-    this.say(frame, tiny, tag, tx + 2, y0 + 4, side.plate);
+    for (let j = 0; j < tiny.height + 2; j++) for (let i = 0; i < tagWidth; i++) frame.put(tx + i, y0 + 2 + j, side.edge);
+    this.say(frame, tiny, tag, tx + 2, y0 + 3, side.plate);
     this.say(frame, medium, name, tx + tagWidth + 3, y0 + 1, side.name, false, 70);
-    this.say(frame, tiny, under, tx, y0 + 14, side.under);
+    this.say(frame, tiny, under, tx, y0 + 12, side.under);
     frame.veil = null;
     return y0 + STRIP;
   }
@@ -885,7 +906,7 @@ export class Ending {
     const on = isLamp(this.focus) && this.focus.line === row.line;
     // Winners of a tie are all first, though the server numbers them one after another.
     this.say(frame, tiny, String(diver.won ? 1 : diver.place), 6, row.y - 2, diver.won ? 15 : 6, true, diver.won ? 70 : 0);
-    for (let j = 0; j < 5; j++) for (let k = 0; k < 3; k++) frame.put(10 + k, row.y - 2 + j, SUIT_COLORS[diver.suit]!);
+    for (let j = 0; j < tiny.height; j++) for (let k = 0; k < 3; k++) frame.put(10 + k, row.y - 2 + j, SUIT_COLORS[diver.suit]!);
     let name = plain(diver.name);
     const room = this.columns(frame.width).left - 22;
     while (name.length > 1 && measure(tiny, name) > room) name = name.slice(0, -1);

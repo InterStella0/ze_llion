@@ -435,7 +435,7 @@ requestAnimationFrame(function loop(now) {
     if (shown.phase === "done" && lostDive(shown)) {
       frame.clear();
       lights.length = 0;
-    }
+    } else if (closing) closing.keepMap(scene.world, frame.width);
   }
   if (closing) closing.glance = scene.glance;
   if (closing) lights = closing.draw(frame, lights, now / 1000 - doneAt, now / 1000);

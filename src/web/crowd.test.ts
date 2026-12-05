@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { HUMANS_AT_START } from "../shared/types";
-import { FEED_SECONDS, createCrowd, cull, humansLeft, lossOf, shown, stillHuman, tickCrowd } from "./crowd";
+import { FEED_SECONDS, createCrowd, cull, humansLeft, lossOf, overrun, shown, slay, stillHuman, tickCrowd } from "./crowd";
 
 test("a dive starts with 64 humans: the player, the names given once each, and bots for the rest", () => {
   const crowd = createCrowd(["a", "b", "a"]);
@@ -44,4 +44,66 @@ test("the rarest answers shoot zombies, but only once there are some", () => {
   const shots = crowd.feed.filter((kill) => !kill.infected && kill.age < FEED_SECONDS);
   expect(shots).toHaveLength(2);
   expect(shots.every((kill) => kill.headshot && crowd.zombies.includes(kill.victim) && crowd.alive.includes(kill.killer!))).toBe(true);
+});
+
+test("the zombies come from behind: the hindmost humans are infected first", () => {
+  const crowd = createCrowd(["front", "middle", "back"]);
+  const behind = crowd.alive.slice(-3);
+  cull(crowd, 0, false);
+  expect(crowd.doomed.slice(0, 3)).toEqual(behind.toReversed());
+});
+
+test("as the humans win, the map kills every zombie, those still to turn among them: a skull for each, with no killer", () => {
+  const crowd = createCrowd();
+  cull(crowd, 0, false, () => 0.1);
+  tickCrowd(crowd, 2);
+  const turned = crowd.zombies.length;
+  cull(crowd, 0, false, () => 0.1);
+  const all = turned + crowd.doomed.length;
+  slay(crowd, 3, 1.5);
+  // The last of those still to turn turns some 12 seconds on; the skulls come after.
+  for (let t = 0; t < 20; t += 0.05) tickCrowd(crowd, 0.05);
+  expect(crowd.slain).toHaveLength(all);
+  expect(new Set(crowd.slain)).toEqual(new Set(crowd.zombies));
+  // Still zombies, not humans again.
+  expect(stillHuman(crowd).some((name) => crowd.slain.includes(name))).toBe(false);
+});
+
+test("the skulls come after the infections waiting, from the time given, and all within the time given", () => {
+  const crowd = createCrowd();
+  cull(crowd, 0, false, () => 0.1);
+  slay(crowd, 0, 1.5);
+  const skulls = crowd.feed.filter((kill) => kill.how === "skull");
+  const infections = crowd.feed.filter((kill) => kill.infected);
+  expect(skulls).toHaveLength(infections.length);
+  expect(skulls[0]!.wait).toBeGreaterThan(infections.at(-1)!.wait);
+  expect(skulls.at(-1)!.wait - skulls[0]!.wait).toBeLessThanOrEqual(1.5);
+  const later = createCrowd();
+  cull(later, 0, false, () => 0.1);
+  for (let t = 0; t < 20; t += 0.05) tickCrowd(later, 0.05);
+  slay(later, 6, 1.5);
+  expect(later.feed.find((kill) => kill.how === "skull")!.wait).toBe(6);
+});
+
+test("with no zombies there is nobody to kill", () => {
+  const crowd = createCrowd();
+  slay(crowd, 0, 1.5);
+  expect(crowd.feed).toHaveLength(0);
+});
+
+test("as the zombies win, every human left is infected, the hindmost first and the player last, after the lines already waiting", () => {
+  const crowd = createCrowd();
+  cull(crowd, 0, false, () => 0.1);
+  const left = [...crowd.alive];
+  overrun(crowd, 3, 1.2, "You");
+  expect(crowd.alive).toHaveLength(0);
+  expect(crowd.overrun).toEqual(left.toReversed());
+  const lines = crowd.feed.filter((kill) => crowd.overrun.includes(kill.victim));
+  expect(lines[0]!.wait).toBeGreaterThan(crowd.feed.filter((kill) => !crowd.overrun.includes(kill.victim) && kill.victim !== "You").at(-1)!.wait);
+  // The player last of all: then no human is left.
+  expect(crowd.feed.at(-1)!.victim).toBe("You");
+  for (let t = 0; t < 30; t += 0.05) tickCrowd(crowd, 0.05);
+  expect(humansLeft(crowd)).toBe(0);
+  expect(stillHuman(crowd)).toHaveLength(0);
+  expect(crowd.zombies).not.toContain("You");
 });

@@ -12,6 +12,9 @@ export const TRIGGER_UNPRESSED = ["56665", "53335", "56665", "5rRr5", "5rRr5", "
 /** A small panel, 3 by 4, for a room's rows on a wide screen. */
 const SMALL_PRESSED = ["565", "5L5", "535", "555"];
 export const SMALL_TRIGGER_UNPRESSED = ["565", "535", "5R5", "555"];
+/** A player's own trigger in a room before a round: pressed when they are ready, a little paler unpressed so it reads on the dark. */
+export const TRIGGER_READY = { rows: PRESSED.map((row) => row.replaceAll("L", "a")), glow: "a" };
+export const TRIGGER_NOT_READY = { rows: TRIGGER_UNPRESSED.map((row) => row.replace(/[rR356]/g, (char) => ({ r: "R", R: "o", "3": "4", "5": "6", "6": "7" })[char]!)) };
 
 /** By tier, from common to Solo: the sprite character of the light and the colour it throws. */
 const LIGHTS: { char: string; rgb: [number, number, number] }[] = [

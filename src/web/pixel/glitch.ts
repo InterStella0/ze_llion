@@ -329,11 +329,11 @@ export class Glitch {
       if (Math.floor(time * 2.5) % 2 === 0) drawText(frame, tiny, "TRACKING", 6, 6, 7);
       return;
     }
-    frame.sprite(["6..", "66.", "666", "66.", "6.."], 6, 6);
+    frame.sprite(["6..", "66.", "666", "66.", "6.."], 6, 7);
     drawText(frame, tiny, "PLAY", 11, 6, 7);
     const seconds = Math.floor(this.tape);
     const clock = `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-    drawText(frame, tiny, clock, 6, 14, 6);
+    drawText(frame, tiny, clock, 6, 16, 6);
   }
 
   /** A pair of eyes above the diver (`focus`), clear of the words; or, as the last thing of a lost dive (`close`), in the middle of the screen. */

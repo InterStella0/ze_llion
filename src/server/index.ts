@@ -247,7 +247,7 @@ const server = Bun.serve({
           const day = dayOf();
           const language = languageOf(req);
           const asked = await dailyPrompts(language, packsIn[language], prompts, day);
-          if (!asked.length) return new Response("No daily dive today", { status: 404 });
+          if (!asked.length) return new Response("No daily round today", { status: 404 });
           const scored = await claim(player, day);
           const { depth } = await standing(player, day);
           return Response.json({ day, number: numberOf(day), scored, depth, streak: await streakOf(player, day), prompts: asked } satisfies DailyDive);

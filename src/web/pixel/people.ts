@@ -1,5 +1,7 @@
-import type { Light } from "./frame";
+import { TIERS } from "../../shared/types";
+import { PALETTE, type Frame, type Light } from "./frame";
 import { PEOPLE, dress, glowOf, skinOf, type PersonKind } from "./skins";
+import { tierNote, tierOf } from "./tiers";
 
 /**
  * On a map the players are humans, each holding a flashlight that throws its beam ahead, the way they go. Which human a
@@ -41,6 +43,31 @@ export function standing(suit: number, x: number, ground: number, rows: string[]
   const top = ground - rows.length;
   const [hx, hy] = HAND[skinOf(suit).kind];
   return { top, hand: { x: x + hx, y: top + hy } };
+}
+
+/**
+ * A leader, as in ZE: a human who gave a Leader answer in the round lights themself up for the others to follow, and
+ * their shots are a laser. Both are in the colour the Leader tier's answers are written in.
+ */
+export const LEADER_INK = tierNote(TIERS.rare);
+const LEADER_RGB = [1, 3, 5].map((i) => parseInt(PALETTE[LEADER_INK]!.slice(i, i + 2), 16)) as [number, number, number];
+/** Whether the answers of a round so far, as its triggers, have made a human its leader. */
+export const isLeader = (triggers: { lit: boolean; rarity: number }[]) => triggers.some((one) => one.lit && tierOf(one.rarity) === tierOf(TIERS.rare));
+
+/** A leader's glow around the human `rows` drawn at (x, y): an outline that breathes with `time`, and the light it throws. */
+export function drawLeaderGlow(frame: Frame, rows: string[], x: number, y: number, time: number): Light[] {
+  const solid = (i: number, j: number) => (rows[j]?.[i] ?? ".") !== ".";
+  const wide = Math.max(...rows.map((row) => row.length));
+  const breath = Math.sin(time * 3);
+  const emit = frame.emit;
+  frame.emit = Math.round(200 + 45 * breath);
+  for (let j = -1; j <= rows.length; j++) {
+    for (let i = -1; i <= wide; i++) {
+      if (!solid(i, j) && (solid(i - 1, j) || solid(i + 1, j) || solid(i, j - 1) || solid(i, j + 1))) frame.put(x + i, y + j, LEADER_INK);
+    }
+  }
+  frame.emit = emit;
+  return [{ x: x + wide / 2, y: y + rows.length / 2, radius: 28, rgb: LEADER_RGB, strength: 0.24 + 0.06 * breath }];
 }
 
 /** The flashlight in the hand: its body, then the lens, which glows while it is on (red while its holder is called). */

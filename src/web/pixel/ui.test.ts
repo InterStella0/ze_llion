@@ -25,7 +25,7 @@ test("a step is set out in rows, with a thing marked `right` against the right e
   expect(at("remove rivers").x + at("remove rivers").w).toBe(140);
   expect(at("rivers").w).toBeLessThan(at("remove rivers").x);
   expect(at("lakes").y).toBe(26);
-  expect(at("topic")).toMatchObject({ x: 0, w: 140, h: 22 });
+  expect(at("topic")).toMatchObject({ x: 0, w: 140, h: 24 });
   expect(at("write").x).toBeGreaterThan(at("add").x + at("add").w);
   expect(height).toBe(at("add").y + 12);
   expect(lay(STEP, 140, 20).height).toBeGreaterThan(height);
@@ -61,7 +61,8 @@ test("a summary wraps only between its facts, and takes the lines it needs", () 
   expect(factLines(FACTS, 300)).toEqual([[0, 1, 2]]);
   expect(factLines(FACTS, 90)).toEqual([[0, 1], [2]]);
   const { placed } = lay({ title: "Room", rows: [{ kind: "summary", facts: FACTS }, act()] }, 90, 12);
-  expect(placed[0]!.h).toBe(2 * 8 + 4);
+  // A second line of facts, 9 under the first, and the height of a line.
+  expect(placed[0]!.h).toBe(9 + 12);
   expect(placed[1]!.y).toBe(placed[0]!.y + placed[0]!.h);
 });
 

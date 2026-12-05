@@ -18,7 +18,8 @@ let asking: Promise<string[]> | null = null;
 export function namesOf(playing: Playing[]): string[] {
   const servers = new Map<string, string[]>();
   for (const { server_id, player_detail: player } of playing) {
-    const name = player.name?.replace(/\p{C}/gu, "").trim().slice(0, LONGEST);
+    // A name the game server cut in the middle of a letter ends in "\uFFFD", which stands for nothing: it goes, as do runs of spaces.
+    const name = player.name?.replace(/[\p{C}\uFFFD]/gu, "").replace(/\s+/g, " ").trim().slice(0, LONGEST);
     if (!name || player.is_anonymous || player.hidden_from_others || name === "Anonymous") continue;
     servers.set(server_id, [...(servers.get(server_id) ?? []), name]);
   }

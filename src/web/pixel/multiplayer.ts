@@ -11,7 +11,8 @@ import type { Sound } from "../sound";
 import { LOST_SECONDS, ascentSeconds, createGame, type Game } from "../state";
 import type { AccountPanel } from "./account";
 import { builtInRows, packRows, type PackChoice } from "./choice";
-import { CALL_SECONDS, CROWN_SECONDS, GLINT_SECONDS, GOING_SECONDS, LANTERN, type Going, LANTERN_OUT, type Chat, type Crew, type Draft, type Turn } from "./scene";
+import { CALL_SECONDS, CROWN_SECONDS, GLINT_SECONDS, GOING_SECONDS, type Going, type Chat, type Crew, type Draft, type Turn } from "./scene";
+import { TRIGGER_NOT_READY, TRIGGER_READY } from "./triggers";
 import type { Diver, Field, Part, Step, Ui } from "./ui";
 import type { Wardrobe } from "./wardrobe";
 
@@ -47,8 +48,6 @@ const REFUSALS: Record<Refusal, Where> = {
   muted: "said",
 };
 
-/** A lantern that is out, a little paler than in the sea so it reads on the dark. */
-const COLD_LANTERN = LANTERN_OUT.map((row) => row.replace(/[rR34]/g, (char) => ({ r: "5", R: "6", "3": "4", "4": "5" })[char]!));
 const DESCEND = ["oo.oo", ".ooo.", "..o..", ".....", "aa.aa", ".aaa.", "..a.."];
 const DESCEND_DIM = DESCEND.map((row) => row.replace(/[oa]/g, "5"));
 
@@ -825,7 +824,7 @@ export class MultiplayerPanel {
         id: "act",
         label: you.ready ? words.putOut : words.light,
         says: you.ready ? words.putOutSays : words.lightSays,
-        icon: you.ready ? { rows: LANTERN, glow: "ac" } : { rows: COLD_LANTERN },
+        icon: you.ready ? TRIGGER_READY : TRIGGER_NOT_READY,
         dim: this.client.offline,
         press: () => this.client.send({ type: "ready", ready: !you.ready }),
       });

@@ -6,13 +6,17 @@ import { ascentSeconds, fullAir, humansWon, type Game, type Lamp } from "../stat
 import { Ambient } from "./creatures";
 import { FONTS, descent, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, type Frame, type Light } from "./frame";
+import { TRIGGER_UNPRESSED, drawPressedTrigger, triggerLight } from "./triggers";
 import { SUITS, WORN, over } from "./suits";
 import { humansLeft, shown, stillHuman, type Crowd } from "../crowd";
 import { ZOMBIES } from "./zombies";
 import { drawFeed } from "./feed";
-import { tierGlow, tierInk, tierNote, tierOf } from "./tiers";
+import { mapSays, shownChat, someoneSays } from "../chat";
+import { drawChat } from "./chatbox";
+import { chasersFor, deathFade, join, pursue, zombieOf, type Pursuit, type PursuitState } from "./pursuit";
+import { tierGlow, tierInk, tierNote } from "./tiers";
 import { drawBackdrop, riseAt, todaysTheme, type GateState, type Theme } from "./themes";
-import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, beam, humanGlow, humanRows, humanWalk, standing, walkRows } from "./people";
+import { FLASHLIGHT_CALLED, FLASHLIGHT_OFF, FLASHLIGHT_ON, LEADER_INK, beam, drawLeaderGlow, humanGlow, humanRows, humanWalk, isLeader, standing, walkRows } from "./people";
 import { drawCrown, drawMark, drawMuted } from "./ui";
 
 /**
@@ -69,7 +73,7 @@ const ZOMBIE_SPEED = 40;
 /** The end of a dive on a map, `t` seconds in: see `RUN_ON`. `chase` is how long the zombies have been coming. */
 type Escape = { camera: number; dark: number; hold: number; chase: number; top: number };
 /** `walked` is how far one still coming has come, for its walk; one held back has none. */
-type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number; walked: number | null };
+type Attacker = { x: number; kind: (typeof ATTACKERS)[number]; seed: number; walked: number | null; fade?: number };
 
 /**
  * Where the camera is `t` seconds into the end of a dive that stopped at column `from`, how dark the cut makes the
@@ -105,6 +109,11 @@ const MAP_DIVER_X = 148;
 const CROWD_ROWS = 3;
 const CROWD_FIRST = 18;
 const CROWD_GAP = 12;
+/** In a dive on a map the crowd packs in to leave this much of the screen behind it, for the zombies coming after them. */
+const CHASE_ROOM = 56;
+/** How fast the others walk to their places in the crowd, in columns a second; slower than this they are standing. */
+const CROWD_WALK = 55;
+const CROWD_STILL = 3;
 /** How long one who has turned is seen as a zombie before they are left behind. */
 const TURNED_SECONDS = 2;
 const nameHash = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
@@ -128,52 +137,19 @@ function rockAt(col: number): number {
 /** A `note` says what went wrong. */
 export type Menu = { items: string[]; choice: number; note?: string };
 const MENU_ROW = 13;
+/** How tall a key drawn on a phone is: its box, two pixels taller than the one of a keyboard. */
+const KEY_TALL = 11;
+/** How far above the typing the line that tells whose turn it is stands. */
+const TURN_ABOVE = 10;
 /** How many rows a map's floor takes under the row it is walked on: its plate and front edge. */
 const FLOOR_DEEP = 11;
 /** On the title screen of a map on a wide screen, how far the game's name and the line under it end before the menu. */
 const TITLE_GAP = 14;
 
-/**
- * How a lit lamp burns, by its tier from common to gem: the commoner answers burn like fire and the rarer with the deep's
- * own cold light, the flame growing with the tier, so that tiers differ by shape as well as by colour. The cold lights
- * are darker than they look on the glass: at the same strength as the warm ones, a pale light reads as a glare.
- */
-const FLAMES: { rows: string[]; glow: string; rgb: [number, number, number] }[] = [
-  { rows: [".rRo.", "rRRRo", ".3.3.", "..o..", ".3o3.", "rRRRo"], glow: "o", rgb: [200, 95, 40] },
-  { rows: [".rRo.", "rRRRo", ".3a3.", ".oao.", ".aaa.", "rRRRo"], glow: "oa", rgb: [255, 140, 60] },
-  { rows: [".rRo.", "rRRRo", ".aca.", ".ccc.", ".aca.", "rRRRo"], glow: "ac", rgb: [235, 170, 100] },
-  { rows: [".rRo.", "rRRRo", ".TmT.", ".mmm.", ".TmT.", "rRRRo"], glow: "Tm", rgb: [45, 180, 150] },
-  { rows: [".rRo.", "rRRRo", ".mwm.", ".www.", ".mwm.", "rRRRo"], glow: "mw", rgb: [90, 200, 175] },
-];
-/** Where a rare lamp throws its rays beside the glass, and the sparks a gem adds, from the lamp's corner. Clear of its chain and its fry. */
-const RAYS = [[-2, 3], [6, 3]];
-const SPARKS = [[-1, 1], [5, 1], [-1, 5], [5, 5]];
-
-/** A lamp's tier, from 0 (common) to 4 (gem). A swarm's lamp holds the points of all its answers, which may pass a gem's. */
-/** The colour of the light a lamp lit by `rarity` gives. */
-export const lampLight = (rarity: number) => FLAMES[tierOf(rarity)]!.rgb;
-
-/**
- * A lamp lit by `rarity`, its corner at (x, y), glowing as `frame.emit` says. A gem's sparks come and go with `time`.
- * A lamp that sputters keeps its flame but gives no glow and throws no rays for the moment.
- */
-export function drawLitLamp(frame: Frame, rarity: number, x: number, y: number, time: number, sputters = false) {
-  const tier = tierOf(rarity);
-  const flame = FLAMES[tier]!;
-  frame.sprite(flame.rows, x, y, sputters ? "" : flame.glow);
-  if (sputters) return;
-  const emit = frame.emit;
-  // The rays and sparks glow at half the lamp's strength, so that they read as a glint rather than a second lamp.
-  frame.emit = (emit || 255) >> 1;
-  if (tier >= 3) for (const [dx, dy] of RAYS) frame.put(x + dx!, y + dy!, tier === 4 ? 11 : 10);
-  if (tier === 4) SPARKS.forEach(([dx, dy], i) => Math.sin(time * 2.6 + i * 1.7) > -0.2 && frame.put(x + dx!, y + dy!, 11));
-  frame.emit = emit;
-}
-export const LAMP_DEAD = [".555.", "56665", "5...5", "5.x..", "5...5", "56665"];
-export const LANTERN = [".rRo.", "rRRRo", ".aca.", "accca", ".aca.", "rRRRo", ".rRo."];
-export const LANTERN_OUT = [".rrR.", "rrrrR", ".434.", "43334", ".434.", "rrrrR", ".rrR."];
+/** A diver's lantern, drawn only in the sea: on a map a human holds a flashlight. */
+const LANTERN = [".rRo.", "rRRRo", ".aca.", "accca", ".aca.", "rRRRo", ".rRo."];
+const LANTERN_OUT = [".rrR.", "rrrrR", ".434.", "43334", ".434.", "rrrrR", ".rrR."];
 const LANTERN_CALLED = [".rrR.", "rrrrR", ".xxx.", "xxcxx", ".xxx.", "rrrrR", ".rrR."];
-export const FRY = [".m.", "mwm", "T.T"];
 const ARROW = ["77777", ".777.", "..7.."];
 const UP = ["..6..", ".666.", "66666"];
 const DOWN = ["66666", ".666.", "..6.."];
@@ -456,6 +432,8 @@ export class Scene {
   /** The map to draw: today's while this is undefined, the sea when it is null. */
   theme: Theme | null | undefined = undefined;
   private camera = 0;
+  /** The frame's colours as last drawn before the words over them: the map, its humans and its zombies. */
+  world = new Uint8Array(0);
   private rock = buildRock();
   private water = new Uint8Array(0);
   /** The span of words on each screen row last frame, so lines in the water can break behind them. */
@@ -602,7 +580,14 @@ export class Scene {
         for (const gate of theme.gates) {
           const [trigger, stop] = [run * loop + gate.trigger, run * loop + gate.stop];
           const key = `${run}:${gate.section}`;
-          if (to >= trigger && !this.gates.has(key)) this.gates.set(key, { at: time, trigger });
+          if (to >= trigger && !this.gates.has(key)) {
+            this.gates.set(key, { at: time, trigger });
+            // The map says what the gate is doing, and someone tells the others to wait for it.
+            if (!crew && !this.gatesShown) {
+              mapSays(game.chat, t().chat.maps[theme.id].gates[theme.gates.indexOf(gate)] ?? "");
+              someoneSays(game.chat, game.crowd, "human", t().chat.door);
+            }
+          }
           if (from <= stop && to > stop && gateState(run, gate.section) < 1) return stop;
         }
       }
@@ -694,6 +679,21 @@ export class Scene {
     const shooting = turned && !fell && shut < 1;
     // The ramp has fallen once the zombies are over its top.
     this.overrun = overrun > (ending ? screenX(ending.top) : Infinity);
+    // Before the end, the zombies come after the humans as the air runs out; a right answer gets the humans away.
+    const chase = theme && !crew && !ending && !this.lobby && (game.phase === "ask" || game.phase === "verdict") && game.prompts[game.round] ? this.chaseState(game, colAt(this.rear), colAt(-30)) : null;
+    this.pursuit = chase ? pursue(this.pursuit, chase) : null;
+    if (!this.pursuit) this.joined.clear();
+    const chasers: Attacker[] = [];
+    for (const one of chase ? this.pursuit!.chasers : []) {
+      const fade = deathFade(one, chase!.t, chase!.phase);
+      const x = Math.round(screenX(one.col));
+      if (fade >= 1 || x < -24 || x > W) continue;
+      chasers.push({ x, kind: one.kind, seed: one.seed, walked: one.moving ? one.walked : null, fade });
+    }
+    // The hindmost humans shoot at those in sight, which only makes them flinch as they come on.
+    const targets = chasers.filter((one) => !one.fade && one.x > -12);
+    const fighting = targets.length > 0;
+    for (const one of targets) one.x -= Math.round(3 * Math.abs(Math.sin(time * 7 + one.seed * 1.9)));
     /** The way in, where every line starts: what is hauled back goes out of sight through it. */
     const gate = screenX(startCol);
     // In a room the lines are longer, and on a narrow screen every other diver hangs lower still, so that names have room.
@@ -724,8 +724,8 @@ export class Scene {
         if (at < -70 || at > W + 70) return [];
         const newer = list.slice(i + 1).filter((other) => other.lit).length;
         const flare = Math.max(0, 1 - (time - (reachedAt ?? 0)) / 0.9);
-        // On a map a lamp is left standing on the floor where it was lit.
-        return [{ lit: lamp.lit, rarity: lamp.rarity, x: at, y: theme ? rope + 2 + FEET - 6 + ground(at + 2) : rope + 3, rope, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
+        // On a map a prompt's trigger is left on the wall where it was pressed, at the height of a hand.
+        return [{ lit: lamp.lit, rarity: lamp.rarity, x: at, y: theme ? rope + 2 + FEET - 16 + ground(at + 2) : rope + 3, rope, glow: Math.max(0.34, 0.78 - 0.11 * newer) * (1 + flare) }];
       });
     };
 
@@ -761,7 +761,7 @@ export class Scene {
       const stood = standing(diver.suit, x, y + FEET, rows);
       const { top } = stood;
       const hand = turned ? { x: 2 * x + rows[0]!.length - 4 - stood.hand.x, y: stood.hand.y } : stood.hand;
-      return { ...diver, x, y, bob, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
+      return { ...diver, x, y, bob, depth, lit, rope, rows, top, hand, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, leader: isLeader(diver.lamps ?? []), lamps: hang(marks, diver.lamps ?? [], depth, x, rope) };
     });
     const lamps = lines.flatMap((line) => line.lamps);
     // Without the bob, or the top of the dock would bob with the divers.
@@ -796,7 +796,7 @@ export class Scene {
           { x, y, radius: 22, rgb: [255, 220, 150], strength: 0.45 * flicker * sputter },
         ]);
     for (const lamp of lamps) {
-      if (lamp.lit) lights.push({ x: lamp.x + 2.5, y: lamp.y + 3, radius: 16 + lamp.glow * 20, rgb: lampLight(lamp.rarity), strength: 0.12 + lamp.glow * 0.4 });
+      if (lamp.lit) lights.push({ x: lamp.x + 2.5, y: lamp.y + 3, radius: 16 + lamp.glow * 20, rgb: triggerLight(lamp.rarity), strength: 0.12 + lamp.glow * 0.4 });
     }
     if (this.alarm > 0.01) {
       const strength = this.alarm * (0.3 + 0.9 * beat);
@@ -1023,7 +1023,7 @@ export class Scene {
       let crowded = false;
       for (let y = top; y < top + 14; y++) crowded ||= this.wordsFrom[y]! <= zone.x + 2 + named && this.wordsTo[y]! >= zone.x;
       if (crowded) continue;
-      for (let y = Math.max(0, floorAt - 4); y < top + 13; y++) frame.put(zone.x, y, y < floorAt ? 6 : 5);
+      for (let y = Math.max(0, floorAt - 4); y < top + 14; y++) frame.put(zone.x, y, y < floorAt ? 6 : 5);
       drawText(frame, FONTS.tiny, zone.name, zone.x + 3, top, 6);
       drawText(frame, FONTS.tiny, formatMeters(zone.from), zone.x + 3, top + 8, 5);
     }
@@ -1066,17 +1066,9 @@ export class Scene {
     }
     for (const lamp of lamps) {
       if (!theme) for (let y = lamp.rope + 1; y < lamp.y; y++) frame.put(lamp.x + 2, y, lamp.lit ? 13 : 5);
-      if (lamp.lit) {
-        drawLitLamp(frame, lamp.rarity, lamp.x, lamp.y, time);
-        // The little fish that gather at a lit lamp live in the sea only.
-        frame.emit = 150;
-        if (!theme) frame.sprite(FRY, lamp.x + 1, lamp.y + 8);
-        frame.emit = 0;
-      } else {
-        frame.sprite(LAMP_DEAD, lamp.x, lamp.y);
-        frame.put(lamp.x + 5, lamp.y + 4, 5);
-        frame.put(lamp.x + 3, lamp.y + 7, 5);
-      }
+      // A prompt answered right leaves its trigger pressed, lit by the answer's tier; one missed leaves it unpressed.
+      if (lamp.lit) drawPressedTrigger(frame, lamp.rarity, lamp.x, lamp.y, time);
+      else frame.sprite(TRIGGER_UNPRESSED, lamp.x, lamp.y);
     }
     if (game.chaos) {
       const lit = (rows: string[], name: "x" | "X", on: boolean) => rows.map((row) => row.replaceAll(name, on ? "x" : "r"));
@@ -1137,14 +1129,18 @@ export class Scene {
     // The one in focus is drawn in front, and the lanes behind before those in front of them. One who is out has been
     // hauled back.
     frame.block = 178;
-    if (ending) this.drawHorde(frame, horde, floorY, sink, time);
-    const crowd = theme && !crew ? this.drawCrowd(frame, game.crowd, diverX, floorY, time, dt, sink, turned, overrun) : null;
-    if (ending && crowd) {
-      this.rear = Math.min(crowd.rear, diverX);
-      if (shooting) crowd.hands.forEach((hand, i) => lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, i + 1)));
-    }
+    this.drawHorde(frame, ending ? horde : chasers, floorY, sink, time);
+    const packed = turned ? 60 : chase ? diverX - CROWD_FIRST - CHASE_ROOM : Infinity;
+    // Those who turn join the zombies there and then.
+    const pursuit = this.pursuit;
+    const joins = pursuit ? (name: string, left: number) => this.joined.has(name) || (join(pursuit, colAt(left), name) && !!this.joined.add(name)) : null;
+    const crowd = theme && !crew ? this.drawCrowd(frame, game.crowd, diverX, floorY, time, dt, sink, turned || fighting, packed, overrun, joins, scroll) : null;
+    if (crowd) this.rear = Math.min(crowd.rear, diverX);
+    // At the ramp the foremost shoot down it; before it, the hindmost, nearest the zombies coming after them.
+    if (ending && crowd && shooting) crowd.hands.slice(0, 5).forEach((hand, i) => lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, i + 1)));
+    if (fighting && crowd) crowd.hands.slice(-5).forEach((hand, i) => lights.push(...this.shoot(frame, hand, targets, floorY, sink, time, i + 1)));
     const shown = lines.filter((line) => !unseen(line)).sort((a, b) => Number(a.focus) - Number(b.focus) || lane(b.slot) - lane(a.slot));
-    for (const { x, y, suit, lit, called, fade, going: away, dying: dead, spirit, rows, top, hand } of shown) {
+    for (const { x, y, suit, lit, called, fade, going: away, dying: dead, spirit, rows, top, hand, leader } of shown) {
       // One hauled back goes out through the way in, and is not seen past it.
       const behind = (away && away.how !== "banned") || dead !== undefined ? gate : -Infinity;
       const veil = frame.veil;
@@ -1159,12 +1155,14 @@ export class Scene {
           frame.veil = veil;
           continue;
         }
+        // A leader glows, so that the others can see where they go.
+        if (leader && !fade && !spirit && !dead) lights.push(...drawLeaderGlow(frame, rows, x, top, time));
         // A human, and the flashlight in their hand: lit, out, or blinking red while the host calls them.
         draw(rows, x, top, humanGlow(suit));
         const alarm = alarmed({ lit, called });
         const flashlight = lit ? FLASHLIGHT_ON : alarm ? FLASHLIGHT_CALLED : FLASHLIGHT_OFF;
         draw(turned ? mirror(flashlight) : flashlight, hand.x, hand.y, lit ? "w" : alarm ? "x" : undefined);
-        if (shooting) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0));
+        if (shooting) lights.push(...this.shoot(frame, hand, horde, floorY, sink, time, 0, leader));
         frame.veil = veil;
         continue;
       }
@@ -1199,8 +1197,8 @@ export class Scene {
       if (!line.name) continue;
       // One going is named on the way, until they are through the way in or out of view.
       if (line.going) {
-        if (line.x + 21 > gate && line.y - 9 > 0 && line.y < H) drawText(frame, tiny, line.name, Math.max(2, line.x + 10 - (measure(tiny, line.name) >> 1)), line.y - 9, 6 - Math.min(2, Math.floor(line.fade * 3)));
-        crowns.set(line.name, { x: line.x + 10 - (measure(tiny, line.name) >> 1) - 7, y: line.y - 9 });
+        if (line.x + 21 > gate && line.y - 10 > 0 && line.y < H) drawText(frame, tiny, line.name, Math.max(2, line.x + 10 - (measure(tiny, line.name) >> 1)), line.y - 10, 6 - Math.min(2, Math.floor(line.fade * 3)));
+        crowns.set(line.name, { x: line.x + 10 - (measure(tiny, line.name) >> 1) - 7, y: line.y - 10 });
         continue;
       }
       // One going out of the dive is not named once through the way in; with it out of view, they are named at the top edge.
@@ -1223,51 +1221,52 @@ export class Scene {
         const text = tag ? `${line.name} ${tag}` : line.name;
         const width = 7 + crown + measure(tiny, text) + hearts;
         const x = Math.max(2, Math.min(right - width, line.x + 10 - (width >> 1)));
-        const y = above ? 3 : x + width > depthLeft || x < heartsRight ? H - 32 : H - 8;
+        const y = above ? 3 : x + width > depthLeft || x < heartsRight ? H - 33 : H - 10;
         const way = line.out ? UP : line.x + 21 < 0 ? LEFT : line.x + 21 > ahead ? RIGHT : above ? UP : DOWN;
-        frame.sprite(way, x, way === LEFT || way === RIGHT ? y : y + 1);
+        frame.sprite(way, x, way === LEFT || way === RIGHT ? y + 1 : y + 2);
         crowns.set(line.name, { x: x + 7, y });
-        this.names.set(line.name, { x, y: y - 2, w: width, h: 9 });
-        if (line.host && !flying) drawCrown(frame, x + 7, y, 6);
-        if (line.muted) drawMuted(frame, x + 7, y, 6);
+        this.names.set(line.name, { x, y: y - 2, w: width, h: 11 });
+        // The marks beside a name are five pixels tall, and stand in the middle of its seven.
+        if (line.host && !flying) drawCrown(frame, x + 7, y + 1, 6);
+        if (line.muted) drawMuted(frame, x + 7, y + 1, 6);
         const end = drawText(frame, tiny, text, x + 7 + crown, y, gone ? 5 : 6);
-        if (gone) frame.sprite(OUT, end + 2, y);
-        else if (left !== undefined) drawHearts(frame, left, end + 2, y);
+        if (gone) frame.sprite(OUT, end + 2, y + 1);
+        else if (left !== undefined) drawHearts(frame, left, end + 2, y + 1);
         // What they say comes from where they are named: hanging under a name at the top, rising over one at the bottom.
-        anchors.set(line.name, { cx: x + (width >> 1), y: above ? y + 7 : y - 2, down: above });
+        anchors.set(line.name, { cx: x + (width >> 1), y: above ? y + 9 : y - 2, down: above });
         continue;
       }
       const at = (width: number) => Math.max(2, Math.min(right - width, line.x + 10 - (width >> 1)));
       // One the top of the screen cuts through is named under the boots, as are those still held under a submarine.
       // One going out of the dive is hauled up past the top, their name going with them.
-      const under = (line.y < (tag ? 18 : 10) && line.dying === undefined) || !!sub;
-      const y = under ? line.y + 29 : line.y - 9;
+      const under = (line.y < (tag ? 22 : 12) && line.dying === undefined) || !!sub;
+      const y = under ? line.y + 29 : line.y - 10;
       frame.emit = line.lit ? 70 : 0;
       const name = everyPlace ? clip(line.name, room - crown) : line.name;
       // The diver in focus has the mark before the name, which moves over only if the screen's edge leaves it no room.
       const chosen = this.lobby && this.chosen === line.name;
       const x = Math.max(chosen ? 8 : 2, at(crown + measure(tiny, name) + hearts));
       crowns.set(line.name, { x, y });
-      this.names.set(line.name, { x, y: y - 2, w: crown + measure(tiny, name) + hearts, h: 9 });
+      this.names.set(line.name, { x, y: y - 2, w: crown + measure(tiny, name) + hearts, h: 11 });
       // A diver is pressed on their name or on themselves, the name being over their helmet or under their boots.
       const from = Math.min(y - 4, line.y);
-      if (this.lobby) this.places.set(line.name, { x: line.x - 4, y: from, w: 30, h: Math.max(line.y + 28, y + 9) - from });
-      if (chosen) drawMark(frame, x - 6, y);
+      if (this.lobby) this.places.set(line.name, { x: line.x - 4, y: from, w: 30, h: Math.max(line.y + 28, y + 11) - from });
+      if (chosen) drawMark(frame, x - 6, y + 1);
       if (line.host && !flying) {
         if (glint) frame.emit = Math.round(255 * glint);
-        drawCrown(frame, x, y, line.lit || glint ? 16 : 6);
-        if (glint > 0.5) for (const [i, j] of [[2, -4], [2, -2], [1, -3], [3, -3]] as const) frame.put(x + i, y + j, 16);
+        drawCrown(frame, x, y + 1, line.lit || glint ? 16 : 6);
+        if (glint > 0.5) for (const [i, j] of [[2, -3], [2, -1], [1, -2], [3, -2]] as const) frame.put(x + i, y + j, 16);
         frame.emit = line.lit ? 70 : 0;
       }
-      if (line.muted) drawMuted(frame, x, y, line.lit ? 16 : 6);
+      if (line.muted) drawMuted(frame, x, y + 1, line.lit ? 16 : 6);
       if (chosen) frame.emit = 70;
       const end = drawText(frame, tiny, name, x + crown, y, line.lit || chosen ? 16 : 6);
       frame.emit = 0;
-      if (gone) frame.sprite(OUT, end + 2, y);
-      else if (left !== undefined) drawHearts(frame, left, end + 2, y);
-      if (tag) drawText(frame, tiny, tag, at(measure(tiny, tag)), under ? y + 8 : y - 8, 6);
+      if (gone) frame.sprite(OUT, end + 2, y + 1);
+      else if (left !== undefined) drawHearts(frame, left, end + 2, y + 1);
+      if (tag) drawText(frame, tiny, tag, at(measure(tiny, tag)), under ? y + 9 : y - 9, 6);
       // Over the highest of their name, their depth and the player's own mark; over the helmet when they are named under the boots.
-      anchors.set(line.name, { cx: line.x + 10, y: (under ? line.y : tag ? y - 8 : y) - (line.you && !under ? 6 : 0) - 1, down: false });
+      anchors.set(line.name, { cx: line.x + 10, y: (under ? line.y : tag ? y - 9 : y) - (line.you && !under ? 6 : 0) - 1, down: false });
       if (line.you) {
         frame.emit = 90;
         // `end` is past the gap after the last letter.
@@ -1280,13 +1279,13 @@ export class Scene {
         if (line.joined !== undefined && line.joined < HINT_SECONDS && !talking && !this.glance) {
           const color = line.joined > HINT_SECONDS - HINT_FADE ? "5" : "7";
           const icon = SPEECH.map((row) => row.replaceAll("#", color));
-          const top = y - 14 + bob;
+          const top = y - 15 + bob;
           const key = this.touch ? "" : "TAB";
           const width = key ? measure(tiny, key) + 2 + 7 : 7;
           const left = middle - (width >> 1);
           if (key) drawText(frame, tiny, key, left, top, Number(color));
           frame.sprite(icon, left + width - 7, top);
-          hint = { x: left - 1, y: top - 1, w: width + 2, h: 8 };
+          hint = { x: left - 1, y: top - 1, w: width + 2, h: 9 };
         }
       }
       if (line.lastDepth !== undefined) {
@@ -1366,13 +1365,22 @@ export class Scene {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ending.dark >= 1 || dither(x, y, ending.dark)) frame.put(x, y, 0);
       for (const one of lights) one.strength *= 1 - ending.dark;
     }
+    // The map as it stands under the words, which the end screen dims behind it.
+    if (this.world.length !== frame.color.length) this.world = new Uint8Array(frame.color.length);
+    this.world.set(frame.color);
     this.drawWords(frame, game, menu, time, base, theme ? floorY : null, diving, covered);
     return lights;
   }
 
   /** Ease every diver of a room towards their depth, and the camera towards the one in focus. Says whether the camera moves. */
   /** Where each of the crowd stands, from the player's left edge, eased towards their place, and in which row. */
-  private crowdAt = new Map<string, { dx: number; row: number }>();
+  /** `walked` is how far one has gone over the floor, for their gait, and `way` which way they go now: 0 standing. */
+  private crowdAt = new Map<string, { dx: number; row: number; walked: number; way: number }>();
+  /**
+   * Where each place in the crowd stood last frame, the first behind the player first. A name new to the crowd starts
+   * from its place's: as a dive starts the bots are swapped for players' names, who walk on from where the bots stood.
+   */
+  private crowdPlaces: number[] = [];
 
   /**
    * The other humans, behind the player: the nearest first, in rows, those further back higher up and in shadow. Each
@@ -1381,19 +1389,26 @@ export class Scene {
   /**
    * The other humans, behind the player at `x`, standing on the floor or the ramp as `sink` says, facing back the
    * way they came once `turned`, packed in close to hold the ramp. Those left of `overrun` have turned. Says where the
-   * hindmost human is, and the hands of the foremost few, who shoot.
+   * hindmost human is, and the hands of the front lane, the foremost first, of whom some shoot.
    */
-  private drawCrowd(frame: Frame, crowd: Crowd, x: number, floor: number, time: number, dt: number, sink: (left: number) => number, turned: boolean, overrun: number) {
-    const ease = 1 - Math.exp(-dt * 2.5);
+  private drawCrowd(frame: Frame, crowd: Crowd, x: number, floor: number, time: number, dt: number, sink: (left: number) => number, turned: boolean, packed: number, overrun: number, joins: ((name: string, left: number) => boolean) | null, scroll: number) {
+    // What the camera moved, they walked too; a cut is no walk.
+    const carried = Math.abs(scroll) > 40 ? 0 : scroll;
     const people = stillHuman(crowd);
     const across = Math.ceil(people.length / CROWD_ROWS);
-    const gap = turned ? Math.max(2, Math.min(CROWD_GAP, 60 / Math.max(1, across))) : CROWD_GAP;
+    const gap = Math.max(2, Math.min(CROWD_GAP, packed / Math.max(1, across)));
     people.forEach((name, k) => {
       const row = k % CROWD_ROWS;
       const target = -CROWD_FIRST - Math.floor(k / CROWD_ROWS) * gap - row * 5;
-      const at = this.crowdAt.get(name);
-      this.crowdAt.set(name, { dx: at ? at.dx + (target - at.dx) * ease : target, row });
+      const was = this.crowdPlaces[k];
+      const at = this.crowdAt.get(name) ?? (was === undefined ? undefined : { dx: was, walked: nameHash(name) % 9 });
+      // They walk to their place, as the crowd spreads out or packs in.
+      const dx = at ? at.dx + Math.sign(target - at.dx) * Math.min(Math.abs(target - at.dx), CROWD_WALK * dt) : target;
+      const over = at ? dx - at.dx + carried : 0;
+      const way = Math.abs(over) > CROWD_STILL * dt ? Math.sign(over) : 0;
+      this.crowdAt.set(name, { dx, row, walked: (at?.walked ?? nameHash(name) % 9) + Math.abs(over), way });
     });
+    this.crowdPlaces = people.map((name) => this.crowdAt.get(name)!.dx);
     const turnedAge = new Map(crowd.feed.filter((kill) => kill.infected && kill.wait <= 0 && kill.age < TURNED_SECONDS).map((kill) => [kill.victim, kill.age]));
     for (const name of this.crowdAt.keys()) if (!people.includes(name) && !turnedAge.has(name)) this.crowdAt.delete(name);
     const hushed = frame.hushed;
@@ -1404,32 +1419,59 @@ export class Scene {
       for (const [name, at] of [...this.crowdAt].toReversed()) {
         if (at.row !== row) continue;
         const age = turnedAge.get(name);
+        // One who has turned joins the zombies after the humans, if they have room; else they are left behind.
+        if (age !== undefined && joins?.(name, Math.round(x + at.dx))) continue;
         const left = Math.round(x + at.dx - (age ?? 0) * 22);
         if (left < -22) continue;
         const feet = floor - row * 2 + sink(left);
         if (age === undefined && left >= overrun) {
           const suit = nameHash(name);
-          const idle = humanRows(suit, time, nameHash(name) % 7, false);
-          const rows = turned ? mirror(idle) : idle;
+          // One on the move walks, facing the way they go, and does not shoot; one standing faces back once `turned`.
+          const pose = at.way ? humanWalk(suit, at.walked) : humanRows(suit, time, nameHash(name) % 7, false);
+          const back = at.way ? at.way < 0 : turned;
+          const rows = back ? mirror(pose) : pose;
           frame.sprite(rows, left, feet - rows.length, humanGlow(suit));
           rear = Math.min(rear, left);
           const { hand } = standing(suit, left, feet, rows);
-          if (row === 0) hands.push({ x: turned ? 2 * left + rows[0]!.length - 4 - hand.x : hand.x, y: hand.y, at: left });
+          if (row === 0 && !at.way) hands.push({ x: back ? 2 * left + rows[0]!.length - 4 - hand.x : hand.x, y: hand.y, at: left });
         } else {
-          const zombie = ZOMBIES.shambler;
+          const zombie = ZOMBIES[zombieOf(name)];
           const rows = zombie.frames[Math.floor(time * zombie.fps + nameHash(name)) % zombie.frames.length]!;
           frame.sprite(rows, left, feet - rows.length, zombie.glow);
         }
       }
     }
     frame.hushed = hushed;
-    return { rear, hands: hands.sort((a, b) => b.at - a.at).slice(0, 5) };
+    return { rear, hands: hands.sort((a, b) => b.at - a.at) };
   }
 
   /** Where the last frame's hindmost human was, which the zombies at the ramp come no nearer than. */
   private rear = 0;
   /** Whether the zombies are over the top of the ramp. */
   private overrun = false;
+  /** The zombies after the humans before the end of a dive on a map: see `pursue`. */
+  private pursuit: Pursuit | null = null;
+  /** The humans who have turned and joined it. */
+  private joined = new Set<string>();
+
+  /** How the pursuit stands: `rear` is the column of the hindmost human, `off` one just off the left of the screen. */
+  private chaseState(game: Game, rear: number, off: number): PursuitState {
+    const verdict = game.phase === "verdict";
+    const played = game.swarm?.played;
+    const rarity = played ? played.scored.reduce((sum, one) => sum + one.points, 0) : (game.result?.rarity ?? 0);
+    return {
+      round: game.round,
+      phase: verdict ? "verdict" : "ask",
+      close: verdict ? 1 : Math.min(1, Math.max(0, 1 - game.air / this.full(game))),
+      t: verdict ? game.phaseTime : 0,
+      correct: verdict && (played ? rarity > 0 : !!game.result?.correct),
+      rarity,
+      size: chasersFor(game.crowd.zombies.length),
+      zombies: game.crowd.zombies,
+      rear,
+      off,
+    };
+  }
 
   /**
    * The zombies after the humans, from off the left, as far as they have come: with the bunker held they stop on the
@@ -1459,18 +1501,21 @@ export class Scene {
   }
 
   private drawHorde(frame: Frame, horde: Attacker[], floor: number, sink: (left: number) => number, time: number) {
-    for (const { x, kind, seed, walked } of horde) {
+    for (const { x, kind, seed, walked, fade } of horde) {
       const zombie = ZOMBIES[kind];
-      const rows = walked !== null ? walkRows(zombie.walk, walked + seed * 3) : zombie.frames[Math.floor(time * zombie.fps + seed * 3) % zombie.frames.length]!;
+      const going = walked !== null ? walkRows(zombie.walk, walked + seed * 3) : zombie.frames[Math.floor(time * zombie.fps + seed * 3) % zombie.frames.length]!;
+      // One shot dead fades.
+      const rows = faded(going, fade ?? 0);
       frame.sprite(rows, x, floor + sink(x) - rows.length, zombie.glow);
     }
   }
 
   /**
    * One human holding the ramp shooting at the foremost zombie from their `hand`, the `n`th of them: now and then a
-   * flash at the muzzle, and a tracer on its way. Returns the flash's light.
+   * flash at the muzzle, and a tracer on its way; a leader's is a laser, a long glowing streak in the Leader colour.
+   * Returns the lights of the flash and the laser.
    */
-  private shoot(frame: Frame, hand: { x: number; y: number }, horde: Attacker[], floor: number, sink: (left: number) => number, time: number, n: number): Light[] {
+  private shoot(frame: Frame, hand: { x: number; y: number }, horde: Attacker[], floor: number, sink: (left: number) => number, time: number, n: number, laser = false): Light[] {
     if (!horde.length) return [];
     const target = horde.reduce((a, b) => (b.x > a.x ? b : a));
     const period = 0.26 + (n % 3) * 0.05;
@@ -1480,14 +1525,25 @@ export class Scene {
     frame.emit = 255;
     const sx = Math.round(hand.x + (tx - hand.x) * p);
     const sy = Math.round(hand.y + (ty - hand.y) * p);
-    for (let i = 0; i < 3; i++) frame.put(sx + i, sy, 15);
+    const lights: Light[] = [];
+    if (laser) {
+      // The streak runs back from its head towards the muzzle, its last pixels white-hot.
+      const from = Math.max(0, p - 0.3);
+      const steps = Math.max(1, Math.ceil(Math.abs(tx - hand.x) * (p - from)));
+      for (let k = 0; k <= steps; k++) {
+        const q = from + ((p - from) * k) / steps;
+        frame.put(Math.round(hand.x + (tx - hand.x) * q), Math.round(hand.y + (ty - hand.y) * q), k >= steps - 1 ? 16 : LEADER_INK);
+      }
+      lights.push({ x: sx, y: sy, radius: 12, rgb: [255, 120, 150], strength: 0.4 });
+    } else for (let i = 0; i < 3; i++) frame.put(sx + i, sy, 15);
     const flash = p < 0.14;
     if (flash) {
-      frame.put(hand.x - 1, hand.y, 16);
-      frame.put(hand.x - 2, hand.y, 15);
+      frame.put(hand.x - 1, hand.y, laser ? LEADER_INK : 16);
+      frame.put(hand.x - 2, hand.y, laser ? 16 : 15);
+      lights.push({ x: hand.x - 1, y: hand.y, radius: 16, rgb: laser ? [255, 120, 150] : [255, 200, 120], strength: 0.5 });
     }
     frame.emit = emit;
-    return flash ? [{ x: hand.x - 1, y: hand.y, radius: 16, rgb: [255, 200, 120], strength: 0.5 }] : [];
+    return lights;
   }
 
   /** `keep` is where a diver may go from one depth towards another: on a map, a gate holds them back. */
@@ -1594,10 +1650,10 @@ export class Scene {
       frame.emit = right && !gone ? (time - came < 0.3 ? 220 : 90) : 0;
       drawText(frame, tiny, word, at, top, time - came < 0.3 && right ? 10 : color);
       frame.emit = 0;
-      if (!right) for (let i = at - 1; i <= end; i++) frame.put(i, top + 2, color);
+      if (!right) for (let i = at - 1; i <= end; i++) frame.put(i, top + 4, color);
       this.cover(at, end, top, top + tiny.height + 1);
     }
-    return top + 9;
+    return top + tiny.height + 4;
   }
 
   /** `floor` is the row a map's floor is walked on, or null in the sea. */
@@ -1626,7 +1682,18 @@ export class Scene {
       wrap(font, text, room).forEach((line, i) => (end = say(font, line, x, (y = ty + i * pitch(font, text)), color)));
       return { end, y };
     };
-    const key = (kx: number, ky: number, label: string) => cover(kx, drawKey(frame, kx, ky, label, this.touch), ky, ky + 10);
+    const key = (kx: number, ky: number, label: string) => cover(kx, drawKey(frame, kx, ky, label, this.touch), ky, ky + KEY_TALL);
+    // On a map, the chat: on the left, above the hearts, its newest lines. Alone, the kill feed: on the right, over the
+    // distance and under all the words above (`above`), as many of its newest lines as fit there. A glance has the diver
+    // there. On a narrow screen the feed stands over the chat.
+    const corners = (above: number) => {
+      const turn = this.turn;
+      const chat = floor !== null && !turn && !this.glance ? shownChat(game.chat) : [];
+      const chatRoom = wide ? Math.min(170, (W >> 1) - 8) : W - 8;
+      const chatTop = chat.length ? drawChat(frame, chat, t().chat.console, 4, wide ? above : Math.max(above, H - 29 - 3 * 10), H - 29, chatRoom) : H - 28;
+      if (chat.length) cover(2, 6 + chatRoom, chatTop, H - 28);
+      if (!turn && !this.glance) drawFeed(frame, shown(game.crowd).slice(wide ? -4 : -3), W - 4, above, wide ? H - 29 : chatTop - 3, wide ? W - x : W - 8);
+    };
 
     if (game.phase === "title") {
       if (covered) return;
@@ -1634,7 +1701,7 @@ export class Scene {
       // Jersey's "_" sits below the line, as deep as a fifth of its capitals: the words under the name start below it.
       const tall = font.height + descent(font, "ZE_LLION");
       const note = menu.note ?? t().title.tagline;
-      const gap = pitch(tiny, note, 8);
+      const gap = pitch(tiny, note, tiny.height + 3);
       const menuTall = this.glance ? 0 : menu.items.length * MENU_ROW - 4;
       const named = (left: number, titleY: number, width = room) => {
         const under = wrap(tiny, note, width);
@@ -1669,11 +1736,11 @@ export class Scene {
         const y = this.menuTop + i * MENU_ROW;
         const chosen = i === menu.choice;
         while (measure(tiny, item) > W - 10 - menuX) item = item.slice(0, -1);
-        if (chosen) drawMark(frame, menuX - 6, y + 2);
+        if (chosen) drawMark(frame, menuX - 6, y + 3);
         frame.emit = chosen ? 70 : 0;
         say(tiny, item, menuX, y + 2, chosen ? 16 : 7);
         frame.emit = 0;
-        cover(menuX - 6, menuX, y + 2, y + 7);
+        cover(menuX - 6, menuX, y + 3, y + 8);
       });
       return;
     }
@@ -1682,14 +1749,14 @@ export class Scene {
     frame.emit = 255;
     say(medium, depth, W - 8, H - 8 - medium.height, amber(medium.height), true);
     frame.emit = 0;
-    say(tiny, t().dive.distance, W - 8 - measure(medium, depth) - 5, H - 13, 6, true);
+    say(tiny, t().dive.distance, W - 8 - measure(medium, depth) - 5, H - 8 - tiny.height, 6, true);
     // Alone, the humans left: a room's dive is the room's.
     if (!this.turn) {
       const left = String(humansLeft(game.crowd));
       frame.emit = 160;
       say(medium, left, 8, H - 8 - medium.height, amber(medium.height));
       frame.emit = 0;
-      say(tiny, t().dive.humans, 8 + measure(medium, left) + 5, H - 13, 6);
+      say(tiny, t().dive.humans, 8 + measure(medium, left) + 5, H - 8 - tiny.height, 6);
     }
     // In "longest" the player's own hearts, then the bar that wins one more (none with the most hearts).
     const hearts = this.turn?.hearts;
@@ -1708,6 +1775,7 @@ export class Scene {
 
     // At the end on a map, what the humans are doing at the ramp instead of the prompt.
     if (this.escaping && !this.turn) {
+      let under = 14;
       if (this.escaping.chase > 0) {
         const held = !this.overrun;
         const words = held ? t().dive.holdRamp : t().dive.rampFell;
@@ -1715,7 +1783,10 @@ export class Scene {
         frame.emit = held ? 200 : 120;
         drawText(frame, font, words, Math.round((W - measure(font, words)) / 2), 14, held ? amber(font.height) : 18);
         frame.emit = 0;
+        under += font.height + 6;
       }
+      // The map's message as the bunker closes, and the zombies it kills once the humans have held it.
+      corners(under);
       return;
     }
     // A finished dive has no prompt.
@@ -1729,7 +1800,7 @@ export class Scene {
     const together = watching && measure(tiny, `${head} ~ ${watching}`) <= room;
     let headY = sayWrapped(tiny, together ? `${head} ~ ${watching}` : head, 11, 6).y;
     if (watching && !together) headY = sayWrapped(tiny, watching, headY + pitch(tiny, watching), 6).y;
-    const promptY = headY + 10;
+    const promptY = headY + tiny.height + 5;
     // In a glance a long prompt takes the small letters, so the depth keeps the foot of the screen.
     const small = this.glance && wrap(medium, plain(prompt.text), room).length > 3;
     const promptFont = small ? tiny : medium;
@@ -1738,9 +1809,9 @@ export class Scene {
     lines.forEach((line, i) => say(promptFont, line, x, promptY + i * promptPitch, asking ? 7 : 6));
     const turn = this.turn;
     // In a room the row of the air is kept when there is no air to show, so that the answers taken under it stay put.
-    this.hudBottom = promptY + lines.length * promptPitch + (asking || turn ? 10 : 0);
+    this.hudBottom = promptY + lines.length * promptPitch + (asking || turn ? tiny.height + 5 : 0);
     // The answers taken are for the one typing, and nobody types in a glance.
-    if (turn?.taken.length && !this.glance) this.hudBottom = sayWrapped(tiny, t().dive.taken(turn.taken.map(plain).join(", ")), this.hudBottom + 4, 6).y + 10;
+    if (turn?.taken.length && !this.glance) this.hudBottom = sayWrapped(tiny, t().dive.taken(turn.taken.map(plain).join(", ")), this.hudBottom + 4, 6).y + tiny.height + 5;
     if (asking) {
       const y = promptY + lines.length * promptPitch + 4;
       const low = game.air <= this.full(game) / 3;
@@ -1752,7 +1823,7 @@ export class Scene {
         // The last one left blinks, so the count is seen to be running.
         const color = i >= left ? 3 : low ? (blink ? 18 : 12) : i === left - 1 && !blink ? 8 : 9;
         frame.emit = i < left ? 140 : 0;
-        for (let j = 0; j < 3; j++) for (let k = 0; k < pitch - 1; k++) frame.put(start + i * pitch + k, y + 1 + j, color);
+        for (let j = 0; j < 3; j++) for (let k = 0; k < pitch - 1; k++) frame.put(start + i * pitch + k, y + 2 + j, color);
       }
       frame.emit = low ? 200 : 0;
       say(low ? medium : tiny, `${Math.ceil(game.air)}`, start + 15 * pitch + 3, low ? y - ((medium.height - tiny.height) >> 1) : y, low ? 18 : 6);
@@ -1764,22 +1835,22 @@ export class Scene {
     const swarm = turn ? turn.swarm : game.swarm && { ...game.swarm, showing: null };
     // In a room the answers taken can reach down to the typing: it then moves down out of their way.
     // In a glance the diver hangs beside the words, not over them.
-    const typingY = this.glance ? this.hudBottom + 13 : turn || swarm ? Math.max(answerY, this.hudBottom + 13) : answerY;
+    const typingY = this.glance ? this.hudBottom + TURN_ABOVE + 2 : turn || swarm ? Math.max(answerY, this.hudBottom + TURN_ABOVE + 2) : answerY;
     const result = game.result;
     /** Where what the player types ahead of their turn goes. */
     let below: number;
     /** The lowest row the words above reach. */
     let lowest = 0;
     const tellTurn = () => {
-      if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - 9, 18);
-      else if (turn ? turn.yours : swarm) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - 9, 15);
+      if (turn?.offline) say(tiny, t().rooms.reconnecting, x, typingY - TURN_ABOVE, 18);
+      else if (turn ? turn.yours : swarm) say(tiny, swarm ? t().dive.answerAll : t().dive.yourTurn, x, typingY - TURN_ABOVE, 15);
       // One who joined during the dive only watches it, and is told so where a diver is told their turn has come.
-      else if (turn?.watcher) say(tiny, t().dive.watcher, x, typingY - 9, 6);
+      else if (turn?.watcher) say(tiny, t().dive.watcher, x, typingY - TURN_ABOVE, 6);
     };
     if (this.glance) {
       // Nothing can be typed in a glance, and the depth takes the foot of the screen: one line, where the turn is told,
       // says what is happening. The depth already counts what a swarm's answers add up to.
-      const line = typingY - 9;
+      const line = typingY - TURN_ABOVE;
       const shout = (text: string, good: boolean) => {
         frame.emit = good ? 255 : 0;
         sayWrapped(fit([medium, tiny], text, room), text, line, good ? 10 : 18);
@@ -1797,7 +1868,7 @@ export class Scene {
       else tellTurn();
       below = typingY;
     } else if (swarm && !asking) {
-      below = swarm.showing ? sayWrapped(tiny, t().dive.answersOf(plain(swarm.showing)), typingY - 9, 6).y + 9 : typingY;
+      below = swarm.showing ? sayWrapped(tiny, t().dive.answersOf(plain(swarm.showing)), typingY - TURN_ABOVE, 6).y + TURN_ABOVE : typingY;
       const played = swarm.played;
       const one = played?.out ? played.scored[played.out - 1]! : null;
       if (one) {
@@ -1812,9 +1883,9 @@ export class Scene {
         frame.emit = 0;
         if (one.shared > 1) say(tiny, `~ ${t().dive.sharedBy(one.shared)}`, end + 3, y, 9);
         const sum = played!.scored.slice(0, played!.out).reduce((total, each) => total + each.points, 0);
-        y += 9 + rise(tiny, t().dive.inAll("0"));
+        y += tiny.height + 3 + rise(tiny, t().dive.inAll("0"));
         say(tiny, t().dive.inAll(`+${formatMeters(sum * METERS_PER_POINT)}`), x, y, 6);
-        below = y + 12;
+        below = y + tiny.height + 7;
       } else if (played?.started) {
         // Nothing they gave was right: no lamp is lit.
         const last = sayWrapped(medium, t().dive.noLight, below, 18);
@@ -1847,7 +1918,7 @@ export class Scene {
         const why = swarm?.repeated ? t().dive.saidAlready : turn?.refusedTaken ? t().dive.takenAnswer : t().dive.noLight;
         sayWrapped(tiny, `${plain(rejected.text).slice(0, 18)} ~ ${why}`, y + font.height + 7, 18);
       }
-      below = y + font.height + 16;
+      below = y + font.height + 7 + tiny.height + 4;
       if (swarm) below = this.drawAnswers(frame, swarm.mine, game.round, x, below + 4, room, time);
     } else {
       const text = result.correct ? plain(result.answer) : t().dive.outOfAir;
@@ -1862,23 +1933,21 @@ export class Scene {
       const ink = result.correct ? tierNote(result.rarity) : 18;
       const end = say(tiny, result.correct ? gain : t().dive.noLight, x, y, ink);
       frame.emit = 0;
-      if (end + 3 + measure(tiny, note) > W - 4) say(tiny, note, x, (y += 8 + rise(tiny, note)), ink);
+      if (end + 3 + measure(tiny, note) > W - 4) say(tiny, note, x, (y += tiny.height + 3 + rise(tiny, note)), ink);
       else say(tiny, note, end + 3, y, ink);
       // In a room the next turn comes by itself. Over a phone's keyboard there may be no room above the depth: its own Enter key is there.
-      if (!turn && !this.glance && !diving && game.phase === "verdict" && game.phaseTime > 0.6 && y + 23 <= H - 24) {
+      if (!turn && !this.glance && !diving && game.phase === "verdict" && game.phaseTime > 0.6 && y + 13 + KEY_TALL <= H - 24) {
         key(x, y + 12, game.round + 1 === game.prompts.length ? t().dive.endDive : t().dive.keepGoing);
       }
-      below = y + 12;
+      below = y + tiny.height + 7;
       // Where the key to go on is, or will be.
-      lowest = y + 24;
+      lowest = y + 14 + KEY_TALL;
     }
     if (turn?.ahead && !this.glance) {
       const { end, y } = sayWrapped(tiny, plain(turn.ahead), below, 5);
       if (Math.floor(time * 2.5) % 2 === 0) for (let j = 0; j < tiny.height; j++) frame.put(end, y + j, 5);
     }
-    // Alone, the kill feed: on the right, over the distance and under all the words above, as many of its newest
-    // lines as fit there. A glance has the diver there.
-    if (!turn && !this.glance) drawFeed(frame, shown(game.crowd).slice(wide ? -4 : -3), W - 4, Math.max(lowest, below) + 3, H - 29, wide ? W - x : W - 8);
+    corners(Math.max(lowest, below) + 3);
   }
 }
 
@@ -1893,7 +1962,7 @@ function speech(text: string, cx: number, edge: number, W: number, typing: boole
   const { tiny } = FONTS;
   const said = plain(text);
   const lines = said ? wrap(tiny, said, Math.min(84, W - 12)) : [""];
-  const gap = pitch(tiny, said, 7);
+  const gap = pitch(tiny, said, tiny.height + 2);
   const above = rise(tiny, said);
   const w = Math.max(...lines.map((line) => measure(tiny, line))) + (typing ? 9 : 7);
   const h = lines.length * gap + 3 + above;
@@ -1919,7 +1988,7 @@ function drawSpeech(frame: Frame, { x, y, w, h, cx, tail, down, lines, gap, abov
   if (selected) drawSelection(frame, FONTS.tiny, said, lines, selected[0], selected[1], x + 3, y + 2 + above, gap);
   let end = x + 3;
   lines.forEach((line, i) => (end = drawText(frame, FONTS.tiny, line, x + 3, y + 2 + above + i * gap, ink)));
-  if (caret) for (let j = 0; j < 5; j++) frame.put(end, y + 2 + above + (lines.length - 1) * gap + j, 16);
+  if (caret) for (let j = 0; j < FONTS.tiny.height; j++) frame.put(end, y + 2 + above + (lines.length - 1) * gap + j, 16);
 }
 
 /**
@@ -1952,25 +2021,27 @@ function drawKey(frame: Frame, x: number, y: number, label: string, touch: boole
     const right = end + 11;
     for (let i = x + 1; i < right; i++) {
       frame.put(i, y, 6);
-      frame.put(i, y + 10, 5);
+      frame.put(i, y + KEY_TALL, 5);
     }
-    for (let j = 1; j < 10; j++) {
+    for (let j = 1; j < KEY_TALL; j++) {
       frame.put(x, y + j, 6);
       frame.put(right, y + j, 5);
     }
     return right;
   }
-  for (let i = 1; i < 24; i++) {
+  // The key's box, as wide as its name.
+  const wide = measure(FONTS.tiny, "Enter") + 5;
+  for (let i = 1; i < wide; i++) {
     frame.put(x + i, y, 6);
-    frame.put(x + i, y + 8, 5);
+    frame.put(x + i, y + KEY_TALL - 2, 5);
   }
-  for (let j = 1; j < 8; j++) {
+  for (let j = 1; j < KEY_TALL - 2; j++) {
     frame.put(x, y + j, 6);
-    frame.put(x + 24, y + j, 5);
+    frame.put(x + wide, y + j, 5);
   }
   drawText(frame, FONTS.tiny, "Enter", x + 3, y + 2, 7);
-  const end = drawText(frame, FONTS.tiny, label, x + 29, y + 2, 7);
-  frame.sprite(ARROW, end + 3, y + 3);
+  const end = drawText(frame, FONTS.tiny, label, x + wide + 5, y + 2, 7);
+  frame.sprite(ARROW, end + 3, y + 4);
   return end + 8;
 }
 

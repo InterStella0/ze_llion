@@ -18,7 +18,7 @@ export const en = {
   page: { answer: "Your answer", menu: "Menu", back: "Back", copyLink: (code: string) => `Copy the link to room ${code}` },
   title: {
     tagline: "Rare answers keep humans alive",
-    single: "Single player",
+    single: "Singleplayer",
     multiplayer: "Multiplayer",
     packs: "Packs",
     suits: "Suits",
@@ -27,10 +27,10 @@ export const en = {
   },
   single: {
     /** The number is not known until the server has said. */
-    daily: (number: number | null) => (number ? `Daily dive #${number}` : "Daily dive"),
+    daily: (number: number | null) => (number ? `Daily round #${number}` : "Daily round"),
     dailyHow: "New prompts every day",
     dailyDived: (depth: string) => `You scored ${depth} today`,
-    dailyLeft: "You have dived today",
+    dailyLeft: "You have played today",
     descend: "Escape",
     descendHow: (count: number) => `Answer ${count} prompts from the curated packs`,
     swarm: "Swarm",
@@ -51,32 +51,32 @@ export const en = {
     /** The name of a suit the player has not unlocked. */
     unknown: "???",
     /** By the suit's number. */
-    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Diver", "Jellyfish", "Pirate", "Narwhal", "Gilded", "Lamplighter", "Captain", "Candy", "Challenger", "Shark", "Mermaid", "Pumpkin", "Dragon", "Sailfish", "Last Breath", "Nautilus"],
+    names: ["Steel", "Teal", "Pale", "Green", "Violet", "Rose", "Yellow", "Mint", "Lime", "White", "Christmas", "Crewmate", "Sardine", "Hadal", "Anglerfish", "Ghost", "Octopus", "Daily Runner", "Jellyfish", "Pirate", "Narwhal", "Gilded", "Trigger Happy", "Captain", "Candy", "Challenger", "Shark", "Mermaid", "Pumpkin", "Dragon", "Sailfish", "Last Breath", "Nautilus"],
     /** How each curated suit is unlocked, from the first after the colour suits. */
     ways: [
       'Give a right answer with "Christmas" in it',
-      "Finish a multiplayer dive with another diver",
+      "Finish a multiplayer round with another player",
       "Give more than 10 right answers to one prompt in a swarm",
-      "Reach the hadal zone, 6,000 m, in one dive (not a swarm)",
-      "Light 5 lamps in one chaos dive",
-      "Watch a multiplayer dive as a ghost",
+      "Reach 6,000 m in one round (not a swarm)",
+      "Press 5 triggers in one chaos round",
+      "Watch a multiplayer round as a ghost",
       'Give a right answer with "Octopus" in it',
-      "Dive the daily dive 7 days in a row",
+      "Play the daily round 7 days in a row",
       'Give a right answer with "Jellyfish" in it',
       'Give a right answer with "Pirate" in it',
       'Give a right answer with "Narwhal" in it',
-      "Give 3 answers worth 100 points each in one dive",
-      "Light all 10 lamps in one dive",
-      "Host a multiplayer dive with at least 3 divers",
+      "Give 3 answers worth 100 points each in one round",
+      "Press all 10 triggers in one round",
+      "Host a multiplayer round with at least 3 players",
       'Give a right answer with "Candy" in it',
-      "Reach the bottom of the Challenger Deep, 10,935 m (not in a swarm)",
+      "Reach 10,935 m in one round (not in a swarm)",
       'Give a right answer with "Shark" in it',
       'Give a right answer with "Mermaid" in it',
       'Give a right answer with "Pumpkin" in it',
       'Give a right answer with "Dragon" in it',
-      "Give 5 right answers in one dive, each within 3 seconds (not in a swarm)",
+      "Give 5 right answers in one round, each within 3 seconds (not in a swarm)",
       "Give a right answer with less than 1 second of hold left (not in a swarm)",
-      'Light 20 lamps in one "Longest" multiplayer dive',
+      'Press 20 triggers in one "Longest" multiplayer round',
     ],
     says: (name: string, worn: boolean) => (worn ? `${name}, worn` : `Wear ${name}`),
     lockedSays: (way: string) => `A locked suit: ${way}`,
@@ -84,10 +84,10 @@ export const en = {
   },
   about: { link: "Open source on GitHub", madeBy: "ze_llion is based on Hadal by seria", creatures: "Sea creatures drawn by NekuMeow", source: "Open the source code on GitHub", terms: "Terms of service", privacy: "Privacy policy" },
   leaving: {
-    title: "Leave the dive?",
+    title: "Leave the round?",
     stay: "Continue",
-    end: "End the dive",
-    leave: "Leave the dive",
+    end: "End the round",
+    leave: "Leave the round",
   },
   settings: {
     title: "Settings",
@@ -121,7 +121,7 @@ export const en = {
     watching: (n: number) => `${n} watching`,
     taken: (answers: string) => `Taken ~ ${answers}`,
     yourTurn: "Your turn",
-    /** In a swarm, where "Your turn" is in a dive: everyone answers at once. */
+    /** In a swarm, where "Your turn" is in a round: everyone answers at once. */
     answerAll: "Answer all you can",
     /** In a swarm, once the air is out, while the last answers are waited on. */
     timesUp: "Time's up",
@@ -137,24 +137,56 @@ export const en = {
     takenAnswer: "taken",
     noLight: "Missed",
     outOfAir: "Out of ammo",
-    endDive: "End the dive",
+    endDive: "End the round",
     keepGoing: "Keep going",
   },
-  /** Said in the dark when a chaos dive is lost. A line that scares ends with the eyes bursting out of the dark. */
+  /** The chat on a map, as a ZE server's: what the map says as "Console", and what the other players call out. */
+  chat: {
+    console: "Console",
+    /** At a prompt, as the humans stop. */
+    hold: ["defend here", "hold here", "stay together", "dont doorhug", "camp this spot", "everyone hold"],
+    /** Once the zombies are close behind. */
+    coming: ["zm coming", "zombies behind", "shoot left", "they are close", "zm zm zm", "watch the back"],
+    /** After a right answer, as the humans go on: by its tier, from the commonest to the rarest. */
+    go: [
+      ["move", "ok go", "go go"],
+      ["go go go", "push", "follow leader"],
+      ["nice one", "good call", "keep moving"],
+      ["leader pls", "huge", "we can win this"],
+      ["HOLY SOLO", "SOLO WTF", "INSANE SOLO", "CARRY US"],
+    ],
+    /** After a Solo, the chat floods with these. */
+    solo: ["SOLO", "HOLY SOLO", "SOLOOOOO", "SOLO WTF", "INSANE SOLO", "CARRY US", "SOLO SOLO SOLO", "W", "GG", "?????", "LETS GOOOO", "HOLY", "no way", "goat"],
+    /** After a missed prompt. */
+    fallback: ["fallback", "fall back!", "run", "retreat retreat", "we lost the spot", "rip"],
+    /** The newly infected. */
+    infected: ["ez", "too slow", "free kills", "i am zm now", "come here", "brains"],
+    /** At a door that holds the humans back. */
+    door: ["wait for door", "door opening hold", "hold till it opens", "no rush, door"],
+    /** Each map's own messages: as a round starts, one for each of its gates, and as the humans reach the end. */
+    maps: {
+      mars: {
+        start: "** Reach the bunker before the zombies do **",
+        gates: ["** Airlock door opening **", "** Lift is going up **"],
+        end: "** Bunker door closing **",
+      },
+    },
+  },
+  /** Said in the dark when a chaos round is lost. A line that scares ends with the eyes bursting out of the dark. */
   lastWords: {
     calm: [
-      "the sea is still watching you",
-      "the sea stares back at you",
+      "the horde is still watching you",
+      "the dark stares back at you",
       "nobody is coming for you",
-      "you were never alone down here",
-      "the lamps go out one by one",
+      "you were never alone in here",
+      "the lights go out one by one",
       "it knows your name now",
       "the dark was patient",
-      "something kept your lantern",
+      "something took your gun",
       "you will come back. they always do",
-      "the line is cut. no one is pulling",
-      "down here, nobody hears the bell",
-      "it was waiting at this depth",
+      "the door is shut. no one is opening it",
+      "in here, nobody hears the radio",
+      "it was waiting behind that door",
       "you were always one mag short",
     ],
     scary: [
@@ -162,8 +194,8 @@ export const en = {
       "did you hear that?",
       "look behind you",
       "it was right next to you",
-      "you should not have looked down",
-      "hold your breath",
+      "you should not have looked back",
+      "don't make a sound",
       "it's still here",
     ],
   },
@@ -179,7 +211,7 @@ export const en = {
     newSuit: "New suit",
     newSuits: "New suits",
     wear: "Wear it",
-    why: (deepest: boolean): string => (deepest ? "went deepest" : "lasted longest"),
+    why: (deepest: boolean): string => (deepest ? "went furthest" : "lasted longest"),
     backToRoom: "Back to the room",
     backToTitle: "Back to the title",
     chaosRoom: "Chaos ~ out of ammo once and out",
@@ -189,35 +221,35 @@ export const en = {
     stillIn: "still in",
     outAt: (prompt: number) => `out at prompt ${prompt}`,
     points: (points: number) => `${points} points`,
-    daily: (number: number) => `Daily dive #${number}`,
+    daily: (number: number) => `Daily round #${number}`,
     notScored: "not scored",
-    scoredDive: (depth: string) => `your scored dive: ${depth}`,
-    /** Under the daily dive's number: days in a row, today among them, from 2. */
+    scoredDive: (depth: string) => `your scored round: ${depth}`,
+    /** Under the daily round's number: days in a row, today among them, from 2. */
     streak: (days: number) => `${days} days in a row`,
-    beaten: (percent: number) => `deeper than ${percent}% of today's divers`,
+    beaten: (percent: number) => `further than ${percent}% of today's players`,
     share: "Share the result",
     copied: "Copied",
     notCopied: "the browser would not copy it",
     notShared: "the browser would not share it",
     /** The first line of the result shared as text, over the depth, the lamps and the game's address. */
-    shared: (number: number) => `ze_llion ~ daily dive #${number}`,
+    shared: (number: number) => `ze_llion ~ daily round #${number}`,
     /** In a swarm, after the answers to a prompt that fit on the end screen: how many more there are. */
     moreAnswers: (n: number) => `${n} more`,
   },
 
   /** What Discord shows the player doing, under the game's name. */
-  presence: { surface: "At the surface", room: "Waiting in a room" },
+  presence: { surface: "In the menu", room: "Waiting in a room" },
 
   /** The game's commands in Discord: what each does, as Discord lists it (at most 100 letters), and their replies. */
   commands: {
-    hadal: "Dive into Hadal",
-    status: "See how you stand in today's daily dive",
-    share: "Share your result in today's daily dive",
-    notLinked: "Your Discord account is not linked to a Hadal account yet: open Hadal and sign in with Discord",
-    notDived: (number: number) => `You have not dived daily dive #${number} yet`,
-    diving: (number: number) => `You are diving daily dive #${number}`,
-    dived: (number: number, depth: string) => `Daily dive #${number}: ${depth}`,
-    nothingToShare: "Nothing to share yet: finish today's daily dive in Hadal first",
+    hadal: "Play ze_llion",
+    status: "See how you stand in today's daily round",
+    share: "Share your result in today's daily round",
+    notLinked: "Your Discord account is not linked to a ze_llion account yet: open ze_llion and sign in with Discord",
+    notDived: (number: number) => `You have not played daily round #${number} yet`,
+    diving: (number: number) => `You are playing daily round #${number}`,
+    dived: (number: number, depth: string) => `Daily round #${number}: ${depth}`,
+    nothingToShare: "Nothing to share yet: finish today's daily round in ze_llion first",
   },
 
   account: {
@@ -240,7 +272,7 @@ export const en = {
     forget: "Forget key",
     signOut: "Sign out",
     deleteAccount: "Delete account",
-    deleteWhat: "Your packs, keys, suits and daily dives go with it, for good",
+    deleteWhat: "Your packs, keys, suits and daily rounds go with it, for good",
     newAccount: "New account",
     signIn: "Sign in",
     name: "Name",
@@ -279,7 +311,7 @@ export const en = {
   packs: {
     title: "Packs",
     signInToKeep: "Sign in to keep packs of your own",
-    diveIn: (pack: string) => `Dive in ${pack}`,
+    diveIn: (pack: string) => `Play ${pack}`,
     download: "Download",
     downloadPack: (pack: string) => `Download ${pack}`,
     remove: "Remove",
@@ -374,19 +406,19 @@ export const en = {
     codeLength: (n: number) => `a room code has ${n} letters`,
     joinIt: "Join the room",
     channel: "Join this channel's room",
-    channelHow: "Everyone who opens ze_llion in this channel dives in one room",
+    channelHow: "Everyone who opens ze_llion in this channel plays in one room",
     room: "Room",
-    start: "Start the dive",
-    /** Said for "Start the dive" while some are not ready: a press rings for them. */
-    callSays: (names: string) => `Start the dive: waiting for ${names}, a press calls them`,
+    start: "Start the round",
+    /** Said for "Start the round" while some are not ready: a press rings for them. */
+    callSays: (names: string) => `Start the round: waiting for ${names}, a press calls them`,
     setUp: "Set up the room",
-    putOut: "Put it out",
-    light: "Light the lantern",
-    putOutSays: "Put the lantern out: not ready",
-    lightSays: "Light the lantern: ready",
-    /** A ghost takes no place among the divers and only watches the dives. */
+    putOut: "Unready",
+    light: "Ready up",
+    putOutSays: "Unready: not ready",
+    lightSays: "Ready up: ready",
+    /** A ghost takes no place among the players and only watches the rounds. */
     becomeGhost: "Become a ghost",
-    becomeDiver: "Become a diver",
+    becomeDiver: "Become a player",
     joinAsGhost: "Join as a ghost",
     /** The line that says how many ghosts a room has, and opens who they are. */
     ghosts: "Ghosts",
@@ -395,12 +427,12 @@ export const en = {
     copied: "Link copied",
     leave: "Leave",
     change: "Change",
-    /** Said in the set-up while anyone is ready: a change puts their lanterns out. */
-    putsOut: (lit: number) => `changing these puts out ${lit} ${lit === 1 ? "lantern" : "lanterns"}`,
+    /** Said in the set-up while anyone is ready: a change makes them unready. */
+    putsOut: (lit: number) => `changing these unreadies ${lit} ${lit === 1 ? "player" : "players"}`,
     lost: "the connection to the server was lost",
     /** Said while the page is getting back into the room, or the server has gone quiet. */
     reconnecting: "connection lost ~ reconnecting",
-    /** The line where a player types what they say to the room, and the line on their own diver that opens it. */
+    /** The line where a player types what they say to the room, and the line on their own human that opens it. */
     say: "Say",
     sayIt: "Say something",
     /** The key that opens the line, shown at its right. */
@@ -450,17 +482,17 @@ export const en = {
         .join(" + ") || "no packs",
     /** [name, how it is played] */
     modes: {
-      deepest: ["Deepest", "10 prompts answered in turns, and the diver who goes deepest wins"],
+      deepest: ["Furthest", "10 prompts answered in turns, and the player who goes furthest wins"],
       longest: ["Longest", "two hearts each: running out of ammo costs one, rare answers win more, and the last human standing wins"],
       chaos: ["Chaos", "short holds: running out of ammo once puts a player out, and the last human standing wins"],
       swarm: ["Swarm", "10 prompts answered by everyone at once, as often as you can: shared answers split their points"],
     } as Record<Mode, [string, string]>,
     refusals: {
       "no-room": "no room has that code",
-      full: `that room is full: a room holds ${MAX_PLAYERS} divers`,
+      full: `that room is full: a room holds ${MAX_PLAYERS} players`,
       "ghosts-full": `that room is full, ghosts too: a room holds ${MAX_GHOSTS} ghosts`,
-      "no-place": `every place is taken: a room holds ${MAX_PLAYERS} divers`,
-      "no-divers": "everyone is a ghost: a dive needs a diver",
+      "no-place": `every place is taken: a room holds ${MAX_PLAYERS} players`,
+      "no-divers": "everyone is a ghost: a round needs a player",
       "name-taken": "name is taken",
       "bad-name": `a name is up to ${NICKNAME_MAX} letters or digits`,
       "bad-suit": "there is no such suit",
