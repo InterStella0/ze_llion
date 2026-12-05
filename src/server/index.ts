@@ -1,10 +1,9 @@
 import app from "../web/index.html";
-import reviewPage from "../web/review/index.html";
 import mapsPage from "../web/maps/index.html";
 import privacyPage from "../web/legal/privacy.html";
 import termsPage from "../web/legal/terms.html";
 import type { BunRequest, Server } from "bun";
-import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
+import { LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
 import { DISCORD_COOKIE, OTHER_HUMANS, PROMPTS_PER_DIVE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
 import {
@@ -14,7 +13,7 @@ import {
 import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
 import { DISCORD_COMMANDS, fromDiscord, interact } from "./commands";
 import { heard } from "./counts";
-import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
+import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, pickDaily, record, standing, streakOf } from "./daily";
 import { migrate } from "./db";
 import { playingNames } from "./names";
 import { DISCORD_CLIENT_ID, DISCORD_SIGN_IN, WAITING_MINUTES, authorizeUrl, stopWaiting, userFrom, wait, waitingUser } from "./discord";
@@ -23,23 +22,18 @@ import { resumeWritings, run, stopWriting, writePack, writingOf } from "./genera
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
 import { formatPack } from "./packs";
-import { review, reviewList, saveReviewed } from "./review";
 import { lost, receive, usePrompts, type Member } from "./rooms";
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack, seedSystemPacks } from "./system";
 import { countedInSwarm } from "./swarm";
-import { lastUpdate, saveSources, seedSources } from "./updates";
-import { startWriting } from "./writer";
+import { isZeStatus, listZe, requestRefresh, setZeStatus, zeBuiltAt } from "./ze";
 
 /**
  * Developer mode (ZE_LLION_DEV_MODE=1) gives the game a menu of shortcuts, adds an endpoint that
- * gives away pack answers, a page that rewrites the built-in pack files (`/dev/review`), and one that shows every
- * day's map whole (`/dev/maps`).
+ * gives away pack answers, and a page that shows every day's map whole (`/dev/maps`).
  * Never turn it on for an instance other people play on.
  */
 const DEV_MODE = process.env.ZE_LLION_DEV_MODE === "1";
 const PRODUCTION = process.env.NODE_ENV === "production";
-/** The daily dive is offered with the instance's own Anthropic key, which writes its prompts, and always in developer mode. */
-const DAILY = DEV_MODE || !!process.env.ZE_LLION_DAILY_KEY;
 const SESSION = "session";
 /** A random id the browser keeps, so that a room's ban holds a guest without an account, and their daily dive counts once. */
 const BROWSER = "browser";
@@ -71,32 +65,46 @@ async function versionOf(): Promise<string> {
   return hasher.digest("hex").slice(0, 12);
 }
 const VERSION = await versionOf();
-let summaries: Record<Language, PackSummary[]>;
-let packsIn: Record<Language, Pack[]>;
 /**
- * A dive draws from the packs of the player's language; an answer is judged against every built-in prompt, and the
- * prompts written for daily dives that have not joined their packs yet.
+ * The built-in packs of every language, which every player plays whatever their own: the ZE pack is English only, and
+ * nobody can check a translation of it (owner, 2026-12-05). A player writes packs in their own language themselves.
  */
-let promptsIn: Record<Language, PromptIndex>;
+let builtInPacks: Pack[];
+let summaries: PackSummary[];
 let prompts: PromptIndex;
+/** Whether the built-in packs have a prompt for the daily round, which normal play asks. */
+let daily = false;
 /** Loads the built-in packs: at start-up, and again whenever one changes. */
 async function useBuiltIn() {
   const builtIn = await loadSystemPacks();
-  packsIn = builtIn;
-  const inEach = <T>(make: (packs: Pack[]) => T) => Object.fromEntries(LANGUAGES.map((language) => [language, make(builtIn[language])])) as Record<Language, T>;
-  summaries = inEach((packs): PackSummary[] => packs.map((pack) => ({ id: pack.id, name: pack.name, ...countPlays(pack.prompts.map(playOf)) })));
-  promptsIn = inEach(buildIndex);
-  prompts = buildIndex([...Object.values(builtIn).flat(), ...(await writtenPacks(builtIn))]);
+  builtInPacks = Object.values(builtIn).flat();
+  summaries = builtInPacks.map((pack): PackSummary => ({ id: pack.id, name: pack.name, ...countPlays(pack.prompts.map(playOf)) }));
+  prompts = buildIndex(builtInPacks);
+  daily = pickDaily(builtInPacks, dayOf()).length > 0;
   usePrompts(builtIn);
 }
 await migrate();
 const seeded = await seedSystemPacks();
 if (seeded) console.log(`filled the empty database with the ${seeded} packs of packs/`);
-const sourced = await seedSources();
-if (sourced) console.log(`filled the empty database with the sources of ${sourced} prompts from curation/`);
 await useBuiltIn();
-startWriting(() => packsIn, useBuiltIn);
 void resumeWritings();
+
+/** How often the ZE prompts are checked for a new build by zellion-scrape (Bun's Postgres client cannot LISTEN). */
+const ZE_CHECK_MS = 15_000;
+let zeBuilt = await zeBuiltAt();
+// Kept on `globalThis` because `bun --hot` runs this module afresh on every change: each run would add a timer.
+const timers = globalThis as { zeLlionZeCheck?: ReturnType<typeof setInterval> };
+clearInterval(timers.zeLlionZeCheck);
+timers.zeLlionZeCheck = setInterval(async () => {
+  try {
+    const at = await zeBuiltAt();
+    if (at === zeBuilt) return;
+    zeBuilt = at;
+    await useBuiltIn();
+  } catch (error) {
+    console.log(`ze: ${error}`);
+  }
+}, ZE_CHECK_MS);
 
 function languageOf(req: BunRequest): Language {
   const language = req.cookies.get(LANGUAGE_COOKIE);
@@ -172,7 +180,7 @@ async function admin(req: BunRequest, answer: () => Promise<Response>) {
 
 /** Who dives the daily: the account when signed in, or else the browser, which is given an id if it has none. */
 async function dailyPlayer(req: BunRequest, answer: (player: string) => Promise<Response>) {
-  if (!DAILY) return new Response("Not found", { status: 404 });
+  if (!daily) return new Response("Not found", { status: 404 });
   const accountId = await accountIdOf(req.cookies.get(SESSION));
   if (accountId) return answer(`a${accountId}`);
   let browser = req.cookies.get(BROWSER);
@@ -213,25 +221,24 @@ const server = Bun.serve({
         headers: { "content-disposition": 'attachment; filename="SKILL.md"' },
       }),
     "/api/config": {
-      GET: (req) => Response.json({ devMode: DEV_MODE, version: VERSION, daily: DAILY, discord: DISCORD_CLIENT_ID, discordSignIn: DISCORD_SIGN_IN, site: process.env.ZE_LLION_URL || siteOf(req) } satisfies Config, { headers: { "cache-control": "no-store" } }),
+      GET: (req) => Response.json({ devMode: DEV_MODE, version: VERSION, daily, discord: DISCORD_CLIENT_ID, discordSignIn: DISCORD_SIGN_IN, site: process.env.ZE_LLION_URL || siteOf(req) } satisfies Config, { headers: { "cache-control": "no-store" } }),
     },
     // The names of the other humans a dive starts with: players on ZE servers, from `ze.playing` (zellion-scrape fills it).
     "/api/names": {
       GET: async () => Response.json({ names: await playingNames(OTHER_HUMANS) }, { headers: { "cache-control": "no-store" } }),
     },
     "/api/builtin": {
-      GET: (req) => Response.json(summaries[languageOf(req)]),
+      GET: () => Response.json(summaries),
     },
     "/api/game": {
-      // Without `builtIn` or `own` (pack ids joined by commas) the dive draws from the built-in packs of the player's language.
+      // Without `builtIn` or `own` (pack ids joined by commas) the dive draws from every built-in pack.
       GET: async (req) => {
         const query = new URL(req.url).searchParams;
         const ids = (name: string) => query.get(name)?.split(",").filter(Boolean) ?? [];
-        let index = promptsIn[languageOf(req)];
+        let index = prompts;
         if (query.has("builtIn") || query.has("own")) {
           const builtInIds = ids("builtIn");
-          // Not `prompts`, which also holds the daily dives' written prompts, tomorrow's among them.
-          const built = Object.values(promptsIn).flatMap((one) => [...one]).filter(([id]) => builtInIds.includes(id.slice(0, id.indexOf("/"))));
+          const built = [...prompts].filter(([id]) => builtInIds.includes(id.slice(0, id.indexOf("/"))));
           index = new Map([...built, ...(await ownIndex(req, ids("own")))]);
         }
         index = playable(index, query.has("swarm") ? "swarm" : "normal");
@@ -245,8 +252,7 @@ const server = Bun.serve({
       POST: (req) =>
         dailyPlayer(req, async (player) => {
           const day = dayOf();
-          const language = languageOf(req);
-          const asked = await dailyPrompts(language, packsIn[language], prompts, day);
+          const asked = await dailyPrompts(builtInPacks, prompts, day);
           if (!asked.length) return new Response("No daily round today", { status: 404 });
           const scored = await claim(player, day);
           const { depth } = await standing(player, day);
@@ -461,20 +467,7 @@ const server = Bun.serve({
           return Response.json(await listSystemPacks());
         }),
     },
-    "/api/admin/updates": {
-      GET: (req) => admin(req, async () => Response.json(await lastUpdate())),
-    },
-    // A pack's sources file, named after its pack as in curation/: `<pack id>.sources.json`.
-    "/api/admin/sources/:pack": {
-      POST: (req) =>
-        admin(req, async () => {
-          const file = await req.text();
-          if (Buffer.byteLength(file) > MAX_PACK_BYTES) return Response.json({ problems: [wordsIn("en").packs.tooBig(MAX_PACK_BYTES / 1_000_000)] }, { status: 400 });
-          const problems = await saveSources(req.params.pack, file);
-          return Response.json({ problems }, { status: problems.length ? 400 : 200 });
-        }),
-    },
-    // Laid out as the pack files are, so the pack tools can work on a downloaded pack.
+    // Laid out as the pack files are, so `tools/check.ts` can check a downloaded pack.
     "/api/admin/packs/:language/:id": {
       GET: (req) =>
         admin(req, async () => {
@@ -483,6 +476,24 @@ const server = Bun.serve({
           return new Response(formatPack(found.pack), {
             headers: { "content-type": "application/json", "content-disposition": `attachment; filename="${found.pack.id}.json"` },
           });
+        }),
+    },
+    // The ZE data that zellion-scrape keeps: its sources and how each last ran, and the prompts made from them.
+    "/api/admin/ze": {
+      GET: (req) => admin(req, async () => Response.json(await listZe())),
+    },
+    // Asks zellion-scrape to refresh a source now; 409 while it is already running.
+    "/api/admin/ze/sources/:name": {
+      POST: (req) => admin(req, async () => ((await requestRefresh(req.params.name)) ? Response.json(await listZe()) : new Response("Running or unknown", { status: 409 }))),
+    },
+    "/api/admin/ze/prompts/:id": {
+      POST: (req) =>
+        admin(req, async () => {
+          const { status } = (await req.json()) as { status?: unknown };
+          if (!isZeStatus(status)) return new Response("Unknown status", { status: 400 });
+          if (!(await setZeStatus(req.params.id, status))) return new Response("Unknown prompt", { status: 404 });
+          await useBuiltIn();
+          return Response.json(await listZe());
         }),
     },
     // A pack is written in the background: POST begins it, GET says how it stands (null when there is none), DELETE stops it.
@@ -510,28 +521,12 @@ const server = Bun.serve({
       const headers = known
         ? undefined
         : { "Set-Cookie": new Bun.Cookie(BROWSER, browser, cookieOptions(req, BROWSER_DAYS)).serialize() };
-      if (server.upgrade(req, { headers, data: { accountId, browser, language: languageOf(req), send() {} } })) return;
+      if (server.upgrade(req, { headers, data: { accountId, browser, send() {} } })) return;
       return new Response("Expected a WebSocket", { status: 400 });
     },
     "/terms": termsPage,
     "/privacy": privacyPage,
-    "/dev/review": DEV_MODE ? reviewPage : () => new Response("Not found", { status: 404 }),
     "/dev/maps": DEV_MODE ? mapsPage : () => new Response("Not found", { status: 404 }),
-    "/api/dev/review": {
-      GET: async () => (DEV_MODE ? Response.json(await reviewList()) : new Response("Not found", { status: 404 })),
-    },
-    "/api/dev/review/:language/:id": {
-      GET: async (req) => {
-        const reviewed = DEV_MODE ? await review(req.params.language, req.params.id) : null;
-        return reviewed ? Response.json(reviewed) : new Response("Not found", { status: 404 });
-      },
-      PUT: async (req) => {
-        const problems = DEV_MODE ? await saveReviewed(req.params.language, req.params.id, await req.json()) : null;
-        if (!problems) return new Response("Not found", { status: 404 });
-        if (!problems.length) await useBuiltIn();
-        return Response.json({ problems }, { status: problems.length ? 400 : 200 });
-      },
-    },
     "/api/dev/answer": {
       GET: async (req) => {
         if (!DEV_MODE) return new Response("Not found", { status: 404 });

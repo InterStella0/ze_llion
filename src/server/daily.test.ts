@@ -31,34 +31,32 @@ test("a day runs from midnight to midnight in UTC+8", () => {
   expect(numberOf("2027-11-24")).toBe(366);
 });
 
-test("the daily dive asks one prompt from each of seven packs, the same all day and different the next", () => {
-  const today = pickDaily(packs, "2026-11-24", "en");
+test("the daily round asks seven of all the built-in prompts, the same all day and different the next", () => {
+  const today = pickDaily(packs, "2026-11-24");
   expect(today).toHaveLength(DAILY_PROMPTS);
-  expect(new Set(today.map((id) => id.split("/")[0])).size).toBe(DAILY_PROMPTS);
-  expect(pickDaily(packs, "2026-11-24", "en")).toEqual(today);
-  expect(pickDaily(packs, "2026-11-25", "en")).not.toEqual(today);
+  expect(new Set(today).size).toBe(DAILY_PROMPTS);
+  expect(pickDaily(packs, "2026-11-24")).toEqual(today);
+  expect(pickDaily(packs, "2026-11-25")).not.toEqual(today);
 });
 
-test("the daily dive never asks the language pack, in any language", () => {
-  const chinese = packs.slice(0, 11).map((pack, p) => ({ ...pack, id: p ? `zh-${pack.id}` : "zh-language" }));
-  for (const day of ["2026-11-24", "2026-11-25", "2026-11-26"]) expect(pickDaily(chinese, day, "zh-CN").some((id) => id.startsWith("zh-language/"))).toBe(false);
+test("the daily round draws from one pack as well as from many", () => {
+  expect(pickDaily(packs.slice(0, 1), "2026-11-24")).toHaveLength(DAILY_PROMPTS);
 });
 
-test("the daily dive never asks a prompt asked only in swarms", () => {
-  const swarmOnly = (pack: Pack, all: boolean): Pack => ({ ...pack, prompts: pack.prompts.map((prompt, q) => (all || q ? { ...prompt, play: ["swarm" as const] } : prompt)) });
-  // Three packs ask nothing outside a swarm, and the rest only their first prompt.
-  const marked = packs.map((pack, p) => swarmOnly(pack, p < 3));
+test("the daily round never asks a prompt asked only in swarms", () => {
+  // Every prompt but the first of each pack is asked only in swarms.
+  const marked = packs.map((pack) => ({ ...pack, prompts: pack.prompts.map((prompt, q) => (q ? { ...prompt, play: ["swarm" as const] } : prompt)) }));
   for (const day of ["2026-11-24", "2026-11-25", "2026-11-26"]) {
-    const asked = pickDaily(marked, day, "en");
+    const asked = pickDaily(marked, day);
     expect(asked).toHaveLength(DAILY_PROMPTS);
-    expect(asked.every((id) => id.endsWith("/q0") && !["pack0/", "pack1/", "pack2/"].some((pack) => id.startsWith(pack)))).toBe(true);
+    expect(asked.every((id) => id.endsWith("/q0"))).toBe(true);
   }
 });
 
 test("the day's prompts are kept once picked, so a pack changed during the day changes nothing", async () => {
-  const first = await dailyPrompts("en", packs, buildIndex(packs), DAY);
+  const first = await dailyPrompts(packs, buildIndex(packs), DAY);
   const grown = packs.map((pack) => ({ ...pack, prompts: [...pack.prompts, ...pack.prompts.map((prompt) => ({ ...prompt, id: `${prompt.id}x` }))] }));
-  expect(await dailyPrompts("en", grown, buildIndex(grown), DAY)).toEqual(first);
+  expect(await dailyPrompts(grown, buildIndex(grown), DAY)).toEqual(first);
 });
 
 test("only the first dive of the day is scored, and its depth is kept once", async () => {

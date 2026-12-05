@@ -10,13 +10,13 @@
 - Custom packs support, and create packs using LLMs.
 - Multiplayer: Have fun with your friends with packs that you all know.
 - Game modes:
-  - Daily: New unseen prompts every day, written by AI.
+  - Daily: The same prompts for everyone each day.
   - Chaos: Short time, hardcore mode with minor horror elements.
   - Swarm: Answer as many correct answers as you can.
   - Custom: Play with packs you choose.
 - Live judging of answers a pack doesn't list using [Jev](https://en.wikipedia.org/wiki/Jev_(AI_model)).
 - 30+ unique diver suits with various unlock methods.
-- Supports English, Simplified Chinese and Traditional Chinese.
+- Interface in English, Simplified Chinese and Traditional Chinese. The built-in ZE pack is English; players can write packs in any of them.
 - Open source and self-hostable, with no ads.
 
 ## License

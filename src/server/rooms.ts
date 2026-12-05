@@ -17,7 +17,7 @@ import { Swarm } from "./swarm";
  * One connection. `accountId` is who was signed in when it was opened, not now; `browser` is the id the browser keeps in a
  * cookie; `closed` is set once the connection has closed.
  */
-export type Member = { accountId: string | null; browser: string; language: Language; closed?: boolean; send(message: ServerMessage): void };
+export type Member = { accountId: string | null; browser: string; closed?: boolean; send(message: ServerMessage): void };
 
 /** `chatted` is when they last said something to the room, by the clock, in milliseconds. */
 type Player = RoomPlayer & { member: Member; chatted?: number };
@@ -46,8 +46,6 @@ const places = new Map<Member, Room>();
 const channels = new Map<string, string>();
 let builtIn: PromptIndex = new Map();
 let builtInPacks: string[] = [];
-/** The ids of each language's built-in packs: a new room plays those of its host's language. */
-let packsIn: Partial<Record<Language, string[]>> = {};
 let clock: Clock = realClock;
 
 /** A line of a room's story for the server's log, to follow a player who lost their connection. Quiet in the tests. */
@@ -62,11 +60,10 @@ const diversOf = (room: Room) => room.players.filter((player) => !player.ghost);
 /** What a ban holds on to: the browser, and the account if one is signed in. */
 const marks = ({ browser, accountId }: Member) => [`browser:${browser}`, ...(accountId ? [`account:${accountId}`] : [])];
 
-/** The built-in packs of every language, and in the tests a clock moved by hand. A room may play packs of any language. */
+/** The built-in packs of every language, and in the tests a clock moved by hand. A new room plays them all, whatever its host's language. */
 export function usePrompts(packs: Record<Language, Pack[]>, time: Clock = realClock) {
   builtIn = buildIndex(Object.values(packs).flat());
   builtInPacks = [...new Set([...builtIn.keys()].map(packOf))];
-  packsIn = Object.fromEntries(Object.entries(packs).map(([language, list]) => [language, list.map((pack) => pack.id)]));
   clock = time;
 }
 
@@ -94,11 +91,11 @@ function tell(room: Room) {
 }
 
 /**
- * A new room's settings: the host's language's built-in packs, or what the host's browser remembers of their last
+ * A new room's settings: every built-in pack, or what the host's browser remembers of their last
  * room, as far as it still holds (packs that are gone, or live judging without a key, are left out).
  */
 async function remembered(member: Member, saved: unknown): Promise<RoomSettings> {
-  const settings: RoomSettings = { ...DEFAULT_SETTINGS, builtIn: packsIn[member.language] ?? [] };
+  const settings: RoomSettings = { ...DEFAULT_SETTINGS, builtIn: [...builtInPacks] };
   if (!saved || typeof saved !== "object") return settings;
   const { mode, air, hearts, builtIn, ownPacks, judging } = saved as Record<string, unknown>;
   if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: DEFAULT_AIR[mode as Mode] });

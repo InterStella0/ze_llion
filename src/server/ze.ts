@@ -1,4 +1,4 @@
-import type { Answer, Pack, Play, Tier } from "../shared/types";
+import type { Answer, Pack, Play, Tier, ZeData, ZePrompt, ZeSource } from "../shared/types";
 import { sql } from "./db";
 import { validatePack } from "./packs";
 
@@ -31,4 +31,46 @@ export async function loadZePack(): Promise<Pack | null> {
     else prompts.push(prompt);
   }
   return prompts.length ? { ...ZE_PACK, prompts } : null;
+}
+
+/** The statuses a person can give a ZE prompt from the admin page. */
+const STATUSES = ["proposed", "approved", "dropped"] as const;
+type Status = (typeof STATUSES)[number];
+export const isZeStatus = (status: unknown): status is Status => STATUSES.includes(status as Status);
+
+/** Every source with how its last refresh went and how many prompts use it, and every prompt; empty while the schema is not there. */
+export async function listZe(): Promise<ZeData> {
+  const [{ found }] = await sql`select to_regclass('ze.sources') is not null as found`;
+  if (!found) return { sources: [], prompts: [] };
+  const sources: ZeSource[] = await sql`
+    select s.name, s.label, s.every::text as every, s.requested_at is not null as requested,
+           s.started_at > coalesce(s.finished_at, '-infinity') as running,
+           s.finished_at as "finishedAt", s.ok, coalesce(case when s.ok is false then s.error else s.summary end, '') as result,
+           (select count(*)::int from ze.prompts p where s.name = any(p.sources)) as "usedBy"
+    from ze.sources s order by s.name`;
+  const prompts: ZePrompt[] = await sql`
+    select p.id, p.num, p.text, p.status, p.sources, p.template, p.query is not null as "hasQuery",
+           (select count(*)::int from ze.answers a where a.prompt_id = p.id) as answers
+    from ze.prompts p order by p.num`;
+  return { sources, prompts };
+}
+
+/** Asks zellion-scrape to refresh a source now; false when there is no such source or it is already running. */
+export async function requestRefresh(name: string): Promise<boolean> {
+  const rows = await sql`
+    update ze.sources set requested_at = now()
+    where name = ${name} and not coalesce(started_at > coalesce(finished_at, '-infinity'), false) returning name`;
+  return rows.length > 0;
+}
+
+export async function setZeStatus(id: string, status: Status): Promise<boolean> {
+  return (await sql`update ze.prompts set status = ${status} where id = ${id} returning id`).length > 0;
+}
+
+/** Changes whenever zellion-scrape builds a prompt's answers: the pack is loaded again when it does. */
+export async function zeBuiltAt(): Promise<string> {
+  const [{ found }] = await sql`select to_regclass('ze.prompts') is not null as found`;
+  if (!found) return "";
+  const [{ at }] = await sql`select coalesce(max(built_at)::text, '') as at from ze.prompts`;
+  return at;
 }

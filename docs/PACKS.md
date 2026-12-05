@@ -70,13 +70,13 @@ there with `play` (see "Pack format"). A swarm prompt is a good prompt that also
 Patterns that work: a familiar set cut by a property ("a country that starts with B"), a large
 fan set (the original 151 Pokémon), and word play over a dictionary ("a word that rhymes with
 blue", "a word that starts with kn"), whose dictionary lists the whole set and whose word
-frequencies stand in for pageviews.
+frequencies show which answers are rare.
 
 **Swarm-only prompts are an experiment.** A prompt asked only in swarms may ask for an everyday
 set that no source lists whole: "a cleaning product", "a room in a house". Build its list from as
-many sources as you can and be generous at its edges. The answers players give to it are counted,
-and the review page shows the wrong ones, so its list grows from what players typed. Every other
-prompt still needs a source for its whole set.
+many sources as you can and be generous at its edges. The answers players give to it are counted
+(`answer_counts`), so its list can grow from what players typed. Every other prompt still needs a
+source for its whole set.
 
 ## A good answer list
 
@@ -127,44 +127,20 @@ think of is noise, not rare (see "Deep answers can be reached").
 
 ## Measuring rarity
 
-Guesses are a start; data is better. `bun tools/signals.ts <pack file>` looks every answer up on
-Wikipedia and suggests tiers from how often its article is read. Use it as a check, not the score:
-
-- **Views rank how famous each answer is.** That is a fair first draft for a plain set: of
-  krillion's 212 capitals, views alone put 148 in the tier krillion's players did. They cannot see a
-  prompt's property: for "an island country" the United Kingdom is famous, but few players remember
-  it is an island. For such prompts, and for fan topics with no articles, judge by hand.
-- **Give `--known` for a set most players know well**, so the suggestions follow its gentler
-  pyramid. Without it Greece comes out a rare country in Europe.
-- **Pageviews measure curiosity as well as fame.** People read about what they do not know:
-  Eswatini's article is read more than Mongolia's, yet nobody names Eswatini first. Distrust a
-  rare answer the data calls common, and the reverse.
-- **Ambiguous names** (Mercury, Chad, Boxer) need the right article; the tool says which it used.
-- **Chinese Wikipedia** is thin and is not read in mainland China; an answer with no Chinese
-  article at all is likely rare for Chinese players.
-
-The best data is the players' own. The game counts every answer typed to a built-in prompt, right
+Guesses are a start; data is better. The game counts every answer typed to a built-in prompt, right
 or wrong (`answer_counts`), except in swarms, where only the answers to swarm-only prompts are
-counted: there they measure what players list, not what they say first. The review page shows those counts, the answers players typed that
-the pack does not list, and tiers the counts disagree with.
+counted: there they measure what players list, not what they say first.
 
 ## How a built-in pack is made
 
-The `curate-pack` skill (`.claude/skills/curate-pack/SKILL.md`) walks Claude Code through it:
+The ZE pack (`ze`) is not a file: the zellion-scrape repository builds its prompts and answers in
+the schema `ze` of the game's database, and `src/server/ze.ts` reads them. Its answers are tiered
+by how many players know each one, and it is rebuilt every day.
 
-1. Draft twice as many prompts as needed, check each against "A good prompt", and choose.
-2. Build each answer list from sources, check it against a second source, and add aliases.
-3. Tier it: signals first, then judgement, then the gems.
-4. Check it with `validatePack`, write `packs/<language>/<id>.json`, and upload it from the admin
-   panel. The live packs are in the database: download a pack from there before working on it.
-5. Review it in the game with developer mode on, at `/dev/review`: move answers between tiers,
-   fix or remove them, add what players typed, and save.
-6. Make the Chinese packs from it: the names Wikidata gives in Simplified and Traditional
-   Chinese, with the English names as aliases.
-
-The packs also grow without a curator: Claude writes the daily dive's prompts by this guide and
-the curate-pack skill (`src/server/writer.ts`), and a monthly update adds what the sources of
-growing prompts have gained (`src/server/updates.ts`).
+Any other built-in pack is written by hand by this guide, checked with `bun tools/check.ts <file>`,
+and uploaded from the admin panel. The live packs are in the database: download a pack from there
+before working on it. Every player plays every built-in pack, whatever the language they play the
+game in.
 
 ## Pack format
 
@@ -197,7 +173,7 @@ own pack, and a built-in pack an admin uploads.
   (`packs/en/`, `packs/zh-CN/`, `packs/zh-TW/`).
 - The name is at most 24 characters and a prompt's text at most 80.
 - `play`, if given, lists where the prompt is asked: "normal" (every mode with one answer to a
-  prompt, the daily dive among them) and "swarm", each at most once: `["normal", "swarm"]`. A
+  prompt, the daily round among them) and "swarm", each at most once: `["normal", "swarm"]`. A
   prompt without it is asked in normal play, and in swarm too when it has at least 20 answers, 10
   of them common or familiar.
 - A prompt has at least two answers. An answer's tier is "common" (what nearly everyone says

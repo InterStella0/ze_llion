@@ -11,11 +11,6 @@ services:
       # Seals the API keys players store: 32 characters or more, e.g. from `openssl rand -base64 32`.
       # Without it the game runs but keeps no keys. Changing it makes every stored key unreadable.
       ZE_LLION_SECRET: ${ZE_LLION_SECRET:-}
-      # The instance's own Anthropic key: it turns on the daily dive, writes each day's prompts and runs the monthly
-      # update of the prompts that grow. Without it there is no daily dive. ZE_LLION_DAILY_MODEL is the model it writes
-      # with, claude-opus-5-5 if unset.
-      ZE_LLION_DAILY_KEY: ${ZE_LLION_DAILY_KEY:-}
-      ZE_LLION_DAILY_MODEL: ${ZE_LLION_DAILY_MODEL:-}
       # The client id of the instance's Discord app (Developer Portal > OAuth2), so the game can run as a Discord Activity.
       # With its client secret too, players sign in with Discord, there and on the website.
       ZE_LLION_DISCORD_CLIENT_ID: ${ZE_LLION_DISCORD_CLIENT_ID:-}

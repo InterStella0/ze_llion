@@ -1,6 +1,5 @@
 node_modules/
 .env
 design/brand/out/
-curation/*.json
 /packs/
 /swarm-marks/

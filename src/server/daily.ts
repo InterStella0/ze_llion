@@ -1,10 +1,9 @@
-import { LANGUAGES, type Language } from "../shared/language";
-import { PROMPTS_PER_DIVE, type DailyStanding, type GamePrompt, type Pack, type Prompt } from "../shared/types";
+import { PROMPTS_PER_DIVE, type DailyStanding, type GamePrompt, type Pack } from "../shared/types";
 import { sql } from "./db";
 import { playOf, shuffle, type PromptIndex } from "./game";
-import { DAY_MS, dayOf, numberOf } from "../shared/day";
+import { dayOf, numberOf } from "../shared/day";
 
-export { DAY_MS, dayOf, numberOf };
+export { dayOf, numberOf };
 export const DAILY_PROMPTS = PROMPTS_PER_DIVE;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -21,65 +20,19 @@ export function seeded(seed: string): () => number {
   };
 }
 
-/** Themes the daily dive, which everyone plays, never asks: too few players know them to start (owner, 2026-12-04). */
-const NOT_DAILY = new Set(["language"]);
-
-/** One prompt from each of `DAILY_PROMPTS` packs, in an order: the same for the same packs, day and language. */
-export function pickDaily(packs: Pack[], day: string, language: Language): string[] {
-  const random = seeded(`${day}/${language}`);
-  const asked = packs
-    .filter((pack) => !NOT_DAILY.has(pack.id.slice(PACK_PREFIX[language].length)))
-    .map((pack) => ({ ...pack, prompts: pack.prompts.filter((prompt) => playOf(prompt).includes("normal")) }))
-    .filter((pack) => pack.prompts.length);
-  return shuffle(asked, random)
-    .slice(0, DAILY_PROMPTS)
-    .map((pack) => `${pack.id}/${pack.prompts[Math.floor(random() * pack.prompts.length)]!.id}`);
-}
-
-/** A theme of a written daily dive is an English pack; its Chinese packs have its id after these. */
-export const PACK_PREFIX: Record<Language, string> = { en: "", "zh-CN": "zh-", "zh-TW": "tw-" };
-
 /**
- * The day's themes, in the order they are asked: `DAILY_PROMPTS` English packs that have both Chinese packs, each pack with prompts
- * normal play asks. A pack asked only in swarms is no theme: its prompt would be written for, and asked in, normal play.
+ * The day's prompts, in the order they are asked: `DAILY_PROMPTS` of every prompt of the built-in packs that normal play
+ * asks, the same for the same packs and day. Everyone plays the same set, whatever their language.
  */
-export function dailyThemes(packs: Record<Language, Pack[]>, day: string): string[] {
-  const has = (language: Language, theme: string) =>
-    packs[language].some((pack) => pack.id === PACK_PREFIX[language] + theme && pack.prompts.some((prompt) => playOf(prompt).includes("normal")));
-  const themes = packs.en.map((pack) => pack.id).filter((theme) => !NOT_DAILY.has(theme) && has("zh-CN", theme) && has("zh-TW", theme));
-  return shuffle(themes, seeded(`${day}/themes`)).slice(0, DAILY_PROMPTS);
-}
-
-/** A prompt Claude wrote for a daily dive, in each language. */
-export type Written = Record<Language, Prompt>;
-
-/** The written prompts that have not joined their packs yet, each in a pack of its own with its pack's id and name, so they can be judged. */
-export async function writtenPacks(packs: Record<Language, Pack[]>): Promise<Pack[]> {
-  const rows = await sql`select theme, prompts from daily_prompts where prompts is not null and absorbed_at is null`;
-  return rows.flatMap(({ theme, prompts }: { theme: string; prompts: Written }) =>
-    LANGUAGES.flatMap((language) => {
-      const pack = packs[language].find((one) => one.id === PACK_PREFIX[language] + theme);
-      return pack ? [{ id: pack.id, name: pack.name, prompts: [prompts[language]] }] : [];
-    }),
-  );
-}
-
-/**
- * The packs with the written prompts that have not joined them yet among their prompts. Tomorrow's prompts are written
- * while today's still wait for the day to end, so a writer shown only the packs may ask today's set again.
- */
-export async function withWritten(packs: Record<Language, Pack[]>): Promise<Record<Language, Pack[]>> {
-  const written = await writtenPacks(packs);
-  const grown = (pack: Pack): Pack => ({ ...pack, prompts: [...pack.prompts, ...written.filter((one) => one.id === pack.id).flatMap((one) => one.prompts)] });
-  return Object.fromEntries(LANGUAGES.map((language) => [language, packs[language].map(grown)])) as Record<Language, Pack[]>;
+export function pickDaily(packs: Pack[], day: string): string[] {
+  const asked = packs.flatMap((pack) => pack.prompts.filter((prompt) => playOf(prompt).includes("normal")).map((prompt) => `${pack.id}/${prompt.id}`));
+  return shuffle(asked, seeded(day)).slice(0, DAILY_PROMPTS);
 }
 
 /** The day's prompts, picked the first time they are asked for and then kept. One removed from its pack since is left out. */
-export async function dailyPrompts(language: Language, packs: Pack[], index: PromptIndex, day = dayOf()): Promise<GamePrompt[]> {
-  await sql`
-    insert into daily_sets (day, language, prompts) values (${day}, ${language}, ${pickDaily(packs, day, language)}::jsonb)
-    on conflict do nothing`;
-  const [row] = await sql`select prompts from daily_sets where day = ${day} and language = ${language}`;
+export async function dailyPrompts(packs: Pack[], index: PromptIndex, day = dayOf()): Promise<GamePrompt[]> {
+  await sql`insert into daily_sets (day, prompts) values (${day}, ${pickDaily(packs, day)}::jsonb) on conflict do nothing`;
+  const [row] = await sql`select prompts from daily_sets where day = ${day}`;
   return (row.prompts as string[]).flatMap((id) => index.get(id)?.prompt ?? []);
 }
 

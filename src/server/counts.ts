@@ -1,7 +1,9 @@
-import type { Counted } from "../shared/review";
 import { MAX_ANSWER_LENGTH, type Verdict } from "../shared/types";
 import { sql } from "./db";
 import { OWN, normalize } from "./game";
+
+/** An answer given to a prompt: as the game normalizes it, as last typed, what it was judged to be, and how often. */
+export type Counted = { answer: string; typed: string; judged: string | null; times: number };
 
 /** Counts an answer given to a built-in prompt. A player's own packs are theirs alone: nothing of them is kept. */
 export async function countAnswer(promptId: string, input: string, verdict: Verdict) {

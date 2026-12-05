@@ -11,7 +11,7 @@ import { leave, lost, receive, usePrompts, type Member } from "./rooms";
 type Fake = Member & { sent: ServerMessage[] };
 const member = (accountId: string | null = null, browser: string = crypto.randomUUID()): Fake => {
   const sent: ServerMessage[] = [];
-  return { accountId, browser, language: "en", sent, send: (message) => sent.push(message) };
+  return { accountId, browser, sent, send: (message) => sent.push(message) };
 };
 const say = (from: Fake, message: ClientMessage) => receive(from, JSON.stringify(message));
 /** The room as the member was last sent it. */
@@ -52,14 +52,11 @@ afterAll(async () => {
   await sql`delete from answer_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas', 'desserts')`;
 });
 
-test("a new room plays the built-in packs of its host's language", async () => {
+test("a new room plays every built-in pack, of every language", async () => {
   usePrompts({ en: [{ id: "seas", name: "Seas", prompts: [ocean] }], "zh-CN": [{ id: "hu", name: "湖泊", prompts: [lake] }], "zh-TW": [] });
-  const host = { ...member(), language: "zh-CN" as const };
+  const host = member();
   await say(host, { type: "create", nickname: "host", suit: 0 });
-  expect(seen(host).settings.builtIn).toEqual(["hu"]);
-  // Packs of another language may still be chosen.
-  await say(host, { type: "settings", settings: { builtIn: ["hu", "seas"] } });
-  expect(seen(host).settings.builtIn).toEqual(["hu", "seas"]);
+  expect(seen(host).settings.builtIn).toEqual(["seas", "hu"]);
   leave(host);
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });

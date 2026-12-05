@@ -26,18 +26,13 @@ export const MAX_PACK_BYTES = 5_000_000;
 export type PackSummary = { id: string; name: string; prompts: number; plays: Record<Play, number> };
 export type SystemPackSummary = PackSummary & { language: Language };
 /**
- * What a month's update of the prompts that grow did to one: the answers it added (in English, or in the language of a
- * pack only it asks), the cut-off it moved, whether it mended the sources, the rows it skipped and why; or why it failed.
+ * A source of the ZE data, as the admin page shows it: what it is (never how it is fetched, which stays in zellion-scrape),
+ * how often it is refreshed, how its last refresh went (`result` is its summary, or its error when `ok` is false), and how
+ * many prompts take their answers from it.
  */
-export type Updated = { pack: string; prompt: string; text: string; added: string[]; until: [number, number] | null; mended: boolean; skipped: string[]; failed: string | null };
-/** A month's update, as `YYYY-MM`, and what it used of the instance's key. */
-export type UpdateSummary = {
-  month: string;
-  prompts: Updated[];
-  problems: string[];
-  used: { input: number; cacheWrite: number; cacheRead: number; output: number; searches: number };
-};
-
+export type ZeSource = { name: string; label: string; every: string; requested: boolean; running: boolean; finishedAt: string | null; ok: boolean | null; result: string; usedBy: number };
+export type ZePrompt = { id: string; num: number; text: string; status: "proposed" | "approved" | "dropped"; sources: string[]; template: boolean; hasQuery: boolean; answers: number };
+export type ZeData = { sources: ZeSource[]; prompts: ZePrompt[] };
 /** A prompt as the browser sees it: no answers. */
 export type GamePrompt = { id: string; text: string; pack: string };
 /**
