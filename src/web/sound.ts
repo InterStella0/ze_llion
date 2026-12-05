@@ -3,6 +3,8 @@ import { SCARE, type CreatureKind } from "./pixel/creatures";
 import { DARK_AT, OFF_AT, type Glitch } from "./pixel/glitch";
 import type { Scene } from "./pixel/scene";
 import { MARS_NUKE } from "./sounds/mars";
+import { ROUND_WIN } from "./sounds/announcer";
+import { DRY_FIRE } from "./sounds/cs2";
 import { AMBIENCE_RATE, ambience, renderBank, type Bank, type Panel, type Surface } from "./sfx";
 import { TIERS } from "../shared/types";
 import { humansWon, SLAIN_FROM, type Game, type Phase } from "./state";
@@ -198,9 +200,12 @@ export class Sound {
     this.button("blip", 0.22, 1.5);
   }
 
-  /** The air of a swarm's prompt is out: beeps going down, which say time and not a loss. */
-  timeUp() {
-    this.button("timeUp", 0.38);
+  /** The air is out, as a gun out of bullets: its trigger pulled on an empty magazine, and pulled again. */
+  empty() {
+    const buffer = this.playing ? this.files.get(DRY_FIRE) : undefined;
+    if (!buffer) return;
+    this.sample(buffer, 0.8);
+    this.sample(buffer, 0.7, 0.97, 0.24);
   }
 
   /** A right answer played back in a swarm (or the end's rarest unveiled): its tier's beeps. */
@@ -252,7 +257,7 @@ export class Sound {
       this.rig = build();
       this.bank = renderBank(this.rig.context.sampleRate);
       this.apply();
-      void this.load([MARS_NUKE.page, MARS_NUKE.termination, ...MARS_NUKE.count, MARS_NUKE.explosion]);
+      void this.load([MARS_NUKE.page, MARS_NUKE.termination, ...MARS_NUKE.count, MARS_NUKE.explosion, ROUND_WIN.humans, ROUND_WIN.zombies, DRY_FIRE]);
       // The ambience takes a few hundred milliseconds to render: not while the key that woke the sound is handled.
       setTimeout(() => this.loop(), 50);
     }
@@ -336,14 +341,14 @@ export class Sound {
     if (right > this.right) this.noted();
     this.right = right;
     const spent = !!swarm && game.phase === "ask" && game.air <= 0;
-    if (spent && !this.spent) this.timeUp();
+    if (spent && !this.spent) this.empty();
     this.spent = spent;
     const played = swarm?.played?.out ?? 0;
     for (const one of swarm?.played?.scored.slice(Math.max(this.played, played - 2), played) ?? []) this.chime(one.rarity);
     this.played = played;
 
     // A result that is not correct means the air ran out: in a swarm it always does, and has been heard already.
-    if (game.results.length > this.results && !game.results.at(-1)!.correct && !game.swarm) this.button("failed", 0.42);
+    if (game.results.length > this.results && !game.results.at(-1)!.correct && !game.swarm) this.empty();
     this.results = game.results.length;
 
     if (scene.lit > this.lit) {
@@ -517,6 +522,12 @@ export class Sound {
     }
   }
 
+
+  /** The announcer calls the round's winner, as the end screen's title saying so shows: "Humans win", "Zombies win". */
+  won(side: "humans" | "zombies") {
+    const buffer = this.playing ? this.files.get(ROUND_WIN[side]) : undefined;
+    if (buffer) this.sample(buffer, 0.7);
+  }
 
   /** A human infected, turning into a zombie: each a little higher or lower than the last. */
   private scream() {

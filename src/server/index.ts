@@ -207,7 +207,7 @@ const server = Bun.serve({
   routes: {
     "/": app,
     // The link preview, at an address that does not change, as the page's og:image names it.
-    "/og-2.png": () => new Response(Bun.file(`${import.meta.dir}/../web/og-2.png`)),
+    "/og-3.png": () => new Response(Bun.file(`${import.meta.dir}/../web/og-3.png`)),
     "/api/skill": () =>
       new Response(Bun.file(`${import.meta.dir}/../../skills/write-ze-llion-pack/SKILL.md`), {
         headers: { "content-disposition": 'attachment; filename="SKILL.md"' },
@@ -215,7 +215,7 @@ const server = Bun.serve({
     "/api/config": {
       GET: (req) => Response.json({ devMode: DEV_MODE, version: VERSION, daily: DAILY, discord: DISCORD_CLIENT_ID, discordSignIn: DISCORD_SIGN_IN, site: process.env.ZE_LLION_URL || siteOf(req) } satisfies Config, { headers: { "cache-control": "no-store" } }),
     },
-    // The names of the other humans a dive starts with: players on ZE servers right now.
+    // The names of the other humans a dive starts with: players on ZE servers, from `ze.playing` (zellion-scrape fills it).
     "/api/names": {
       GET: async () => Response.json({ names: await playingNames(OTHER_HUMANS) }, { headers: { "cache-control": "no-store" } }),
     },

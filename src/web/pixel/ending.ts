@@ -200,6 +200,9 @@ export class Ending {
   glance = false;
   /** Given what a daily dive's result shares once it is made, for the server to keep for /share in Discord. */
   keep?: (day: string, picture: Blob, text: string) => void;
+  /** Called once, as the banner's title saying which side won starts to show. */
+  won?: (side: "humans" | "zombies") => void;
+  private calledWin = false;
 
   constructor(
     private log: Log,
@@ -841,6 +844,10 @@ export class Ending {
     const width = Math.min(room, Math.max(titleWidth + (chevrons ? 2 * 14 : 0) + 12, measure(tiny, factLine) + 16));
     const left = (W - width) >> 1;
     this.reveal(frame, coming(after, WORDS_AT.head));
+    if (!this.calledWin && coming(after, WORDS_AT.head) > 0) {
+      this.calledWin = true;
+      this.won?.(round.side);
+    }
     for (let y = top; y < top + PLATE; y++) {
       for (let x = left; x < left + width; x++) {
         const end = x - left < 2 || left + width - 1 - x < 2;

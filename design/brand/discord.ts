@@ -57,7 +57,7 @@ export function drawBanner(frame: Frame): Light[] {
     false,
   );
   frame.emit = 110;
-  drawText(frame, FONTS.large, "HADAL", 56, 11, (row) => (row < 4 ? 16 : row < 11 ? 15 : 14));
+  drawText(frame, FONTS.large, "ZE_LLION", 56, 11, (row) => (row < 4 ? 16 : row < 11 ? 15 : 14));
   frame.emit = 0;
   drawText(frame, FONTS.tiny, en.title.tagline, 56, 11 + FONTS.large.height + 4, 6);
   return lights;

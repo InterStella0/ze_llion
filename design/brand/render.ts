@@ -1,16 +1,24 @@
 import { $ } from "bun";
 import { deflateSync } from "node:zlib";
-import { PALETTE } from "../../src/web/pixel/frame";
-import { HELMET } from "./helmet";
+import { Frame, PALETTE } from "../../src/web/pixel/frame";
+import { drawLogo } from "./logo";
 
-// Run with `bun design/brand/render.ts`; the previews need Google Chrome.
+// Run with `bun design/brand/render.ts`; all but the favicon need Google Chrome. The link preview is a screenshot of the
+// title screen, which `bun design/brand/screens.ts og` takes.
 const here = import.meta.dir;
 const web = `${here}/../../src/web`;
 
+// Too small for the glow, which would only blur it.
+const favicon = new Frame();
+favicon.resize(32, 32);
+drawLogo(favicon, false);
+await Bun.write(`${web}/favicon.png`, png(favicon));
+console.log("src/web/favicon.png");
+
 await $`bun build ${here}/page.ts --outfile=${here}/out/page.js --format=iife`.quiet();
-/** The link preview, and the art of Discord's Activity and bot, which is uploaded to its Developer Portal by hand. */
+/** The touch icon, and the art of Discord's Activity and bot, which is uploaded to its Developer Portal by hand. */
 const SHOTS = [
-  { image: "og", size: "1200,630", to: `${web}/og-2.png`, name: "src/web/og-2.png" },
+  { image: "icon", size: "180,180", to: `${web}/apple-touch-icon.png`, name: "src/web/apple-touch-icon.png" },
   { image: "cover", size: "1024,576", to: `${here}/discord/cover.png`, name: "design/brand/discord/cover.png" },
   { image: "background", size: "1024,576", to: `${here}/discord/background.png`, name: "design/brand/discord/background.png" },
   { image: "banner", size: "680,240", to: `${here}/discord/banner.png`, name: "design/brand/discord/banner.png" },
@@ -20,23 +28,16 @@ for (const { image, size, to, name } of SHOTS) {
   console.log(name);
 }
 
-const COLORS: Record<string, number> = { "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, w: 11, r: 12, R: 13, o: 14, a: 15, c: 16 };
-await Bun.write(`${web}/favicon.png`, png(HELMET, 2, 0, null));
-await Bun.write(`${web}/apple-touch-icon.png`, png(HELMET, 10, 10, 2));
-console.log("src/web/favicon.png\nsrc/web/apple-touch-icon.png");
 
-/** Sprite rows as a PNG, each pixel `scale` times larger, with `pad` pixels of `background` (or nothing) around. */
-function png(rows: string[], scale: number, pad: number, background: number | null): Uint8Array {
-  const width = rows[0]!.length * scale + pad * 2;
-  const height = rows.length * scale + pad * 2;
+/** The frame's colours as a PNG, a pixel for each. */
+function png(frame: Frame): Uint8Array {
+  const { width, height } = frame;
   const raw = new Uint8Array((width * 4 + 1) * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const char = rows[Math.floor((y - pad) / scale)]?.[Math.floor((x - pad) / scale)];
-      const color = x >= pad && y >= pad && char && char !== "." ? COLORS[char]! : background;
-      if (color === null) continue;
       const o = y * (width * 4 + 1) + 1 + x * 4;
-      raw.set([1, 3, 5].map((i) => parseInt(PALETTE[color]!.slice(i, i + 2), 16)), o);
+      const color = PALETTE[frame.color[y * width + x]!]!;
+      raw.set([1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)), o);
       raw[o + 3] = 255;
     }
   }

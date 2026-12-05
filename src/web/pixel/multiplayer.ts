@@ -357,7 +357,7 @@ export class MultiplayerPanel {
     if (swarm) {
       const game = this.swarm.update(swarm, this.sent, now, this.swarmFocus(view));
       if (this.swarm.fresh.right) this.sound.noted();
-      if (this.swarm.ranOut) this.sound.timeUp();
+      if (this.swarm.ranOut) this.sound.empty();
       // Each answer played back rings; a screen that comes back to a playback under way does not ring all it missed.
       for (const one of this.swarm.rung.slice(-2)) this.sound.chime(one.rarity);
       // As the air runs out on the player's own clock, what is still in the box goes as one more answer: the server waits a moment for it.

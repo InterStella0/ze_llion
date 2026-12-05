@@ -155,3 +155,18 @@ test("the banner and the lamps fit on every screen, whichever side won", () => {
     }
   }
 });
+
+test("the winner is called once, as the title saying so shows, and not before", () => {
+  const won = dive();
+  const lost = { ...dive(), crowd: { ...dive().crowd, alive: [] } };
+  for (const [log, side] of [[won, "humans"], [lost, "zombies"]] as const) {
+    const ending = new Ending(log);
+    const calls: string[] = [];
+    ending.won = (one) => calls.push(one);
+    ending.draw(WIDE, [], 0, 0);
+    expect(calls).toEqual([]);
+    ending.draw(WIDE, [], 10, 10);
+    ending.draw(WIDE, [], 11, 11);
+    expect(calls).toEqual([side]);
+  }
+});

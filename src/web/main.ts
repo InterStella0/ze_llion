@@ -395,6 +395,7 @@ requestAnimationFrame(function loop(now) {
     const fresh = log ? wardrobe.earn(recordOf(log, multiplayer.ending?.you)) : [];
     ending = log && new Ending(log, multiplayer.ending?.follow, fresh, wardrobe);
     if (ending && hasDiscord) ending.keep = keepCard;
+    if (ending) ending.won = (side) => sound.won(side);
     if (log) ui.close(); // the settings, if the dive ended while they were open
   }
   const up = multiplayer.ending ? multiplayer.surfaced : game.phase === "done";

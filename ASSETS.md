@@ -16,8 +16,9 @@ Copyright © 2026 seria:
 - `src/web/pixel/creatures.ts`: the sea creatures drawn in code
 - `src/web/pixel/icons.ts`: the icons
 - `src/web/sound.ts`: every sound and the music
+- `src/web/sounds/announcer/` and `src/web/sounds/announcer.ts`: the announcer calling a round's winner, made by `tools/announcer.ts` from lines spoken by eSpeak NG
 - `src/web/sfx.ts`: the bank of sounds rendered into samples (footsteps, gunshots, the reload, the scream as a human turns, the panel's buttons)
-- `design/brand/helmet.ts`: the logo
+- `design/brand/logo.ts`: the logo
 - `src/web/pixel/humans.ts`: the humans
 - `design/humans/`: the scripts that draw the humans, and their previews
 - `src/web/pixel/zombies.ts`: the zombies
@@ -26,7 +27,7 @@ Copyright © 2026 seria:
 - `design/walk/`: the script that draws everyone's walk cycles, and their previews (the fan art's, as below, excepted)
 - `design/environments/`: the scripts that draw the backdrops (the Mars base), and their previews
 - `src/web/pixel/themes/mars.ts`: the Mars base as the game draws it
-- `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-2.png`
+- `src/web/favicon.png`, `src/web/apple-touch-icon.png` and `src/web/og-3.png`
 - `design/brand/discord/`: the Discord Activity's cover art, background and video
 - in every other file, the sprites: the lists of pixel rows, such as `LAMP_LIT` in
   `src/web/pixel/scene.ts`. The code around them is under the AGPL.
@@ -41,11 +42,12 @@ Copyright © 2026 NekuMeow:
 characters that belong to other people: the trollface and Tifa Lockhart. Nothing above reserves them, and the rights
 to the characters stay with their owners.
 
-## Map sounds
+## Sounds of other games
 
 `src/web/sounds/mars/` holds sounds of the map ze_mars_escape, played as the base is nuked at the end of a round
-(`src/web/sounds/mars.ts`). They are not ze_llion's: nothing above reserves them, the AGPL does not cover them, and the
-rights to them stay with their owners.
+(`src/web/sounds/mars.ts`), and `src/web/sounds/cs2/` one of Counter-Strike 2's, a rifle clicking empty, played as the air
+runs out (`src/web/sounds/cs2.ts`). They are not ze_llion's: nothing above reserves them, the AGPL does not cover them,
+and the rights to them stay with their owners.
 
 ## Name and logo
 

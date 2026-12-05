@@ -1803,7 +1803,9 @@ export class Scene {
 
     if (game.phase === "title") {
       if (covered) return;
-      const font = fit([huge, large, medium], "ZE_LLION", room);
+      const below = floor === null ? null : floor + FLOOR_DEEP + 8;
+      // Where the name may stand left of the menu (see below), it is no wider than the room there.
+      const font = fit([huge, large, medium], "ZE_LLION", below !== null && !this.glance && wide ? x - TITLE_GAP - 10 : room);
       // Jersey's "_" sits below the line, as deep as a fifth of its capitals: the words under the name start below it.
       const tall = font.height + descent(font, "ZE_LLION");
       const note = menu.note ?? t().title.tagline;
@@ -1820,7 +1822,6 @@ export class Scene {
       };
       // On a map the words are under its floor, clear of it: on a wide screen the name on the left, under the crowd, and
       // the menu on the right; on a narrow one the menu under the name. Where they do not fit there, they are as in the sea.
-      const below = floor === null ? null : floor + FLOOR_DEEP + 8;
       const under = wrap(tiny, note, room).length;
       const menuX = x;
       const nameTall = 4 + tall + 2 + rise(tiny, note) + 4 + under * gap;

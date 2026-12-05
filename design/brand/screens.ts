@@ -83,8 +83,17 @@ async function chaos() {
   await page.close();
 }
 
+/** The link preview: the title screen, the crowd of humans on the map over the game's name and its menu. */
+async function og() {
+  const page = await browser.page(1200, 630);
+  await page.open();
+  await Bun.sleep(1500);
+  await page.shot(`${import.meta.dir}/../../src/web/og-3.png`);
+  await page.close();
+}
+
 /** All of them, or those named: `bun design/brand/screens.ts chaos`. */
 const asked = process.argv.slice(2);
-for (const [name, take] of Object.entries({ descent, room, chaos })) if (!asked.length || asked.includes(name)) await take();
+for (const [name, take] of Object.entries({ descent, room, chaos, og })) if (!asked.length || asked.includes(name)) await take();
 await browser.close();
-console.log(`screenshots in design/brand/discord/screens`);
+console.log(`screenshots in design/brand/discord/screens, the link preview in src/web/og-3.png`);

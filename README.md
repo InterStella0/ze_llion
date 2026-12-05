@@ -1,6 +1,6 @@
 # ze_llion
 
-<p align="center"><img src="src/web/og-2.png" alt="ze_llion: a diver with a lantern on a line down a dark trench"></p>
+<p align="center"><img src="src/web/og-3.png" alt="ze_llion: a crowd of humans running across Mars to a base, over the title screen"></p>
 
 *ze_llion* is a web game where you score more with rarer answers, built on [Hadal](https://github.com/seriaati/hadal) by seria. You play as a diver placing lanterns deep down into the sea, in this journey, you might encounter whales, fishes, and... wait, what is that thing staring at me?
 

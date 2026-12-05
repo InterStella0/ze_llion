@@ -4,6 +4,7 @@ import type { Pack, SystemPackSummary } from "../shared/types";
 import { sql } from "./db";
 import { PACKS_DIR, loadBuiltIn, validatePack } from "./packs";
 import { PROMPT_COUNTS, summaries, type PromptRow } from "./summaries";
+import { loadZePack } from "./ze";
 
 /** Saved, refused for its problems, or held back because it would remove prompts the pack has now (their texts). */
 export type Saved = { saved: Pack } | { problems: string[] } | { removes: string[] };
@@ -14,6 +15,8 @@ export async function loadSystemPacks(): Promise<Record<Language, Pack[]>> {
     const known: unknown = language;
     if (isLanguage(known)) packs[known].push(data);
   }
+  const ze = await loadZePack();
+  if (ze) packs.en.push(ze);
   return packs;
 }
 

@@ -26,7 +26,7 @@ export type Bank = {
 };
 
 /** The control panel's sounds: see `PANEL`. */
-export type Panel = "trigger" | "denied" | "blip" | "start" | "cracked" | "alarm" | "timeUp" | "failed" | "ready" | "unready";
+export type Panel = "trigger" | "denied" | "blip" | "start" | "cracked" | "alarm" | "ready" | "unready";
 
 function random(seed: number) {
   let t = seed >>> 0;
@@ -320,8 +320,6 @@ const note = (semitones: number) => 440 * 2 ** (semitones / 12);
  * - start: a round's prompt comes up: a lever thrown, then a low and a high beep; `cracked` is a chaos round's, its
  *   beeps doubled out of tune;
  * - alarm: the host calls whoever is not ready: two bursts of three quick high beeps;
- * - timeUp: a swarm's air is out: three beeps going down;
- * - failed: a prompt missed, its air out: a relay chattering, then a long low buzzer;
  * - ready, unready: a player readies up or stands down: a click and a beep up, or down.
  */
 const PANEL: Record<Panel, (rate: number) => Float32Array> = {
@@ -356,27 +354,6 @@ const PANEL: Record<Panel, (rate: number) => Float32Array> = {
     panelled(rate, 0.62, 17, (m) => {
       for (const group of [0, 0.34]) for (let k = 0; k < 3; k++) beep(m, group + k * 0.075, 0.045, note(31), 0.45, 0.5);
     }),
-  timeUp: (rate) =>
-    panelled(rate, 0.5, 19, (m) => {
-      click(m, 0, 0.4);
-      beep(m, 0.004, 0.09, note(12), 0.5, 0.5);
-      beep(m, 0.12, 0.09, note(7), 0.5, 0.5);
-      beep(m, 0.24, 0.22, note(0), 0.5, 0.5);
-    }),
-  failed: (rate) =>
-    panelled(
-      rate,
-      0.85,
-      23,
-      (m) => {
-        for (const at of [0, 0.045, 0.1]) {
-          click(m, at, 0.5);
-          m.noise(at, 0.006, 0.35, "bandpass", 1900 + 400 * m.rnd(), 2);
-        }
-        for (const [frequency, width, level] of [[110, 0.5, 0.5], [117, 0.3, 0.5], [165, 0.5, 0.25]] as const) beep(m, 0.17, 0.62, frequency, level, width);
-      },
-      1.8,
-    ),
   ready: (rate) =>
     panelled(rate, 0.2, 29, (m) => {
       click(m, 0);

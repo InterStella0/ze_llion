@@ -97,7 +97,7 @@ describe("the ambience", () => {
 });
 
 test("every button of the panel is heard and none clips", () => {
-  for (const name of ["trigger", "denied", "blip", "start", "cracked", "alarm", "timeUp", "failed", "ready", "unready"] as const) {
+  for (const name of ["trigger", "denied", "blip", "start", "cracked", "alarm", "ready", "unready"] as const) {
     expect(peak(bank[name])).toBeGreaterThan(0.5);
     expect(peak(bank[name])).toBeLessThanOrEqual(1);
   }
