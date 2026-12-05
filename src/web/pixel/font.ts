@@ -228,7 +228,8 @@ export function drawSelection(frame: Frame, font: Font, text: string, lines: str
   });
 }
 
-type TextColor = number | ((row: number) => number);
+/** A colour, or one for each pixel: by its row in the letters and its column and row in the frame. */
+export type TextColor = number | ((row: number, x: number, y: number) => number);
 
 /** Draw text with its top-left at (x, y), or its top-right if `right` is set. Returns the x after it. */
 export function drawText(frame: Frame, font: Font, text: string, x: number, y: number, color: TextColor, right = false): number {
@@ -242,11 +243,13 @@ export function drawText(frame: Frame, font: Font, text: string, x: number, y: n
     if (!glyph) continue;
     const top = y - glyph.rise;
     glyph.rows.forEach((row, j) => {
-      const ink = typeof color === "number" ? color : color((glyph.fine ? j >> 1 : j) - glyph.rise);
+      const line = (glyph.fine ? j >> 1 : j) - glyph.rise;
       for (let i = 0; i < row.length; i++) {
         if (row[i] !== "#") continue;
-        if (glyph.fine) frame.putFine(2 * (x | 0) + i, 2 * (top | 0) + j, ink);
-        else frame.put(x + i, top + j, ink);
+        if (glyph.fine) {
+          const [fx, fy] = [2 * (x | 0) + i, 2 * (top | 0) + j];
+          frame.putFine(fx, fy, typeof color === "number" ? color : color(line, fx >> 1, fy >> 1));
+        } else frame.put(x + i, top + j, typeof color === "number" ? color : color(line, (x | 0) + i, (top | 0) + j));
       }
     });
     x += advance(glyph, font);

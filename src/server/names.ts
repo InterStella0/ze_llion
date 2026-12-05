@@ -2,7 +2,7 @@ import { sql } from "./db";
 
 /**
  * The names of the humans a dive starts with: players on ZE servers, as zellion-scrape last listed them in `ze.playing`
- * (`python -m ze_data playing --every 300`). A ZE round is one server's players, so they are the busiest server's first.
+ * (its `run` process refreshes it every 5 minutes). A ZE round is one server's players, so they are the busiest server's first.
  */
 export async function playingNames(count: number): Promise<string[]> {
   try {

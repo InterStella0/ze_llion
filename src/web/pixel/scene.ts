@@ -5,7 +5,7 @@ import { t } from "../language";
 import { ascentSeconds, fullAir, humansWon, leads, type Game, type Lamp } from "../state";
 import { Ambient } from "./creatures";
 import { FONTS, descent, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
-import { dither, hash, type Frame, type Light } from "./frame";
+import { dither, hash, nameInk, type Frame, type Light } from "./frame";
 import { TRIGGER_UNPRESSED, drawPressedTrigger, triggerLight } from "./triggers";
 import { SUITS, WORN, over } from "./suits";
 import { bite, humansLeft, pending, shown, stillHuman, type Crowd } from "../crowd";
@@ -1814,7 +1814,7 @@ export class Scene {
       const named = (left: number, titleY: number, width = room) => {
         const under = wrap(tiny, note, width);
         frame.emit = 110;
-        say(font, "ZE_LLION", left, titleY, amber(font.height));
+        say(font, "ZE_LLION", left, titleY, nameInk(left, measure(font, "ZE_LLION")));
         frame.emit = 0;
         const top = titleY + 4 + tall + 2 + rise(tiny, note);
         under.forEach((line, i) => say(tiny, line, left, top + i * gap, menu.note ? 18 : 6));

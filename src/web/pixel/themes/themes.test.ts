@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { LANGUAGES, wordsIn } from "../../../shared/language";
-import { PALETTE } from "../frame";
+import { NAME_COLORS, PALETTE } from "../frame";
 import { CLIMB, COLORS, LEVEL, RAISE, RAMP, SECTION, SHAFT, STAIRS, UPSTAIRS, drawSection } from "./mars";
 import { SURFACES } from "../../sfx";
 import { BASE_COLORS, THEMES, riseAt, surfaceAt, themeOf } from ".";
 
-test("the themes' colours come after the game's 22, each theme's void being the game's own", () => {
-  expect(PALETTE).toHaveLength(BASE_COLORS + THEMES.reduce((sum, theme) => sum + theme.colors.length - 1, 0));
+test("the themes' colours come after the game's 22, each theme's void being the game's own, and the name's after them", () => {
+  expect(PALETTE).toHaveLength(BASE_COLORS + THEMES.reduce((sum, theme) => sum + theme.colors.length - 1, 0) + NAME_COLORS.length);
+  expect(PALETTE.slice(-NAME_COLORS.length)).toEqual(NAME_COLORS);
   for (const theme of THEMES) expect(theme.colors[0]).toBe(PALETTE[0]!);
 });
 

@@ -5,8 +5,8 @@ import { formatMeters, lightOf } from "../depth";
 import { siteHost } from "../discord";
 import { t } from "../language";
 import { CHAOS_AIR_SECONDS, humansWon, lostDive, survivors, type Daily, type Game } from "../state";
-import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
-import { Frame, PALETTE, dither, hash, still, type Light } from "./frame";
+import { FONTS, drawText, fit, measure, pitch, plain, rise, wrap, type Font, type TextColor } from "./font";
+import { Frame, PALETTE, dither, hash, nameInk, still, type Light } from "./frame";
 import { themeOf } from "./themes";
 import { SMALL_TRIGGER_UNPRESSED, TRIGGER_UNPRESSED, drawPressedTrigger, pressedTrigger, triggerLight } from "./triggers";
 import { tierGlow, tierInk, tierNote } from "./tiers";
@@ -595,7 +595,7 @@ export class Ending {
   /** The game's name and where it is played, under the lamps of the picture shared. */
   private drawSignature(frame: Frame) {
     const { width: W, height: H } = frame;
-    this.say(frame, large, "ZE_LLION", W >> 1, H - 40, amber(large.height), true, 110);
+    this.say(frame, large, "ZE_LLION", W >> 1, H - 40, nameInk((W >> 1) - (measure(large, "ZE_LLION") >> 1), measure(large, "ZE_LLION")), true, 110);
     this.say(frame, tiny, siteHost().toUpperCase(), W >> 1, H - 18, 6, true);
   }
 
@@ -754,7 +754,7 @@ export class Ending {
     frame.veil = share >= 1 ? null : (x, y) => !dither(x, y, share);
   }
 
-  private say(frame: Frame, font: Font, text: string, x: number, y: number, color: number | ((row: number) => number), center = false, glow = 0): number {
+  private say(frame: Frame, font: Font, text: string, x: number, y: number, color: TextColor, center = false, glow = 0): number {
     frame.emit = glow;
     const from = center ? x - (measure(font, text) >> 1) : x;
     const end = drawText(frame, font, text, from, y, color);

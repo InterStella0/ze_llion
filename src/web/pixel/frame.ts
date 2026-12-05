@@ -1,5 +1,8 @@
 import { THEME_PALETTE } from "./themes";
 
+/** ze_llion's name and logo, pale at the start of the word and gold at its end: see `nameInk`. */
+export const NAME_COLORS = ["#fff3d0", "#ebd18a", "#b8862e"];
+
 /**
  * The game's 22 colours, then the colours of the days' themes (see themes/index.ts). Sprites and text refer to colours by
  * index, and use only the first 22: whatever the day's theme, the divers and the words look the same.
@@ -28,7 +31,10 @@ export const PALETTE = [
   "#3d7a3a", // 20 moss
   "#8cc45a", // 21 lichen
   ...THEME_PALETTE,
+  ...NAME_COLORS,
 ];
+/** The first of `NAME_COLORS` in the palette. */
+const NAME = PALETTE.length - NAME_COLORS.length;
 const RGB = PALETTE.map((hex) => [0, 1, 2].map((i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)));
 
 /** Sprite rows are strings in which each character names a palette colour; "." is transparent. */
@@ -42,6 +48,15 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** Ordered dithering: true for a fraction `t` of pixels, in a fixed 4x4 pattern. */
 export function dither(x: number, y: number, t: number): boolean {
   return t * 16 > BAYER[(y & 3) * 4 + (x & 3)]! + 0.5;
+}
+
+/** Ink for the game's name drawn from column `left`, `width` wide: from pale to gold left to right, dithered between. */
+export function nameInk(left: number, width: number) {
+  return (_row: number, x: number, y: number) => {
+    const t = Math.min(Math.max((x - left) / Math.max(1, width - 1), 0), 1) * (NAME_COLORS.length - 1);
+    const i = Math.min(Math.floor(t), NAME_COLORS.length - 2);
+    return NAME + i + (dither(x, y, t - i) ? 1 : 0);
+  };
 }
 
 /** A repeatable pseudo-random number in [0, 1) for a pair of whole numbers. */
