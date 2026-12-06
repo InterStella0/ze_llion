@@ -57,6 +57,8 @@ const settings = () => settingsStep(sound, display, () => ui.go(credits));
 const account: AccountPanel = new AccountPanel(ui, () => void packs.load());
 const packs = new PacksPanel(ui, account, sound, (pack) => void dive("descend", { builtIn: [], own: [pack] }));
 const wardrobe = new Wardrobe(ui, account);
+/** Modes not yet tested are kept off the menus; their code stays, so turning one back on is flipping it here. */
+const OFFERED = { swarm: false, custom: false, multiplayer: false };
 const multiplayer = new MultiplayerPanel(ui, account, sound, wardrobe);
 const admin = new AdminPanel(ui);
 multiplayer.announce = (words) => {
@@ -67,7 +69,7 @@ multiplayer.announce = (words) => {
 const linked = new URLSearchParams(location.search).get("room");
 if (linked) {
   history.replaceState(null, "", location.pathname);
-  void account.loaded.finally(() => multiplayer.joinByLink(linked));
+  if (OFFERED.multiplayer) void account.loaded.finally(() => multiplayer.joinByLink(linked));
 }
 // The website is back from Discord's sign-in page.
 const fromDiscord = new URLSearchParams(location.search).get("discord");
@@ -138,13 +140,21 @@ const single = (): Step => ({
       : []),
     { kind: "press", id: "mode:descend", label: t().single.descend, press: () => void dive("descend") },
     { kind: "note", text: t().single.descendHow(PROMPTS_PER_DIVE) },
-    { kind: "press", id: "mode:swarm", label: t().single.swarm, press: () => void dive("swarm") },
-    { kind: "note", text: t().single.swarmHow },
+    ...(OFFERED.swarm
+      ? [
+          { kind: "press", id: "mode:swarm", label: t().single.swarm, press: () => void dive("swarm") } satisfies Part,
+          { kind: "note", text: t().single.swarmHow } satisfies Part,
+        ]
+      : []),
     { kind: "press", id: "mode:chaos", label: t().single.chaos, press: () => void dive("chaos") },
     { kind: "note", text: t().single.chaosHow },
     { kind: "note", text: t().horror, bad: true },
-    { kind: "press", id: "mode:custom", label: t().single.custom, press: () => custom.show() },
-    { kind: "note", text: t().single.customHow },
+    ...(OFFERED.custom
+      ? [
+          { kind: "press", id: "mode:custom", label: t().single.custom, press: () => custom.show() } satisfies Part,
+          { kind: "note", text: t().single.customHow } satisfies Part,
+        ]
+      : []),
   ],
 });
 const credits = (): Step => ({
@@ -159,21 +169,25 @@ const credits = (): Step => ({
 /** The version the page was loaded with, and whether a newer one is out: a running game is never reloaded unasked. */
 let version = "";
 let newer = false;
-const menuItems = () => {
+/** The title menu's lines, each with what choosing it opens. */
+const menuLines = () => {
   const words = t().title;
-  return [words.single, words.multiplayer, words.packs, words.suits, account.account ? words.account : words.signIn];
+  return [
+    { label: words.single, open: openSingle },
+    ...(OFFERED.multiplayer ? [{ label: words.multiplayer, open: () => multiplayer.show() }] : []),
+    { label: words.packs, open: () => packs.show() },
+    { label: words.suits, open: () => wardrobe.show() },
+    { label: account.account ? words.account : words.signIn, open: () => account.show() },
+  ];
 };
+const menuItems = () => menuLines().map((line) => line.label);
 const menu: Menu = { items: menuItems(), choice: 0 };
 /** Whether the pointer chose the menu's line, and which line it took away when it moved off: Up or Down gives it back. */
 let menuPointed = false;
 let menuParked = 0;
 const choose = (line: number) => {
   sound.press();
-  if (line === 0) openSingle();
-  else if (line === 1) multiplayer.show();
-  else if (line === 2) packs.show();
-  else if (line === 3) wardrobe.show();
-  else account.show();
+  menuLines()[line]?.open();
 };
 /** Only at the title, where reloading loses no dive. */
 const offersUpdate = () => newer && shown.phase === "title" && !ui.open;

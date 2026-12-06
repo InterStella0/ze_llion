@@ -23,6 +23,10 @@ test("the quicker a right answer, the fewer it loses: an Item Holder at once los
   expect(lossOf(0, false, 1)).toBe(lossOf(0, false));
 });
 
+test("a quick common answer loses well under half what a slow one does", () => {
+  for (const rarity of [10, 30]) expect(lossOf(rarity, true, 0.85)).toBeLessThan(lossOf(rarity, true, 0) / 2);
+});
+
 test("those infected turn one after another in the feed, the first by no one, and the player is never among them", () => {
   const crowd = createCrowd();
   cull(crowd, 10, true, () => 0);

@@ -185,6 +185,8 @@ export class Sound {
   /** The map's buttons (buttons.ts), each rendered the first time it is pressed, and the one pressed last of each kind. */
   private buttons = new Map<Button, AudioBuffer>();
   private lastButton = new Map<string, Button>();
+  /** The round whose prompt was last pressed in (see `update`). */
+  private asked = -1;
   /** The map being played, as last heard. */
   private theme: Theme | null = null;
 
@@ -360,10 +362,14 @@ export class Sound {
       this.selectTime = rig.context.currentTime;
       this.play("notch", 0.22, 1.2 + Math.min(0.6, 0.03 * (selected[1] - selected[0])));
     }
-    // Each prompt comes up as one of the map's buttons is pressed: a round's first, and in a room or a swarm each after
-    // it. In a chaos round the button is doubled out of tune. A swarm's prompt ends as its trigger is lit, whose beeps
-    // say so already; a button over them would only clash.
-    if ((now.phase === "ask" && (was.phase === "title" || was.phase === "drop")) || (now.round > was.round && now.lit <= was.lit)) {
+    // Each prompt comes up as one of the map's buttons is pressed: a round's first, each after a verdict alone, and in
+    // a room or a swarm each as the round moves on. In a chaos round the button is doubled out of tune. A swarm's
+    // prompt ends as its trigger is lit, whose beeps say so already; a button over them would only clash.
+    // A room's phase and round come from the server and may change a frame apart: each prompt is pressed once.
+    const first = now.phase === "ask" && (was.phase === "title" || was.phase === "drop");
+    const next = ((now.phase === "ask" && was.phase === "verdict") || now.round > was.round) && game.round !== this.asked;
+    if (first || next) this.asked = game.round;
+    if (first || (next && now.lit <= was.lit)) {
       const pressed = this.mapButton(theme.buttons.pressed, "pressed", 0.55);
       if (pressed && game.chaos) this.sample(pressed, 0.4, 1.06);
     }

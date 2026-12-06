@@ -40,13 +40,23 @@ export type Crowd = {
 };
 
 /**
+ * How much of the loss a right answer given at once saves, whatever its rarity: so a quick common answer counts too, where
+ * the rarity it gains from being quick (`QUICK_BONUS`) is little.
+ */
+export const QUICK_SAVES = 0.7;
+
+/**
  * The share of the others still human that an answer of `rarity` points loses, given with `spare` of the air left (0 to
- * 1); a missed prompt loses the most. Quickness counts as it does for the metres (`metersOf`): up to `QUICK_BONUS` more
- * rarity, so an Item Holder given at once loses about as few as a Leader.
+ * 1); a missed prompt loses the most. Quickness counts twice: up to `QUICK_BONUS` more rarity, as for the metres
+ * (`metersOf`), so an Item Holder given at once loses about as few as a Leader; and up to `QUICK_SAVES` of what is left
+ * of the loss, so a quick Doorhugger or Defender loses well under half what a slow one does. A slow answer loses as
+ * much as its rarity alone says.
  */
 export function lossOf(rarity: number, correct: boolean, spare = 0): number {
-  const worth = rarity * (1 + QUICK_BONUS * Math.min(1, Math.max(0, spare)));
-  return correct ? Math.min(1, Math.max(0, (100 - worth) / 300)) : 0.4;
+  if (!correct) return 0.4;
+  const quick = Math.min(1, Math.max(0, spare));
+  const worth = rarity * (1 + QUICK_BONUS * quick);
+  return Math.min(1, Math.max(0, (100 - worth) / 300)) * (1 - QUICK_SAVES * quick);
 }
 /** How many zombies the humans shoot after an answer of `rarity` points: only the rarest answers fight back. */
 export const shotsOf = (rarity: number, correct: boolean) => (!correct ? 0 : rarity >= 100 ? 2 : rarity >= 85 ? 1 : 0);

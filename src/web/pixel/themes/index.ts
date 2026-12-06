@@ -1,5 +1,5 @@
 import { dayOf, numberOf } from "../../../shared/day";
-import { BUTTON_NAMES, type Button } from "../../buttons";
+import type { Button } from "../../buttons";
 import type { Surface } from "../../sfx";
 import type { Frame } from "../frame";
 import * as mars from "./mars";
@@ -72,8 +72,8 @@ export const THEMES: Theme[] = [
       { from: mars.RAMP.from, surface: "metal" }, // its ramp
       { from: mars.RAMP.from + mars.RAMP.run, surface: "concrete" }, // its floor
     ],
-    // Every button of the bank (button24 is button14 again), the refusing ones kept for wrong guesses.
-    buttons: { pressed: BUTTON_NAMES.filter((name) => name !== "button24" && !DENIED.includes(name)), denied: DENIED },
+    // The map's own picks from the bank, the refusing ones kept for wrong guesses.
+    buttons: { pressed: ["button1", "button3", "button14"], denied: DENIED },
   },
 ];
 
