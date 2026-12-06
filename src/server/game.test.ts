@@ -186,6 +186,39 @@ test("a misspelling is refused when it is too far off, too short to be sure of, 
   expect(judge(buildIndex(only("Marten", "Martin")), "p/q", "Martinn")?.answer).toBe("Martin");
 });
 
+test("a map name completes from its first whole words, to the map every other match is a variant of", () => {
+  const maps: Pack = {
+    id: "ze",
+    name: "ZE",
+    prompts: [
+      {
+        id: "p",
+        text: "Name a map that starts with ze_p",
+        answers: [
+          { text: "ze_pirates_port_royal", aliases: ["pirates port royal", "ze_pirates_port_royal_v5_6"], tier: "common" },
+          { text: "ze_pirates_port_royal_xmas", aliases: ["pirates port royal xmas"], tier: "uncommon" },
+          { text: "ze_paper_escaper", tier: "rare" },
+          { text: "ze_paranoid_rezurrection", tier: "rare" },
+          { text: "ze_paranoid_v2", tier: "rare" },
+          { text: "ze_paranoia", aliases: ["paranoia"], tier: "rare" },
+        ],
+      },
+      { id: "c", text: "Name a country", answers: [{ text: "New Zealand", tier: "common" }, { text: "Niger", tier: "rare" }] },
+    ],
+  };
+  const own = buildIndex([maps]);
+  const wrong = { answer: null, rarity: 0 };
+  expect(judge(own, "ze/p", "pirates port")?.answer).toBe("ze_pirates_port_royal");
+  expect(judge(own, "ze/p", "ze_pirates")?.answer).toBe("ze_pirates_port_royal");
+  expect(judge(own, "ze/p", "pirates port royal xmas")?.answer).toBe("ze_pirates_port_royal_xmas");
+  expect(judge(own, "ze/p", "paper")?.answer).toBe("ze_paper_escaper");
+  expect(judge(own, "ze/p", "paranoid")).toEqual(wrong);
+  expect(judge(own, "ze/p", "paranoya")?.answer).toBe("ze_paranoia");
+  expect(judge(own, "ze/p", "pira")).toEqual(wrong);
+  expect(judge(own, "ze/p", "ze_p")).toEqual(wrong);
+  expect(judge(own, "ze/c", "new")).toEqual(wrong);
+});
+
 test("a right answer with a suit's word in any spelling the pack knows it by unlocks that suit", () => {
   const sea: Pack = {
     id: "sea",

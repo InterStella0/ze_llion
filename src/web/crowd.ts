@@ -1,8 +1,9 @@
-import { OTHER_HUMANS, QUICK_BONUS } from "../shared/types";
+import { OTHER_HUMANS } from "../shared/types";
 
 /**
  * The humans a dive starts with: the player and 63 others, named after players on ZE servers. After each prompt some of
- * the others are infected, more the more common and the slower the answer: the rarest answers lose none, and the humans shoot back.
+ * the others are infected: while the player answers, more the slower they are (`holdOn`), and as the answer is played,
+ * more the more common it is (`cull`). The rarest answers lose none, and the humans shoot back.
  * Whoever is infected turns, and infects others in turn. The player is never infected. The zombies come from behind, so
  * the hindmost humans are infected first.
  */
@@ -39,24 +40,18 @@ export type Crowd = {
   feed: Kill[];
 };
 
-/**
- * How much of the loss a right answer given at once saves, whatever its rarity: so a quick common answer counts too, where
- * the rarity it gains from being quick (`QUICK_BONUS`) is little.
- */
-export const QUICK_SAVES = 0.7;
+/** The rarity from which a right answer loses no one once it is played: Item Holder and up. */
+const SAFE_FROM = 60;
+/** What a missed prompt loses once the air is out, on top of all the hold lost while it ran. */
+const MISSED = 0.2;
 
 /**
- * The share of the others still human that an answer of `rarity` points loses, given with `spare` of the air left (0 to
- * 1); a missed prompt loses the most. Quickness counts twice: up to `QUICK_BONUS` more rarity, as for the metres
- * (`metersOf`), so an Item Holder given at once loses about as few as a Leader; and up to `QUICK_SAVES` of what is left
- * of the loss, so a quick Doorhugger or Defender loses well under half what a slow one does. A slow answer loses as
- * much as its rarity alone says.
+ * The share of the others still human that an answer of `rarity` points loses once it is played. Most of the loss comes
+ * before, while the player answers (see `holdOn`), so how quick it was counts there; this is only what a common answer
+ * costs on top: a Doorhugger about a ninth, a Defender about a fifteenth, Item Holder and up none.
  */
-export function lossOf(rarity: number, correct: boolean, spare = 0): number {
-  if (!correct) return 0.4;
-  const quick = Math.min(1, Math.max(0, spare));
-  const worth = rarity * (1 + QUICK_BONUS * quick);
-  return Math.min(1, Math.max(0, (100 - worth) / 300)) * (1 - QUICK_SAVES * quick);
+export function lossOf(rarity: number, correct: boolean): number {
+  return correct ? Math.min(1, Math.max(0, (SAFE_FROM - rarity) / 450)) : MISSED;
 }
 /** How many zombies the humans shoot after an answer of `rarity` points: only the rarest answers fight back. */
 export const shotsOf = (rarity: number, correct: boolean) => (!correct ? 0 : rarity >= 100 ? 2 : rarity >= 85 ? 1 : 0);
@@ -79,13 +74,13 @@ export const humansLeft = (crowd: Crowd) => crowd.alive.length + crowd.doomed.le
 const pick = <T>(list: T[], random: () => number): T => list[Math.floor(random() * list.length)]!;
 
 /**
- * What an answer of `rarity` points, given with `spare` of the air left, costs the humans, played out in the feed one
- * line after another. With the zombies `chased` after them on a map, each infected turns only once one reaches them: see `bite`.
+ * What an answer of `rarity` points costs the humans once it is played, played out in the feed one line after another.
+ * With the zombies `chased` after them on a map, each infected turns only once one reaches them: see `bite`.
  */
-export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random, chased = false, spare = 0) {
+export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random, chased = false) {
   const last = Math.max(0, ...crowd.feed.map((kill) => kill.wait));
   let wait = last + STEP;
-  const deaths = Math.round(crowd.alive.length * lossOf(rarity, correct, spare));
+  const deaths = Math.round(crowd.alive.length * lossOf(rarity, correct));
   for (let i = 0; i < deaths; i++, wait += STEP) {
     // The hindmost: the others stand behind the player in the order of `alive`.
     const victim = crowd.alive.pop()!;

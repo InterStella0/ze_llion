@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { SWARM_HOLD, SWARM_PAUSE, SWARM_STEP } from "../shared/room";
 import { AIR_SECONDS, CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, ZOMBIES_WIN_UNDER, createGame, humansWon, leads, leave, lostDive, nameThePlayer, pressEnter, start, startDaily, tick } from "./state";
+import { HELD_FOR } from "./hold";
 
 // Every test file runs in one process: the server's tests need the real `fetch` back.
 const realFetch = globalThis.fetch;
@@ -82,20 +83,26 @@ test("no air is used while an answer is being judged", async () => {
   expect(game.air).toBe(AIR_SECONDS - 3);
 });
 
-test("the longer the answer takes, the more humans the zombies get as the guns run dry, before it is even played", async () => {
+test("the longer the answer takes, the more humans the zombies get while it is being given, before it is even played", async () => {
   const prompts = [{ id: "p/a", text: "A", pack: "P" }, { id: "p/b", text: "B", pack: "P" }];
   globalThis.fetch = (async (url: string) => Response.json(url === "/api/game" ? { prompts } : { answer: "Peru", rarity: 100 })) as unknown as typeof fetch;
 
   const game = createGame();
   pressEnter(game);
   await Bun.sleep(1);
-  for (let t = 0; t < AIR_SECONDS * 0.6; t += 1 / 60) tick(game, 1 / 60);
+  for (let t = 0; t < AIR_SECONDS * HELD_FOR; t += 1 / 60) tick(game, 1 / 60);
   expect(game.hold.breaches).toBe(0);
   expect(game.crowd.alive).toHaveLength(63);
-  for (let t = AIR_SECONDS * 0.6; t < AIR_SECONDS * 0.95; t += 1 / 60) tick(game, 1 / 60);
-  expect(game.hold.breaches).toBeGreaterThan(0);
+  let t = AIR_SECONDS * HELD_FOR;
+  for (; t < AIR_SECONDS * 0.5 && !game.hold.breaches; t += 1 / 60) tick(game, 1 / 60);
+  // Someone calls the first one that gets in.
+  expect(game.chat.some((line) => line.side === "human" && line.wait > 0)).toBe(true);
+  for (; t < AIR_SECONDS * 0.5; t += 1 / 60) tick(game, 1 / 60);
+  const halfway = game.hold.breaches;
+  expect(halfway).toBeGreaterThan(0);
+  for (let t = AIR_SECONDS * 0.5; t < AIR_SECONDS * 0.95; t += 1 / 60) tick(game, 1 / 60);
+  expect(game.hold.breaches).toBeGreaterThan(halfway);
   expect(game.crowd.alive).toHaveLength(63 - game.hold.breaches);
-  expect(game.chat.some((line) => line.side === "human")).toBe(true);
   // A Solo costs nothing more; the next prompt starts with the zombies held off again.
   game.input = "peru";
   pressEnter(game);

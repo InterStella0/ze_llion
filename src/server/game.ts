@@ -213,11 +213,42 @@ function misspelled(answers: Map<string, Answer>, typed: string): Answer | undef
   return tied ? undefined : nearest;
 }
 
+/** A map name's words without its "ze" prefix. */
+const mapWords = (text: string) => {
+  const words = text.split(/[^\p{L}\p{N}\p{M}]+/u).map(normalize).filter(Boolean);
+  return words[0] === "ze" ? words.slice(1) : words;
+};
+const startsWithWords = (words: string[], start: string[]) => start.length <= words.length && start.every((word, i) => words[i] === word);
+
+/**
+ * The map that `input` names by its first whole words ("pirates port" for ze_pirates_port_royal): only map names (texts
+ * starting "ze_") complete, as players leave off their versions and suffixes. When several maps start that way, the one
+ * whose name starts every other's wins (ze_pirates_port_royal over ze_pirates_port_royal_xmas); otherwise it is null, as
+ * "paranoid" could be ze_paranoid_classic or ze_paranoid_rezurrection (and is no misspelt ze_paranoia). Undefined when no map starts so.
+ */
+function completed(answers: Map<string, Answer>, input: string): Answer | null | undefined {
+  const typed = mapWords(input);
+  if (typed.join("").length < 3) return undefined;
+  const shortest = new Map<Answer, string[]>();
+  for (const answer of new Set(answers.values())) {
+    if (!/^ze_/i.test(answer.text)) continue;
+    for (const spelling of [answer.text, ...(answer.aliases ?? [])]) {
+      const words = mapWords(spelling);
+      const best = shortest.get(answer);
+      if (startsWithWords(words, typed) && (!best || words.length < best.length)) shortest.set(answer, words);
+    }
+  }
+  const [first, ...rest] = [...shortest].sort(([, a], [, b]) => a.length - b.length);
+  if (!first) return undefined;
+  return rest.some(([, words]) => words.length === first[1].length || !startsWithWords(words, first[1])) ? null : first[0];
+}
+
 export function judge(index: PromptIndex, promptId: string, input: string): Verdict | null {
   const entry = index.get(promptId);
   if (!entry) return null;
   const typed = normalize(input);
-  const answer = entry.answers.get(typed) ?? misspelled(entry.answers, typed);
+  const completion = entry.answers.has(typed) ? undefined : completed(entry.answers, input);
+  const answer = entry.answers.get(typed) ?? (completion === undefined ? misspelled(entry.answers, typed) : completion);
   if (!answer) return { answer: null, rarity: 0 };
   const suit = answerSuit([answer.text, ...(answer.aliases ?? [])]);
   return { answer: answer.text, rarity: TIERS[answer.tier], ...(suit === undefined ? {} : { suit }) };

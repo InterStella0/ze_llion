@@ -150,8 +150,8 @@ function vote(game: Game, rarity: number, correct: boolean) {
 }
 
 function finish(game: Game, result: Result) {
-  // The sooner the answer, the fewer it loses (`lossOf`); a swarm finishes elsewhere, with no quickness.
-  cull(game.crowd, result.rarity, result.correct, Math.random, true, (result.left ?? 0) / fullAir(game));
+  // How quick it was has counted already, in the hold (`press`); what is left is what a common answer costs.
+  cull(game.crowd, result.rarity, result.correct, Math.random, true);
   chatter(game.chat, game.crowd, t().chat, result.rarity, result.correct);
   vote(game, result.rarity, result.correct);
   game.result = result;
@@ -346,7 +346,8 @@ function press(game: Game, was: number, dt: number) {
   const full = fullAir(game);
   const got = game.hold.breaches;
   holdOn(game.hold, game.crowd, { dt, spent: 1 - game.air / full, share: (was - game.air) / full, leader: leads(game), swarm: !!game.swarm });
-  if (game.hold.breaches > got) someoneSays(game.chat, game.crowd, "human", t().chat.breach, Math.random, 0.2);
+  // Many get in over a slow answer: someone calls the first, and only now and then another, so the chat is not all that.
+  if (game.hold.breaches > got && (got === 0 || Math.random() < 0.25)) someoneSays(game.chat, game.crowd, "human", t().chat.breach, Math.random, 0.2);
 }
 
 /** When the air runs out, whatever is typed gets one last chance. */
