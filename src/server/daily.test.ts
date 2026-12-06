@@ -43,6 +43,23 @@ test("the daily round draws from one pack as well as from many", () => {
   expect(pickDaily(packs.slice(0, 1), "2026-11-24")).toHaveLength(DAILY_PROMPTS);
 });
 
+test("the daily round asks one prompt of a family while there are others", () => {
+  const answers = [{ text: "a", tier: "common" as const }, { text: "b", tier: "gem" as const }];
+  const family: Pack[] = [{
+    id: "ze",
+    name: "ZE",
+    prompts: [
+      ...Array.from({ length: 20 }, (_, n) => ({ id: `spawns-${n}`, text: `Spawns ${n}`, family: "spawns-weapon", answers })),
+      ...Array.from({ length: 10 }, (_, n) => ({ id: `other-${n}`, text: `Other ${n}`, answers })),
+    ],
+  }];
+  for (let d = 1; d <= 28; d++) {
+    const asked = pickDaily(family, `2026-02-${String(d).padStart(2, "0")}`);
+    expect(asked).toHaveLength(DAILY_PROMPTS);
+    expect(asked.filter((id) => id.startsWith("ze/spawns-"))).toHaveLength(1);
+  }
+});
+
 test("the daily round never asks a prompt asked only in swarms", () => {
   // Every prompt but the first of each pack is asked only in swarms.
   const marked = packs.map((pack) => ({ ...pack, prompts: pack.prompts.map((prompt, q) => (q ? { ...prompt, play: ["swarm" as const] } : prompt)) }));

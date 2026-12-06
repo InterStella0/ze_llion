@@ -1,9 +1,9 @@
 // All rights reserved, not under the AGPL: see ASSETS.md.
 /**
  * The game's core bank of sounds rendered once into samples: footsteps on each kind of floor, gunshots, a reload, a
- * human's scream as they turn, and the map's control panel: every guess presses one of its triggers, and the game's
+ * human's scream as they turn, and the game's control panel: every guess presses one of its triggers, and the game's
  * every signal is one of its buttons. Around the panel: the keys typed on and a chaos round's
- * failing set (see `SIGNALS` and `deck`).
+ * failing set (see `SIGNALS` and `deck`). The map's own buttons, pressed as each prompt comes up, are in buttons.ts.
  * A map names the floor its sections are made of (`Theme.surfaces`) from `SURFACES`, as a Source map's materials name
  * a surface the engine has the sounds of; no map makes sounds of its own. Every sound here is a placeholder.
  */
@@ -35,9 +35,9 @@ export type Bank = {
   };
 
 /** The control panel's sounds: see `PANEL`. */
-export type Panel = "trigger" | "denied" | "blip" | "start" | "cracked" | "alarm" | "ready" | "unready";
+export type Panel = "trigger" | "denied" | "blip" | "alarm" | "ready" | "unready";
 
-function random(seed: number) {
+export function random(seed: number) {
   let t = seed >>> 0;
   return () => {
     t = (t + 0x6d2b79f5) >>> 0;
@@ -47,10 +47,10 @@ function random(seed: number) {
   };
 }
 
-type Shape = "lowpass" | "highpass" | "bandpass";
+export type Shape = "lowpass" | "highpass" | "bandpass";
 
 /** A biquad (the Audio EQ Cookbook's), run over `x` in place. */
-function filter(x: Float32Array, rate: number, type: Shape, frequency: number, q = 0.707) {
+export function filter(x: Float32Array, rate: number, type: Shape, frequency: number, q = 0.707) {
   filterFrom(x, rate, type, frequency, q, [0, 0, 0, 0]);
   return x;
 }
@@ -77,7 +77,7 @@ function filterFrom(x: Float32Array, rate: number, type: Shape, frequency: numbe
 }
 
 /** A sound being put together: `length` seconds of samples, to which parts are added. */
-class Mix {
+export class Mix {
   out: Float32Array;
   constructor(
     readonly rate: number,
@@ -325,9 +325,7 @@ const note = (semitones: number) => 440 * 2 ** (semitones / 12);
  * - trigger: a guess presses a trigger: the switch's click, then three beeps, the last two higher;
  * - denied: a wrong guess, the trigger cannot be pressed yet: two quiet ticks as it checks, then a harsh low buzzer of
  *   two tones a semitone and a bit apart, so they grate;
- * - blip: one short soft beep, played higher or lower for small things (a new prompt, a right answer noted in a swarm);
- * - start: a round's prompt comes up: a lever thrown, then a low and a high beep; `cracked` is a chaos round's, its
- *   beeps doubled out of tune;
+ * - blip: one short soft beep, played higher or lower for small things (a right answer noted in a swarm, a heart);
  * - alarm: the host calls whoever is not ready: two bursts of three quick high beeps;
  * - ready, unready: a player readies up or stands down: a click and a beep up, or down.
  */
@@ -357,8 +355,6 @@ const PANEL: Record<Panel, (rate: number) => Float32Array> = {
       click(m, 0, 0.3);
       beep(m, 0.003, 0.085, note(15), 0.5, 0.5, 3200);
     }),
-  start: (rate) => panelled(rate, 0.45, 13, (m) => lever(m, false)),
-  cracked: (rate) => panelled(rate, 0.45, 13, (m) => lever(m, true)),
   alarm: (rate) =>
     panelled(rate, 0.62, 17, (m) => {
       for (const group of [0, 0.34]) for (let k = 0; k < 3; k++) beep(m, group + k * 0.075, 0.045, note(31), 0.45, 0.5);
@@ -376,18 +372,6 @@ const PANEL: Record<Panel, (rate: number) => Float32Array> = {
       beep(m, 0.09, 0.08, note(3), 0.45, 0.5);
     }),
 };
-
-/** A lever thrown, its knock, then a low and a high beep: `cracked` doubles them out of tune. */
-function lever(m: Mix, cracked: boolean) {
-  click(m, 0, 0.7);
-  m.tone(0.004, 0.03, 0.6, 170, 70, 0.02);
-  m.noise(0.004, 0.025, 0.4, "lowpass", 900);
-  click(m, 0.05, 0.4);
-  for (const detune of cracked ? [1, 1.06] : [1]) {
-    beep(m, 0.12, 0.08, note(0) * detune, 0.45, 0.5);
-    beep(m, 0.22, 0.18, note(7) * detune, 0.45, 0.5);
-  }
-}
 
 /**
  * A trigger pressed and taken: one beep for each tier the answer reached, going up the notes, the last held. A miss

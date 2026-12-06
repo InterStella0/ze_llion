@@ -1,8 +1,8 @@
-import { OTHER_HUMANS } from "../shared/types";
+import { OTHER_HUMANS, QUICK_BONUS } from "../shared/types";
 
 /**
  * The humans a dive starts with: the player and 63 others, named after players on ZE servers. After each prompt some of
- * the others are infected, more the more common the answer: the rarest answers lose none, and the humans shoot back.
+ * the others are infected, more the more common and the slower the answer: the rarest answers lose none, and the humans shoot back.
  * Whoever is infected turns, and infects others in turn. The player is never infected. The zombies come from behind, so
  * the hindmost humans are infected first.
  */
@@ -39,9 +39,14 @@ export type Crowd = {
   feed: Kill[];
 };
 
-/** The share of the others still human that an answer of `rarity` points loses; a missed prompt loses the most. */
-export function lossOf(rarity: number, correct: boolean): number {
-  return correct ? Math.min(1, Math.max(0, (100 - rarity) / 300)) : 0.4;
+/**
+ * The share of the others still human that an answer of `rarity` points loses, given with `spare` of the air left (0 to
+ * 1); a missed prompt loses the most. Quickness counts as it does for the metres (`metersOf`): up to `QUICK_BONUS` more
+ * rarity, so an Item Holder given at once loses about as few as a Leader.
+ */
+export function lossOf(rarity: number, correct: boolean, spare = 0): number {
+  const worth = rarity * (1 + QUICK_BONUS * Math.min(1, Math.max(0, spare)));
+  return correct ? Math.min(1, Math.max(0, (100 - worth) / 300)) : 0.4;
 }
 /** How many zombies the humans shoot after an answer of `rarity` points: only the rarest answers fight back. */
 export const shotsOf = (rarity: number, correct: boolean) => (!correct ? 0 : rarity >= 100 ? 2 : rarity >= 85 ? 1 : 0);
@@ -64,13 +69,13 @@ export const humansLeft = (crowd: Crowd) => crowd.alive.length + crowd.doomed.le
 const pick = <T>(list: T[], random: () => number): T => list[Math.floor(random() * list.length)]!;
 
 /**
- * What an answer of `rarity` points costs the humans, played out in the feed one line after another. With the zombies
- * `chased` after them on a map, each infected turns only once one reaches them: see `bite`.
+ * What an answer of `rarity` points, given with `spare` of the air left, costs the humans, played out in the feed one
+ * line after another. With the zombies `chased` after them on a map, each infected turns only once one reaches them: see `bite`.
  */
-export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random, chased = false) {
+export function cull(crowd: Crowd, rarity: number, correct: boolean, random: () => number = Math.random, chased = false, spare = 0) {
   const last = Math.max(0, ...crowd.feed.map((kill) => kill.wait));
   let wait = last + STEP;
-  const deaths = Math.round(crowd.alive.length * lossOf(rarity, correct));
+  const deaths = Math.round(crowd.alive.length * lossOf(rarity, correct, spare));
   for (let i = 0; i < deaths; i++, wait += STEP) {
     // The hindmost: the others stand behind the player in the order of `alive`.
     const victim = crowd.alive.pop()!;

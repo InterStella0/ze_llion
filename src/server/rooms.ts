@@ -248,7 +248,9 @@ function end(member: Member, room: Room) {
 function unasked(room: Room, index: PromptIndex, count: number): GamePrompt[] {
   const asked = (yes: boolean) => new Map([...index].filter(([id]) => room.asked.has(id) === yes));
   const fresh = pickPrompts(asked(false), count);
-  return fresh.length < count ? [...fresh, ...pickPrompts(asked(true), count - fresh.length)] : fresh;
+  if (fresh.length >= count) return fresh;
+  const families = new Set(fresh.flatMap((prompt) => index.get(prompt.id)?.family ?? []));
+  return [...fresh, ...pickPrompts(asked(true), count - fresh.length, families)];
 }
 
 /**

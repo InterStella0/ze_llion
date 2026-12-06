@@ -3,8 +3,8 @@ import { SWARM_LEAST_ANSWERS, SWARM_LEAST_KNOWN } from "../shared/room";
 import { answerSuit } from "../shared/suits";
 import { PLAYS, TIERS, type Answer, type GamePrompt, type Pack, type PackSummary, type Play, type Prompt, type Verdict } from "../shared/types";
 
-/** `play` is the prompt's own, or for one without, what `unmarkedPlay` makes of it. */
-export type PromptEntry = { prompt: GamePrompt; play: Play[]; answers: Map<string, Answer> };
+/** `play` is the prompt's own, or for one without, what `unmarkedPlay` makes of it. `family` is its pack's id and its family. */
+export type PromptEntry = { prompt: GamePrompt; play: Play[]; family?: string; answers: Map<string, Answer> };
 export type PromptIndex = Map<string, PromptEntry>;
 const simplified = Converter({ from: "t", to: "cn" });
 /** Starts the prompt ids of a player's own pack. No built-in pack's id can hold a colon. */
@@ -61,7 +61,8 @@ export function buildIndex(packs: Pack[], prefix = ""): PromptIndex {
       for (const answer of prompt.answers) {
         for (const spelling of [answer.text, ...(answer.aliases ?? [])]) answers.set(normalize(spelling), answer);
       }
-      index.set(id, { prompt: { id, text: prompt.text, pack: pack.name }, play: playOf(prompt), answers });
+      const family = prompt.family === undefined ? {} : { family: `${prefix}${pack.id}/${prompt.family}` };
+      index.set(id, { prompt: { id, text: prompt.text, pack: pack.name }, play: playOf(prompt), ...family, answers });
     }
   }
   return index;
@@ -97,19 +98,30 @@ export function shuffle<T>(things: T[], random = Math.random): T[] {
  * pack is likelier to get a place). After that a pack's chance is the prompts it has left, divided by
  * one more than the prompts it has given: big packs give the most, but each prompt they give makes
  * the next one less likely, and a tiny pack seldom gives a second.
+ *
+ * A prompt whose family has given one already (or is in `families`) is held back until no other is left, and
+ * two of one family are then never asked one after the other where it can be helped.
  */
-export function pickPrompts(index: PromptIndex, count: number): GamePrompt[] {
-  const byPack = new Map<string, GamePrompt[]>();
-  for (const [id, { prompt }] of index) {
+export function pickPrompts(index: PromptIndex, count: number, families: ReadonlySet<string> = new Set()): GamePrompt[] {
+  type Pick = { prompt: GamePrompt; family?: string };
+  const byPack = new Map<string, Pick[]>();
+  for (const [id, { prompt, family }] of index) {
     const pack = id.slice(0, id.indexOf("/"));
-    byPack.set(pack, [...(byPack.get(pack) ?? []), prompt]);
+    byPack.set(pack, [...(byPack.get(pack) ?? []), { prompt, family }]);
   }
   const dev = byPack.get(DEV_PACK_ID);
-  if (dev && byPack.size === 1) return dev.slice(0, count);
+  if (dev && byPack.size === 1) return dev.slice(0, count).map(({ prompt }) => prompt);
+  const taken = new Set(families);
+  const held: Pick[] = [];
   const packs = [...byPack.values()].map((prompts) => ({ left: shuffle(prompts), given: 0 }));
   const firstRound = Math.min(count, packs.length);
-  const picked: GamePrompt[] = [];
-  while (picked.length < count && packs.some((pack) => pack.left.length)) {
+  const picked: Pick[] = [];
+  while (picked.length < count) {
+    for (const pack of packs) {
+      held.push(...pack.left.filter(({ family }) => family !== undefined && taken.has(family)));
+      pack.left = pack.left.filter(({ family }) => family === undefined || !taken.has(family));
+    }
+    if (!packs.some((pack) => pack.left.length)) break;
     const weights = packs.map((pack) =>
       picked.length < firstRound ? (pack.given ? 0 : pack.left.length) : pack.left.length / (1 + pack.given),
     );
@@ -117,11 +129,40 @@ export function pickPrompts(index: PromptIndex, count: number): GamePrompt[] {
     let i = 0;
     while (roll >= weights[i]! || !packs[i]!.left.length) roll -= weights[i++]!;
     const pack = packs[i]!;
-    picked.push(pack.left.pop()!);
+    const pick = pack.left.pop()!;
+    picked.push(pick);
+    if (pick.family !== undefined) taken.add(pick.family);
     pack.given++;
   }
-  // Otherwise the one-from-each round would always open the dive.
-  return shuffle(picked);
+  picked.push(...shuffle(held).slice(0, count - picked.length));
+  // Shuffled, or the one-from-each round would always open the dive.
+  return spread(shuffle(picked), (pick) => pick.family).map(({ prompt }) => prompt);
+}
+
+/**
+ * `things` in their order, but for moves that keep two of one family (none for an undefined family) from being next
+ * to each other: each place takes the first thing left that is not of the last one's family and leaves the rest still
+ * able to be spread. Where it cannot be helped, they come together.
+ */
+export function spread<T>(things: T[], familyOf: (thing: T) => string | undefined): T[] {
+  const spreadable = (rest: T[], last: string | undefined) => {
+    const counts = new Map<string, number>();
+    for (const thing of rest) {
+      const family = familyOf(thing);
+      if (family !== undefined) counts.set(family, (counts.get(family) ?? 0) + 1);
+    }
+    return [...counts].every(([family, count]) => count <= (family === last ? Math.floor(rest.length / 2) : Math.ceil(rest.length / 2)));
+  };
+  const rest = [...things];
+  const order: T[] = [];
+  while (rest.length) {
+    const last = order.length ? familyOf(order.at(-1)!) : undefined;
+    const apart = (i: number) => familyOf(rest[i]!) === undefined || familyOf(rest[i]!) !== last;
+    const fits = (i: number) => apart(i) && spreadable(rest.toSpliced(i, 1), familyOf(rest[i]!));
+    const next = rest.findIndex((_, i) => fits(i));
+    order.push(...rest.splice(next >= 0 ? next : Math.max(rest.findIndex((_, i) => apart(i)), 0), 1));
+  }
+  return order;
 }
 
 export function nearestAnswer(index: PromptIndex, promptId: string, rarity: number, given: string[] = []): string | null {

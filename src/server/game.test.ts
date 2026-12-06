@@ -112,6 +112,30 @@ test("pickPrompts gives every pack a place, the big ones most, and a tiny pack s
   expect(average(tiny, "tiny")).toBeLessThan(1.4);
 });
 
+test("pickPrompts asks one prompt of a family while there are others, and never two of one family in a row", () => {
+  const answers = [{ text: "a", tier: "common" as const }, { text: "b", tier: "gem" as const }];
+  const family = buildIndex([{
+    id: "ze",
+    name: "ZE",
+    prompts: [
+      ...["ak47", "awp", "negev", "m249", "p90"].map((gun) => ({ id: `spawns-${gun}`, text: `Spawns ${gun}`, family: "spawns-weapon", answers })),
+      ...Array.from({ length: 8 }, (_, n) => ({ id: `other-${n}`, text: `Other ${n}`, answers })),
+    ],
+  }]);
+  const spawns = (prompts: { id: string }[]) => prompts.filter((prompt) => prompt.id.startsWith("ze/spawns-")).length;
+  for (let i = 0; i < 200; i++) expect(spawns(pickPrompts(family, 7))).toBeLessThanOrEqual(1);
+  // Asked for every prompt, all five come, none right after another.
+  for (let i = 0; i < 200; i++) {
+    const all = pickPrompts(family, family.size).map((prompt) => prompt.id.startsWith("ze/spawns-"));
+    expect(all.filter(Boolean)).toHaveLength(5);
+    expect(all.some((spawn, j) => spawn && all[j + 1])).toBe(false);
+  }
+  // A family a room's dive has asked already waits too.
+  for (let i = 0; i < 50; i++) expect(spawns(pickPrompts(family, 7, new Set(["ze/spawns-weapon"])))).toBe(0);
+  // The same family's id in another pack is another family.
+  expect(buildIndex([{ id: "x", name: "X", prompts: [{ id: "q", text: "Q", family: "spawns-weapon", answers }] }]).get("x/q")?.family).toBe("x/spawns-weapon");
+});
+
 test("a swarm asks prompts marked for it, and an unmarked one with answers enough that players know; other modes, the rest", () => {
   const answers = (known: number, rare: number) => [
     ...Array.from({ length: known }, (_, i) => ({ text: `known ${i}`, tier: "familiar" as const })),

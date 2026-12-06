@@ -8,8 +8,18 @@ export const ZE_PACK = { id: "ze", name: "Zombie Escape" } as const;
 type Row = { id: string; text: string; play: Play[] | null; answers: { text: string; aliases: string[]; tier: Tier }[] };
 
 /**
+ * A template's text as a pattern its filled-in prompts match: "___" stands for anything, and "a ___" takes "an" too
+ * ("Which ZE map spawns a ___?" matches "Which ZE map spawns an M249?").
+ */
+export function templatePattern(text: string): RegExp {
+  const parts = text.split("___").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\ba $/i, "an? "));
+  return new RegExp(`^${parts.join(".+")}$`, "i");
+}
+
+/**
  * The approved ZE prompts that have answers, as one English pack; null while the schema is not there. A prompt
- * `validatePack` refuses on its own (fewer than two answers, no gem…) is left out and said in the log.
+ * `validatePack` refuses on its own (fewer than two answers, no gem…) is left out and said in the log. A prompt that
+ * fills in a template's blank, whatever the template's status, has the template's id as its family.
  */
 export async function loadZePack(): Promise<Pack | null> {
   const [{ found }] = await sql`select to_regclass('ze.prompts') is not null as found`;
@@ -21,14 +31,17 @@ export async function loadZePack(): Promise<Pack | null> {
     from ze.prompts p left join ze.answers a on a.prompt_id = p.id
     where p.status = 'approved' and not p.template
     group by p.id order by p.num`;
+  const templates: { id: string; text: string }[] = await sql`select id, text from ze.prompts where template order by num`;
+  const patterns = templates.filter(({ text }) => text.includes("___")).map(({ id, text }) => ({ id, pattern: templatePattern(text) }));
   const prompts = [];
   for (const row of rows) {
     const answers: Answer[] = row.answers.map(({ text, aliases, tier }) => (aliases.length ? { text, aliases, tier } : { text, tier }));
     const prompt = { id: row.id, text: row.text, ...(row.play ? { play: row.play } : {}), answers };
     if (!answers.length) continue;
     const problems = validatePack({ ...ZE_PACK, prompts: [prompt] });
+    const family = patterns.find(({ pattern }) => pattern.test(row.text))?.id;
     if (problems.length) console.log(`ze: left out "${row.text}": ${problems.join("; ")}`);
-    else prompts.push(prompt);
+    else prompts.push(family === undefined ? prompt : { ...prompt, family });
   }
   return prompts.length ? { ...ZE_PACK, prompts } : null;
 }

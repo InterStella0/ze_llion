@@ -14,6 +14,15 @@ test("the rarer the answer, the fewer humans it loses; a miss loses the most and
   expect(losses.at(-1)).toBe(0);
 });
 
+test("the quicker a right answer, the fewer it loses: an Item Holder at once loses about as few as a Leader", () => {
+  expect(lossOf(60, true, 1)).toBeLessThan(lossOf(60, true, 0.5));
+  expect(lossOf(60, true, 0.5)).toBeLessThan(lossOf(60, true, 0));
+  expect(lossOf(60, true, 1)).toBeLessThanOrEqual(lossOf(85, true));
+  expect(lossOf(85, true, 0.5)).toBe(0);
+  // A miss costs the same however long it took.
+  expect(lossOf(0, false, 1)).toBe(lossOf(0, false));
+});
+
 test("those infected turn one after another in the feed, the first by no one, and the player is never among them", () => {
   const crowd = createCrowd();
   cull(crowd, 10, true, () => 0);

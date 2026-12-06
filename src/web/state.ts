@@ -150,7 +150,8 @@ function vote(game: Game, rarity: number, correct: boolean) {
 }
 
 function finish(game: Game, result: Result) {
-  cull(game.crowd, result.rarity, result.correct, Math.random, true);
+  // The sooner the answer, the fewer it loses (`lossOf`); a swarm finishes elsewhere, with no quickness.
+  cull(game.crowd, result.rarity, result.correct, Math.random, true, (result.left ?? 0) / fullAir(game));
   chatter(game.chat, game.crowd, t().chat, result.rarity, result.correct);
   vote(game, result.rarity, result.correct);
   game.result = result;

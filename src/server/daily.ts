@@ -22,11 +22,24 @@ export function seeded(seed: string): () => number {
 
 /**
  * The day's prompts, in the order they are asked: `DAILY_PROMPTS` of every prompt of the built-in packs that normal play
- * asks, the same for the same packs and day. Everyone plays the same set, whatever their language.
+ * asks, the same for the same packs and day, one of a family while there are others. Everyone plays the same set,
+ * whatever their language.
  */
 export function pickDaily(packs: Pack[], day: string): string[] {
-  const asked = packs.flatMap((pack) => pack.prompts.filter((prompt) => playOf(prompt).includes("normal")).map((prompt) => `${pack.id}/${prompt.id}`));
-  return shuffle(asked, seeded(day)).slice(0, DAILY_PROMPTS);
+  const asked = packs.flatMap((pack) =>
+    pack.prompts.filter((prompt) => playOf(prompt).includes("normal")).map((prompt) => ({
+      id: `${pack.id}/${prompt.id}`,
+      family: prompt.family === undefined ? undefined : `${pack.id}/${prompt.family}`,
+    })),
+  );
+  const taken = new Set<string>();
+  const [first, held] = [[] as string[], [] as string[]];
+  for (const { id, family } of shuffle(asked, seeded(day))) {
+    if (family !== undefined && taken.has(family)) held.push(id);
+    else first.push(id);
+    if (family !== undefined) taken.add(family);
+  }
+  return [...first, ...held].slice(0, DAILY_PROMPTS);
 }
 
 /** The day's prompts, picked the first time they are asked for and then kept. One removed from its pack since is left out. */

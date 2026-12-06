@@ -1,6 +1,8 @@
 // All rights reserved, not under the AGPL: see ASSETS.md.
 import { DARK_AT, OFF_AT, type Glitch } from "./pixel/glitch";
 import type { Scene } from "./pixel/scene";
+import { todaysTheme, type Theme } from "./pixel/themes";
+import { renderButton, type Button } from "./buttons";
 import { selection } from "./pixel/ui";
 import { MARS_NUKE } from "./sounds/mars";
 import { ROUND_WIN } from "./sounds/announcer";
@@ -180,6 +182,11 @@ export class Sound {
   private taken = new Map<string, number>();
   /** Sound files (a map's own, see sounds/), decoded, by URL. */
   private files = new Map<string, AudioBuffer>();
+  /** The map's buttons (buttons.ts), each rendered the first time it is pressed, and the one pressed last of each kind. */
+  private buttons = new Map<Button, AudioBuffer>();
+  private lastButton = new Map<string, Button>();
+  /** The map being played, as last heard. */
+  private theme: Theme | null = null;
 
   constructor() {
     for (const gesture of ["keydown", "mousedown", "touchend"]) addEventListener(gesture, this.wake);
@@ -320,6 +327,7 @@ export class Sound {
     // The map's base is heard, and the round's own sounds (see `fight`). The menu and the end have the ambience to
     // themselves; in a round it is low, under the base's hum.
     const round = game.phase !== "title" && game.phase !== "done";
+    const theme = (this.theme = scene.theme ?? todaysTheme());
     rig.ease(rig.score.gain, round ? 0.4 : 1);
     rig.ease(rig.station.gain, round ? 0.16 : 0.07);
     this.fight(game, scene);
@@ -352,13 +360,12 @@ export class Sound {
       this.selectTime = rig.context.currentTime;
       this.play("notch", 0.22, 1.2 + Math.min(0.6, 0.03 * (selected[1] - selected[0])));
     }
-    // A round's first prompt comes up: a lever thrown; in a chaos round its beeps are out of tune.
-    if (now.phase === "ask" && (was.phase === "title" || was.phase === "drop")) this.button(game.chaos ? "cracked" : "start", 0.42);
-    // In a room or a swarm the prompt changes by itself: two blips say so. A swarm's prompt ends as its trigger is
-    // lit, whose beeps say so already; blips over them would only clash.
-    if (now.round > was.round && now.lit <= was.lit) {
-      this.button("blip", 0.35, 0.9);
-      this.button("blip", 0.35, 1.2, 0.11);
+    // Each prompt comes up as one of the map's buttons is pressed: a round's first, and in a room or a swarm each after
+    // it. In a chaos round the button is doubled out of tune. A swarm's prompt ends as its trigger is lit, whose beeps
+    // say so already; a button over them would only clash.
+    if ((now.phase === "ask" && (was.phase === "title" || was.phase === "drop")) || (now.round > was.round && now.lit <= was.lit)) {
+      const pressed = this.mapButton(theme.buttons.pressed, "pressed", 0.55);
+      if (pressed && game.chaos) this.sample(pressed, 0.4, 1.06);
     }
     if (now.rejected && now.rejected !== was.rejected) this.denied();
     // Alone in a swarm, a player hears it as a room's players do (see `MultiplayerPanel.game`).
@@ -584,9 +591,25 @@ export class Sound {
     );
   }
 
-  /** A wrong guess: the trigger cannot be pressed yet. Heard once the trigger's own beeps are done, as the verdict comes back sooner. */
+  /**
+   * A wrong guess: the trigger cannot be pressed yet, and one of the map's refusing buttons says so. Heard once the
+   * trigger's own beeps are done, as the verdict comes back sooner.
+   */
   private denied() {
-    if (this.rig) this.button("denied", 0.4, 1, Math.max(0, this.pressed - this.rig.context.currentTime - 0.02));
+    if (this.rig && this.theme) this.mapButton(this.theme.buttons.denied, "denied", 0.5, Math.max(0, this.pressed - this.rig.context.currentTime - 0.02));
+  }
+
+  /** One of `names`, the map's buttons, never the one pressed last for `use` (if there is another). Returns what it played. */
+  private mapButton(names: Button[], use: string, level: number, delay = 0): AudioBuffer | null {
+    if (!this.playing || names.length === 0) return null;
+    const last = this.lastButton.get(use);
+    const choices = names.length > 1 ? names.filter((name) => name !== last) : names;
+    const name = choices[Math.floor(Math.random() * choices.length)]!;
+    this.lastButton.set(use, name);
+    let buffer = this.buttons.get(name);
+    if (!buffer) this.buttons.set(name, (buffer = this.rig!.buffer(renderButton(name, this.rig!.context.sampleRate))));
+    this.sample(buffer, level, 1, delay);
+    return buffer;
   }
 
   /** One of the panel's sounds (see `PANEL` in sfx.ts), once the sound is playing. Returns what it played. */

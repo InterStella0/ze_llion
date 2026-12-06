@@ -17,6 +17,7 @@ Copyright © 2026 InterStella0:
 - `src/web/sound.ts`: the sounds played live, and how every sound is mixed
 - `src/web/sfx.ts`: the bank of sounds rendered into samples (footsteps, gunshots, the reload, the scream as a human
   turns, the panel's buttons, the chaos round's signal faults) and the music
+- `src/web/buttons.ts`: the maps' buttons, levers and consoles, each made after a button sound of the same name
 - `src/web/sounds/announcer/` and `src/web/sounds/announcer.ts`: the announcer calling a round's winner, made by
   `tools/announcer.ts` from lines spoken by eSpeak NG
 - `design/brand/logo.ts`: the logo

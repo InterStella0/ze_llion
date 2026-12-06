@@ -1,7 +1,11 @@
 import type { Language } from "./language";
 
 export type Pack = { id: string; name: string; prompts: Prompt[] };
-export type Prompt = { id: string; text: string; play?: Play[]; answers: Answer[] };
+/**
+ * `family` is set by the ZE pack alone, never by an uploaded pack: prompts filled in from one template ("Which ZE map
+ * spawns a ___?") share it, and a dive asks one prompt of a family where it can.
+ */
+export type Prompt = { id: string; text: string; play?: Play[]; family?: string; answers: Answer[] };
 /**
  * The kinds of play a prompt can be asked in, its `play` naming those it is: "normal" is every mode with one answer to a
  * prompt (single dives, rooms' deepest, longest and chaos, the daily dive), "swarm" is swarm. A prompt without `play` is

@@ -1,4 +1,5 @@
 import { dayOf, numberOf } from "../../../shared/day";
+import { BUTTON_NAMES, type Button } from "../../buttons";
 import type { Surface } from "../../sfx";
 import type { Frame } from "../frame";
 import * as mars from "./mars";
@@ -34,7 +35,15 @@ export type Theme = {
    * entry's `from`, in order. The sounds are the game's own (`SURFACES`): a map only names them.
    */
   surfaces: { from: number; surface: Surface }[];
+  /**
+   * The map's buttons, by name from the game's generic bank (`BUTTON_NAMES`), as a Source map names the sounds it
+   * plays: one of `pressed` as each prompt comes up, and one of `denied` as a wrong guess is refused.
+   */
+  buttons: { pressed: Button[]; denied: Button[] };
 };
+
+/** The buttons that refuse: a buzzer, or a lock that will not give. */
+export const DENIED: Button[] = ["button2", "button8", "combine_button_locked"];
 
 export const THEMES: Theme[] = [
   {
@@ -63,6 +72,8 @@ export const THEMES: Theme[] = [
       { from: mars.RAMP.from, surface: "metal" }, // its ramp
       { from: mars.RAMP.from + mars.RAMP.run, surface: "concrete" }, // its floor
     ],
+    // Every button of the bank (button24 is button14 again), the refusing ones kept for wrong guesses.
+    buttons: { pressed: BUTTON_NAMES.filter((name) => name !== "button24" && !DENIED.includes(name)), denied: DENIED },
   },
 ];
 
