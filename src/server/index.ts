@@ -10,7 +10,7 @@ import {
   SESSION_DAYS, accountIdOf, accountOf, deleteAccount, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
   unlockSuits, wearSuit, type Entry,
 } from "./accounts";
-import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
+import { MAX_PACKS, listPacks, loadPack, removePack, renamePack, savePack } from "./custom";
 import { DISCORD_COMMANDS, fromDiscord, interact } from "./commands";
 import { heard } from "./counts";
 import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, record, standing, streakOf, writtenPacks } from "./daily";
@@ -429,6 +429,7 @@ const server = Bun.serve({
           headers: { "content-type": "application/json", "content-disposition": `attachment; filename="${pack.id}.json"` },
         });
       },
+      PATCH: (req) => packs(req, async (accountId) => renamePack(accountId, req.params.id, String(((await req.json()) as { name: unknown }).name ?? ""), wordsOf(req))),
       DELETE: (req) => packs(req, (accountId) => removePack(accountId, req.params.id)),
     },
     "/api/admin/packs": {

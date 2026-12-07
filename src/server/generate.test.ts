@@ -98,7 +98,7 @@ afterAll(async () => {
 test("a pack is planned, then each prompt's answers are written, paid for with the player's key", async () => {
   const id = await account();
   expect(await write(id, { topic: " rivers " })).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Rivers", prompts: 2, plays: { normal: 2, swarm: 0 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "rivers", name: "Rivers", prompts: 2, plays: { normal: 2, swarm: 0 } }]);
   expect(validatePack(await loadPack(id, "rivers"))).toEqual([]);
   expect(await writingOf(id)).toBeNull();
   expect(asked.map((one) => one.asking).sort()).toEqual(["Name a river in Africa", "Name a river in Europe", "plan"]);
@@ -142,7 +142,7 @@ test("how a writing stands is told while it goes on, and it picks up where it st
   expect(await writingOf(id)).toEqual({ topic: "rivers", done: 1, of: 2, spent: 0 });
   await run(id);
   expect(asked.map((one) => one.asking)).toEqual(["Name a river in Europe"]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Rivers", prompts: 2, plays: { normal: 2, swarm: 0 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "rivers", name: "Rivers", prompts: 2, plays: { normal: 2, swarm: 0 } }]);
 });
 
 test("a player has one writing at a time, and may stop it", async () => {
@@ -173,7 +173,7 @@ test("a pack named in another script still gets an id", async () => {
   const id = await account();
   reply = (asking) => (asking === "plan" ? { text: JSON.stringify({ ...PLAN, name: "河流" }) } : {});
   expect(await write(id, { topic: "河流" })).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "pack", name: "河流", prompts: 2, plays: { normal: 2, swarm: 0 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "pack", name: "河流", prompts: 2, plays: { normal: 2, swarm: 0 } }]);
 });
 
 test("Claude is told the player's language, and what goes wrong is said in it", async () => {
@@ -228,7 +228,7 @@ test("a prompt Claude will not write is left out of the pack", async () => {
   const id = await account();
   reply = (asking) => (asking === "Name a river in Africa" ? { stop: "refusal", text: "" } : {});
   expect(await write(id, { topic: "rivers" })).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "rivers", name: "Rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
 });
 
 test("a draft is mended into a valid pack", () => {

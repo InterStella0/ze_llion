@@ -27,6 +27,8 @@ export const MAX_PACK_BYTES = 5_000_000;
 /** As the browser sees it: no prompts or answers. */
 export type PackSummary = { id: string; name: string; prompts: number; plays: Record<Play, number> };
 export type SystemPackSummary = PackSummary & { language: Language };
+/** A player's own pack, with when it was added and last changed (ISO times). */
+export type OwnPackSummary = PackSummary & { created: string; updated: string };
 /**
  * What a month's update of the prompts that grow did to one: the answers it added (in English, or in the language of a
  * pack only it asks), the cut-off it moved, whether it mended the sources, the rows it skipped and why; or why it failed.
