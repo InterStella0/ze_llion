@@ -1,5 +1,5 @@
 import { estimate } from "../../shared/cost";
-import { MAX_INSTRUCTIONS_LENGTH, MAX_PACK_BYTES, MAX_TOPIC_LENGTH, WRITTEN_PROMPTS, type PackSummary, type Writing, type WriteOrder } from "../../shared/types";
+import { MAX_INSTRUCTIONS_LENGTH, MAX_NAME_LENGTH, MAX_PACK_BYTES, MAX_TOPIC_LENGTH, WRITTEN_PROMPTS, type OwnPackSummary, type Writing, type WriteOrder } from "../../shared/types";
 import { t } from "../language";
 import type { Sound } from "../sound";
 import type { AccountPanel } from "./account";
@@ -28,8 +28,13 @@ function report(problems: string[]): string[] {
   return shown;
 }
 
+/** The pack changed last comes first; ISO times sort as text. */
+const newestFirst = (packs: OwnPackSummary[]) => [...packs].sort((a, b) => b.updated.localeCompare(a.updated));
+
 export class PacksPanel {
-  private packs: PackSummary[] = [];
+  private packs: OwnPackSummary[] = [];
+  /** The id of the pack whose step is open. */
+  private opened = "";
   private busy = false;
   /** The id of the pack that one more press of its "Remove" removes. */
   private doomed = "";
@@ -71,8 +76,8 @@ export class PacksPanel {
   }
 
   private async loadPacks() {
-    const body = (await (await fetch("/api/packs")).json()) as PackSummary[] | { problems: string[] };
-    if (Array.isArray(body)) this.packs = body;
+    const body = (await (await fetch("/api/packs")).json()) as OwnPackSummary[] | { problems: string[] };
+    if (Array.isArray(body)) this.packs = newestFirst(body);
   }
 
   /** Asks the server how the writing stands, and asks again a little later while it goes on. */
@@ -114,7 +119,7 @@ export class PacksPanel {
     if (this.ui.top !== this.write) return;
     this.ui.back();
     const fresh = this.packs.find((pack) => !had.has(pack.id));
-    if (fresh) this.ui.focus(`dive:${fresh.id}`);
+    if (fresh) this.ui.focus(`pack:${fresh.id}`);
   }
 
   private list = (): Step => {
@@ -129,38 +134,18 @@ export class PacksPanel {
         ],
       };
     }
-    const rows = this.packs.map((pack): Part[] => [
-      {
+    const rows = this.packs.map(
+      (pack): Part => ({
         kind: "press",
-        id: `dive:${pack.id}`,
+        id: `pack:${pack.id}`,
         label: pack.name,
-        says: words.diveIn(pack.name),
+        value: words.prompts(pack.prompts),
         press: () => {
-          this.ui.close();
-          this.dive(pack.id);
+          this.opened = pack.id;
+          this.ui.go(this.pack, "dive");
         },
-      },
-      {
-        kind: "press",
-        id: `download:${pack.id}`,
-        label: words.download,
-        says: words.downloadPack(pack.name),
-        right: true,
-        quiet: true,
-        press: () => Object.assign(document.createElement("a"), { href: `/api/packs/${pack.id}`, download: `${pack.id}.json` }).click(),
-      },
-      {
-        kind: "press",
-        id: `remove:${pack.id}`,
-        label: this.doomed === pack.id ? words.sure : words.remove,
-        says: words.removePack(pack.name),
-        right: true,
-        quiet: true,
-        danger: this.doomed === pack.id,
-        press: () => void this.remove(pack),
-        left: () => (this.doomed = ""),
-      },
-    ]);
+      }),
+    );
     return {
       title: words.title,
       busy: this.busy,
@@ -171,6 +156,72 @@ export class PacksPanel {
           { kind: "press", id: "add", label: words.add, file: ([file]) => void this.add(file!) },
           { kind: "press", id: "write", label: words.write, press: () => this.ui.go(this.write) },
         ],
+      ],
+    };
+  };
+
+  private pack = (): Step => {
+    const words = t().packs;
+    const pack = this.packs.find((one) => one.id === this.opened);
+    if (!pack) return { title: words.title, rows: [] };
+    return {
+      title: pack.name,
+      busy: this.busy,
+      rows: [
+        { kind: "summary", facts: [{ text: words.prompts(pack.prompts) }, { text: words.normal(pack.plays.normal) }, { text: words.swarm(pack.plays.swarm) }] },
+        { kind: "summary", facts: [{ text: words.created(new Date(pack.created)) }, { text: words.updated(new Date(pack.updated)) }] },
+        { kind: "gap" },
+        {
+          kind: "action",
+          id: "dive",
+          label: words.dive,
+          says: words.diveIn(pack.name),
+          press: () => {
+            this.ui.close();
+            this.dive(pack.id);
+          },
+        },
+        { kind: "gap" },
+        {
+          kind: "press",
+          id: "rename",
+          label: words.rename,
+          says: words.renamePack(pack.name),
+          press: () => {
+            this.ui.clear("packName");
+            this.ui.go(this.renaming);
+          },
+        },
+        {
+          kind: "press",
+          id: "download",
+          label: words.download,
+          says: words.downloadPack(pack.name),
+          press: () => Object.assign(document.createElement("a"), { href: `/api/packs/${pack.id}`, download: `${pack.id}.json` }).click(),
+        },
+        {
+          kind: "press",
+          id: "remove",
+          label: this.doomed === pack.id ? words.sure : words.remove,
+          says: words.removePack(pack.name),
+          danger: this.doomed === pack.id,
+          press: () => void this.remove(pack),
+          left: () => (this.doomed = ""),
+        },
+      ],
+    };
+  };
+
+  private renaming = (): Step => {
+    const words = t().packs;
+    const pack = this.packs.find((one) => one.id === this.opened);
+    return {
+      title: words.rename,
+      busy: this.busy,
+      rows: [
+        { kind: "field", id: "packName", label: words.name, max: MAX_NAME_LENGTH, autocomplete: "off", start: pack?.name },
+        { kind: "gap" },
+        { kind: "press", id: "saveName", label: words.saveName, press: () => pack && void this.rename(pack) },
       ],
     };
   };
@@ -253,10 +304,10 @@ export class PacksPanel {
   };
 
   /** The server answers with the packs as they now stand, or the problems. Returns the pack that is new. */
-  private async change(request: Promise<Response>, tried: string, file = false): Promise<PackSummary | undefined> {
+  private async change(request: Promise<Response>, tried: string, file = false): Promise<OwnPackSummary | undefined> {
     const had = new Set(this.packs.map((pack) => pack.id));
     this.busy = true;
-    let body: PackSummary[] | { problems: string[] };
+    let body: OwnPackSummary[] | { problems: string[] };
     try {
       body = (await (await request).json()) as typeof body;
     } catch {
@@ -264,7 +315,7 @@ export class PacksPanel {
     }
     this.busy = false;
     if (Array.isArray(body)) {
-      this.packs = body;
+      this.packs = newestFirst(body);
       if (this.ui.top === this.refusal) this.ui.back();
       return body.find((pack) => !had.has(pack.id));
     }
@@ -281,20 +332,31 @@ export class PacksPanel {
     const tried = t().packs.notAdded(file.name);
     if (file.size > MAX_PACK_BYTES) return this.refuse(tried, [t().packs.tooBig(MAX_PACK_BYTES / 1_000_000)], true);
     const added = await this.change(fetch("/api/packs", { method: "POST", body: file }), tried, true);
-    if (added) this.ui.focus(`dive:${added.id}`);
+    if (added) this.ui.focus(`pack:${added.id}`);
+  }
+
+  private async rename(pack: OwnPackSummary) {
+    const name = this.ui.value("packName").trim();
+    if (!name) return;
+    if (name === pack.name) return this.ui.back();
+    const request = fetch(`/api/packs/${pack.id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+    await this.change(request, t().packs.notRenamed(pack.name));
+    if (this.ui.top === this.renaming && this.packs.some((one) => one.id === pack.id && one.name === name)) this.ui.back();
   }
 
   /** Removing asks first: the second press in a row is the one that removes. */
-  private async remove(pack: PackSummary) {
+  private async remove(pack: OwnPackSummary) {
     if (this.doomed !== pack.id) {
       this.doomed = pack.id;
       return;
     }
     const at = this.packs.indexOf(pack);
     await this.change(fetch(`/api/packs/${pack.id}`, { method: "DELETE" }), t().packs.notRemoved(pack.name));
+    if (this.packs.some((one) => one.id === pack.id) || this.ui.top !== this.pack) return;
+    this.ui.back();
     // The focus goes to what took the pack's place.
     const next = this.packs[Math.min(at, this.packs.length - 1)];
-    this.ui.focus(next ? `remove:${next.id}` : "add");
+    this.ui.focus(next ? `pack:${next.id}` : "add");
   }
 
   /** The writing goes on at the server, even if the game is closed. */
