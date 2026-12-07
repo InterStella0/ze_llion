@@ -19,6 +19,8 @@ export type Answer = { text: string; aliases?: string[]; tier: Tier };
 
 /** No spelling in a pack may be longer, or it could not be typed. */
 export const MAX_ANSWER_LENGTH = 40;
+// A pack's name shares one line of the screen with the round count.
+export const MAX_NAME_LENGTH = 24;
 
 /** For an uploaded pack: room for prompts with thousands of answers. */
 export const MAX_PACK_BYTES = 5_000_000;
