@@ -1414,11 +1414,18 @@ export class Scene {
       }
       // An answer with the judge is named while it is there, a wrong one briefly after; the diver can try again while the air lasts.
       const rejected = game.rejected;
+      const short = (answer: string) => {
+        const text = plain(answer);
+        if (text.length <= 18) return text;
+        const cut = text.slice(0, 18);
+        const space = cut.lastIndexOf(" ");
+        return `${space > 0 ? cut.slice(0, space) : cut}...`;
+      };
       if (game.judging) {
-        sayWrapped(tiny, `${plain(game.judging).slice(0, 18)} ~ ${".".repeat(1 + (Math.floor(time * 3) % 3))}`, y + font.height + 7, 6);
+        sayWrapped(tiny, `${short(game.judging)} ~ ${".".repeat(1 + (Math.floor(time * 3) % 3))}`, y + font.height + 7, 6);
       } else if (rejected && game.phaseTime - rejected.at < 1.6) {
         const why = swarm?.repeated ? t().dive.saidAlready : turn?.refusedTaken ? t().dive.takenAnswer : t().dive.noLight;
-        sayWrapped(tiny, `${plain(rejected.text).slice(0, 18)} ~ ${why}`, y + font.height + 7, 18);
+        sayWrapped(tiny, `${short(rejected.text)} ~ ${why}`, y + font.height + 7, 18);
       }
       below = y + font.height + 16;
       if (swarm) below = this.drawAnswers(frame, swarm.mine, game.round, x, below + 4, room, time);
