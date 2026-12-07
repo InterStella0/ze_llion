@@ -6,7 +6,7 @@ import { accountIdOf, signUp } from "./accounts";
 import { savePack } from "./custom";
 import { migrate, sql } from "./db";
 import { saveKey } from "./keys";
-import { leave, lost, receive, usePrompts, type Member } from "./rooms";
+import { channelHasRoom, leave, lost, receive, usePrompts, type Member } from "./rooms";
 
 type Fake = Member & { sent: ServerMessage[] };
 const member = (accountId: string | null = null, browser: string = crypto.randomUUID()): Fake => {
@@ -792,7 +792,9 @@ test("in a swarm each player is sent only their own answers, chat may name no an
 test("players who open the game in the same Discord channel share its room, which ends with them", async () => {
   const instance = `i-${crypto.randomUUID()}`;
   const [first, second, elsewhere] = [member(), member(), member()];
+  expect(channelHasRoom(instance)).toBe(false);
   await say(first, { type: "channel", instance, nickname: "first", suit: 0 });
+  expect(channelHasRoom(instance)).toBe(true);
   await say(second, { type: "channel", instance, nickname: "second", suit: 0 });
   await say(elsewhere, { type: "channel", instance: `i-${crypto.randomUUID()}`, nickname: "elsewhere", suit: 0 });
   expect(seen(second).code).toBe(seen(first).code);
@@ -801,6 +803,7 @@ test("players who open the game in the same Discord channel share its room, whic
   expect(seen(elsewhere).code).not.toBe(seen(first).code);
   leave(first);
   leave(second);
+  expect(channelHasRoom(instance)).toBe(false);
   const later = member();
   await say(later, { type: "channel", instance, nickname: "later", suit: 0 });
   expect(names(later)).toEqual(["later"]);

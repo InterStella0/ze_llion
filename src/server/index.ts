@@ -22,7 +22,7 @@ import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
 import { formatPack } from "./packs";
 import { review, reviewList, saveReviewed } from "./review";
-import { lost, receive, usePrompts, type Member } from "./rooms";
+import { channelHasRoom, lost, receive, usePrompts, type Member } from "./rooms";
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack, seedSystemPacks } from "./system";
 import { countedInSwarm } from "./swarm";
 import { lastUpdate, saveSources, seedSources } from "./updates";
@@ -496,6 +496,10 @@ const server = Bun.serve({
           await stopWriting(accountId);
           return new Response(null, { status: 204 });
         }),
+    },
+    // Inside Discord, whether the channel's room is open: pressing "Join" on someone there opens the game in the same instance.
+    "/api/channel/:instance": {
+      GET: (req) => Response.json({ open: channelHasRoom(req.params.instance) }),
     },
     "/api/room": async (req, server) => {
       const accountId = await accountIdOf(req.cookies.get(SESSION));

@@ -43,7 +43,6 @@ export function connect(clientId: string) {
   discord = sdk.ready().then(() => {
     // Clients older than this event never send it, and stay in the full layout.
     void sdk.subscribe("ACTIVITY_LAYOUT_MODE_UPDATE", ({ layout_mode }) => (pip = layout_mode === Common.LayoutModeTypeObject.PIP)).catch(() => {});
-    void sdk.subscribe("ACTIVITY_JOIN", ({ secret }) => joining(secret)).catch(() => {});
     return sdk;
   });
 }
@@ -73,12 +72,7 @@ export async function signInThroughDiscord(): Promise<DiscordEntry | { error: st
   return entry;
 }
 
-/** `secrets.join` is what Discord hands back to whoever presses "Join" on the player: the code of their room. */
-export type Presence = { details: string; state?: string; party?: { id: string; size: [number, number] }; secrets?: { join: string } };
-
-/** Called with the room code when the player presses "Join" on another player's profile in Discord. */
-let joining: (code: string) => void = () => {};
-export const onJoin = (handler: (code: string) => void) => (joining = handler);
+export type Presence = { details: string; state?: string; party?: { id: string; size: [number, number] } };
 
 /** The Game SDK's docs give Discord's limit as 5 updates of the presence in 20 seconds. */
 const PRESENCE_EVERY = 4000;

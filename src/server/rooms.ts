@@ -354,6 +354,12 @@ export function lost(member: Member, code?: number) {
   );
 }
 
+/** Whether the Discord channel the game is open in, by Discord's id for that launch of the game, has a room. */
+export function channelHasRoom(instance: string): boolean {
+  const code = channels.get(instance);
+  return !!code && rooms.has(code);
+}
+
 /** The channel's room is the one its first player opened. */
 async function channel(member: Member, message: Extract<ClientMessage, { type: "channel" }>): Promise<Refusal | void> {
   const instance = String(message.instance ?? "");

@@ -1,7 +1,7 @@
 import { CHAT_MAX, MAX_PLAYERS } from "../shared/room";
 import { MAX_ANSWER_LENGTH, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
-import { connect, glancing, inDiscord, onJoin, openLink, present, siteAddress, useSite, type Presence } from "./discord";
+import { connect, glancing, inDiscord, instanceId, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, keepCard, leave, lostDive, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
@@ -214,12 +214,14 @@ void config().then((config) => {
   account.discordSignIn = config.discordSignIn;
   useSite(config.site);
   if (inDiscord && config.discord) {
-    // Someone pressed "Join" on a player in a room: take them to that room's join screen, unless they are in one already.
-    onJoin((code) => {
-      if (!multiplayer.client.view) multiplayer.joinByLink(code);
-    });
     connect(config.discord);
-    if (config.discordSignIn) void account.throughDiscord();
+    const signedIn = config.discordSignIn ? account.throughDiscord() : undefined;
+    // "Join" on someone in the channel opens the game in their instance: if its room is open, show its join screen,
+    // once the name to fill in is known.
+    const open = fetch(`/api/channel/${encodeURIComponent(instanceId)}`).then((res) => res.ok && (res.json() as Promise<{ open: boolean }>).then((body) => body.open));
+    void Promise.all([open, account.loaded, signedIn]).then(([open]) => {
+      if (open && game.phase === "title" && !ui.open) multiplayer.show();
+    }, () => {});
   }
   if (config.devMode) showDevMenu(stage, { game, scene, frame, multiplayer, wardrobe, takeKeys });
 });
@@ -228,10 +230,8 @@ const presence = (): Presence => {
   const words = t();
   const view = multiplayer.client.view;
   const party = view ? { id: view.code, size: [view.players.filter((player) => !player.ghost).length, MAX_PLAYERS] as [number, number] } : undefined;
-  // The join secret is what makes Discord show "Join" on the player: pressing it sends the room's code back.
-  const secrets = view ? { join: view.code } : undefined;
-  if (view && multiplayer.diving) return { details: words.rooms.modes[view.settings.mode][0], state: formatMeters(shown.depth), party, secrets };
-  if (view) return { details: words.presence.room, party, secrets };
+  if (view && multiplayer.diving) return { details: words.rooms.modes[view.settings.mode][0], state: formatMeters(shown.depth), party };
+  if (view) return { details: words.presence.room, party };
   if (game.phase === "title") return { details: words.presence.surface };
   const mode = game.daily ? words.single.daily(game.daily.number) : game.swarm ? words.single.swarm : game.chaos ? words.single.chaos : words.single.descend;
   return { details: mode, state: formatMeters(game.depth) };
