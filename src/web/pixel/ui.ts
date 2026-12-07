@@ -119,6 +119,12 @@ export function selection(control: Element | null): [number, number] | null {
   return [plain(value.slice(0, from)).length, plain(value.slice(0, to)).length];
 }
 
+/** Where the caret is in a line of typing that has the focus, counted in its text as `plain` draws it; null if none has. */
+export function caret(control: Element | null): number | null {
+  if (!(control instanceof HTMLInputElement) || control !== document.activeElement || control.selectionStart === null) return null;
+  return plain(control.value.slice(0, control.selectionStart)).length;
+}
+
 const isControl = <T extends Part | Diver>(part: T): part is T & Control =>
   part.kind === "press" || part.kind === "field" || part.kind === "slider" || part.kind === "action" || part.kind === "diver" || part.kind === "suit" || (part.kind === "summary" && !!part.id && !!part.press);
 /** The controls that are pressed, as a button is. */

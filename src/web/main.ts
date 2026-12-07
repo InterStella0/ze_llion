@@ -18,7 +18,7 @@ import { PacksPanel } from "./pixel/packs";
 import { Scene, type Menu } from "./pixel/scene";
 import { drawAdmin, drawCog, drawUpdate, overIcon } from "./pixel/icons";
 import { settingsStep } from "./pixel/settings";
-import { selection, steering, Ui, type Part, type Step } from "./pixel/ui";
+import { caret, selection, steering, Ui, type Part, type Step } from "./pixel/ui";
 import { Wardrobe, recordOf } from "./pixel/wardrobe";
 
 const REPO = "https://github.com/seriaati/hadal";
@@ -427,6 +427,7 @@ requestAnimationFrame(function loop(now) {
   scene.chat = multiplayer.chat();
   scene.draft = multiplayer.draft(talking() ? talk.value : null);
   scene.selection = selection(document.activeElement);
+  scene.caret = caret(document.activeElement);
   scene.turn = multiplayer.turn(input.value);
   scene.talkButton = scene.touch && multiplayer.talking ? (talking() ? "open" : "closed") : null;
   talkButton.ariaLabel = t().rooms.sayIt;

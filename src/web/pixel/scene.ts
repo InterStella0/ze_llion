@@ -4,7 +4,7 @@ import { ZONES, formatMeters, lightOf } from "../depth";
 import { t } from "../language";
 import { ascentSeconds, fullAir, type Game, type Lamp } from "../state";
 import { Ambient } from "./creatures";
-import { FONTS, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
+import { FONTS, caretPlace, drawSelection, drawText, fit, measure, pitch, plain, rise, wrap, type Font } from "./font";
 import { dither, hash, type Frame, type Light } from "./frame";
 import { SUITS, WORN, over } from "./suits";
 import { drawCrown, drawMark, drawMuted } from "./ui";
@@ -417,6 +417,8 @@ export class Scene {
   draft: Draft | null = null;
   /** The letters selected in what the player types (from `selection` in ui.ts): of the draft while there is one, else of the answer. */
   selection: [number, number] | null = null;
+  /** Where the caret is in what the player types (from `caret` in ui.ts), as `selection` is; null leaves it at the end. */
+  caret: number | null = null;
   /** Where what the player is typing was drawn, for the field that takes it to be laid over. */
   speaking: { x: number; y: number; w: number; h: number } | null = null;
   /**
@@ -1053,9 +1055,9 @@ export class Scene {
         if (this.glance && !this.lobby) return null;
         return speech(typing ? text : `${name} ~ ${text}`, 0, this.lobby ? 0 : corner, W, typing, false, this.lobby);
       };
-      const spoken: (Speech & { edge: number; ink: number; caret?: boolean; selected?: [number, number] | null })[] = [];
+      const spoken: (Speech & { edge: number; ink: number; caret?: number | null; selected?: [number, number] | null })[] = [];
       const drafted = this.draft && place(this.draft.name, this.draft.text, true, 0);
-      if (drafted) spoken.push({ ...drafted, edge: 15, ink: 7, caret: !this.selection && Math.floor(time * 2.5) % 2 === 0, selected: this.selection });
+      if (drafted) spoken.push({ ...drafted, edge: 15, ink: 7, caret: !this.selection && Math.floor(time * 2.5) % 2 === 0 ? (this.caret ?? drafted.said.length) : null, selected: this.selection });
       const said = this.chat.filter((chat) => chat.age < speechSeconds(chat.text));
       for (const chat of said.toSorted((a, b) => a.age - b.age)) {
         const dim = speechSeconds(chat.text) - chat.age < SPEECH_FADE;
@@ -1403,10 +1405,11 @@ export class Scene {
       tellTurn();
       const selected = yours && !this.draft ? this.selection : null;
       if (selected) drawSelection(frame, font, typed, wrap(font, typed, room), selected[0], selected[1], x, typingY, pitch(font, typed));
-      const { end, y } = sayWrapped(font, typed, typingY, yours ? 7 : 6);
+      const { y } = sayWrapped(font, typed, typingY, yours ? 7 : 6);
       if (yours && !selected && Math.floor(time * 2.5) % 2 === 0) {
+        const at = caretPlace(font, typed, wrap(font, typed, room), (this.draft ? null : this.caret) ?? typed.length, x, typingY, pitch(font, typed));
         frame.emit = 200;
-        for (let j = 0; j < font.height; j++) for (let i = 0; i < (font === large ? 2 : 1); i++) frame.put(end + i, y + j, 16);
+        for (let j = 0; j < font.height; j++) for (let i = 0; i < (font === large ? 2 : 1); i++) frame.put(at.x + i, at.y + j, 16);
         frame.emit = 0;
       }
       // An answer with the judge is named while it is there, a wrong one briefly after; the diver can try again while the air lasts.
@@ -1463,8 +1466,8 @@ function speech(text: string, cx: number, edge: number, W: number, typing: boole
   return { x: Math.max(2, Math.min(W - w - 2, cx - (w >> 1))), y: down ? edge + 4 : edge - h - 4, w, h, cx, tail, down, said, lines, gap, above };
 }
 
-/** With `caret` true, a caret after the words; `selected` letters of them have the background of a selection. */
-function drawSpeech(frame: Frame, { x, y, w, h, cx, tail, down, lines, gap, above, said }: Speech, edge: number, ink: number, caret?: boolean, selected?: [number, number] | null) {
+/** With a `caret`, a caret before that letter of the words; `selected` letters of them have the background of a selection. */
+function drawSpeech(frame: Frame, { x, y, w, h, cx, tail, down, lines, gap, above, said }: Speech, edge: number, ink: number, caret?: number | null, selected?: [number, number] | null) {
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const rim = i === 0 || j === 0 || i === w - 1 || j === h - 1;
@@ -1480,9 +1483,11 @@ function drawSpeech(frame: Frame, { x, y, w, h, cx, tail, down, lines, gap, abov
     frame.put(cx - 1, y + h + 3, edge);
   }
   if (selected) drawSelection(frame, FONTS.tiny, said, lines, selected[0], selected[1], x + 3, y + 2 + above, gap);
-  let end = x + 3;
-  lines.forEach((line, i) => (end = drawText(frame, FONTS.tiny, line, x + 3, y + 2 + above + i * gap, ink)));
-  if (caret) for (let j = 0; j < 5; j++) frame.put(end, y + 2 + above + (lines.length - 1) * gap + j, 16);
+  lines.forEach((line, i) => drawText(frame, FONTS.tiny, line, x + 3, y + 2 + above + i * gap, ink));
+  if (caret != null) {
+    const at = caretPlace(FONTS.tiny, said, lines, caret, x + 3, y + 2 + above, gap);
+    for (let j = 0; j < 5; j++) frame.put(at.x, at.y + j, 16);
+  }
 }
 
 /**

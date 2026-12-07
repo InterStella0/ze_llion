@@ -243,6 +243,19 @@ export function drawSelection(frame: Frame, font: Font, text: string, lines: str
   });
 }
 
+/** Where a caret before letter `at` of `text`, drawn as `lines` (from `wrap`) at `x`, `y` and `gap` apart, stands: its x and the top of its line. */
+export function caretPlace(font: Font, text: string, lines: string[], at: number, x: number, y: number, gap: number): { x: number; y: number } {
+  let start = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    start = text.indexOf(line, start);
+    // A caret on the space a line breaks at stands at the end of the line before it.
+    if (at <= start + line.length || i === lines.length - 1) return { x: x + reach(font, line.slice(0, Math.max(0, at - start))), y: y + i * gap };
+    start += line.length;
+  }
+  return { x, y };
+}
+
 type TextColor = number | ((row: number) => number);
 
 /** Draw text with its top-left at (x, y), or its top-right if `right` is set. Returns the x after it. */
