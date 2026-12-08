@@ -1,7 +1,7 @@
 import { CHAT_MAX, MAX_PLAYERS } from "../shared/room";
 import { MAX_ANSWER_LENGTH, PROMPTS_PER_DIVE, TIERS, type Config, type DailyStanding } from "../shared/types";
 import { showDevMenu } from "./devmenu";
-import { connect, glancing, inDiscord, openLink, present, siteAddress, useSite, type Presence } from "./discord";
+import { connect, glancing, inDiscord, instanceId, openLink, present, siteAddress, useSite, type Presence } from "./discord";
 import { t } from "./language";
 import { Sound } from "./sound";
 import { createGame, keepCard, leave, lostDive, nameThePlayer, pressEnter, start, startDaily, tick, type Chosen, type Kind, type Phase } from "./state";
@@ -19,7 +19,7 @@ import { PacksPanel } from "./pixel/packs";
 import { Scene, type Menu } from "./pixel/scene";
 import { drawAdmin, drawCog, drawUpdate, overIcon } from "./pixel/icons";
 import { settingsStep } from "./pixel/settings";
-import { selection, steering, Ui, type Part, type Step } from "./pixel/ui";
+import { caret, selection, steering, Ui, type Part, type Step } from "./pixel/ui";
 import { Wardrobe, recordOf } from "./pixel/wardrobe";
 
 const REPO = "https://github.com/InterStella0/ze_llion";
@@ -236,7 +236,13 @@ void config().then((config) => {
   useSite(config.site);
   if (inDiscord && config.discord) {
     connect(config.discord);
-    if (config.discordSignIn) void account.throughDiscord();
+    const signedIn = config.discordSignIn ? account.throughDiscord() : undefined;
+    // "Join" on someone in the channel opens the game in their instance: if its room is open, show its join screen,
+    // once the name to fill in is known.
+    const open = fetch(`/api/channel/${encodeURIComponent(instanceId)}`).then((res) => res.ok && (res.json() as Promise<{ open: boolean }>).then((body) => body.open));
+    void Promise.all([open, account.loaded, signedIn]).then(([open]) => {
+      if (open && game.phase === "title" && !ui.open) multiplayer.show();
+    }, () => {});
   }
   if (config.devMode) showDevMenu(stage, { game, multiplayer, wardrobe, draft: () => void dive("descend", { builtIn: ["ze-draft"], own: [] }) });
 });
@@ -460,6 +466,7 @@ requestAnimationFrame(function loop(now) {
   scene.chat = multiplayer.chat();
   scene.draft = multiplayer.draft(talking() ? talk.value : null);
   scene.selection = selection(document.activeElement);
+  scene.caret = caret(document.activeElement);
   scene.turn = multiplayer.turn(input.value);
   scene.talkButton = scene.touch && multiplayer.talking ? (talking() ? "open" : "closed") : null;
   talkButton.ariaLabel = t().rooms.sayIt;

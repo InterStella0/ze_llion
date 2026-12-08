@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { MAX_PACK_BYTES } from "../shared/types";
 import { accountIdOf, signUp } from "./accounts";
-import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
+import { MAX_PACKS, listPacks, loadPack, removePack, renamePack, savePack } from "./custom";
 import { migrate, sql } from "./db";
 import { buildIndex, judge } from "./game";
 
@@ -29,7 +29,7 @@ afterAll(async () => {
 test("an uploaded pack is kept, listed and can be played", async () => {
   const id = await account();
   expect(await savePack(id, file())).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "rivers", name: "Rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
   const index = buildIndex([(await loadPack(id, "rivers"))!], "own:");
   expect(judge(index, "own:rivers/africa", "okavango")).toEqual({ answer: "Okavango", rarity: 100 });
 });
@@ -47,14 +47,29 @@ test("a pack is listed with how many of its prompts each kind of play asks", asy
     { id: "both", text: "Q", play: ["normal", "swarm"], answers: answers(1, 1) },
   ];
   expect(await savePack(id, JSON.stringify({ id: "mixed", name: "Mixed", prompts }))).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "mixed", name: "Mixed", prompts: 4, plays: { normal: 3, swarm: 3 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "mixed", name: "Mixed", prompts: 4, plays: { normal: 3, swarm: 3 } }]);
 });
 
 test("uploading a pack again replaces it", async () => {
   const id = await account();
   await savePack(id, file());
   expect(await savePack(id, file("rivers", "Great rivers"))).toEqual([]);
-  expect(await listPacks(id)).toEqual([{ id: "rivers", name: "Great rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
+  expect(await listPacks(id)).toMatchObject([{ id: "rivers", name: "Great rivers", prompts: 1, plays: { normal: 1, swarm: 0 } }]);
+});
+
+test("a pack can be renamed, which counts as a change", async () => {
+  const id = await account();
+  await savePack(id, file());
+  const [before] = await listPacks(id);
+  expect(before!.updated).toBe(before!.created);
+  expect(await renamePack(id, "rivers", "  Long rivers ")).toEqual([]);
+  const [after] = await listPacks(id);
+  expect(after).toMatchObject({ id: "rivers", name: "Long rivers", created: before!.created });
+  expect(after!.updated > before!.updated).toBe(true);
+  expect((await loadPack(id, "rivers"))!.prompts).toHaveLength(1);
+  expect(await renamePack(id, "rivers", " ")).toEqual([expect.stringContaining("the pack's name")]);
+  expect(await renamePack(id, "rivers", "x".repeat(25))).toEqual([expect.stringContaining("the pack's name")]);
+  expect((await listPacks(id))[0]!.name).toBe("Long rivers");
 });
 
 test("a file that is not a valid pack is refused, with the reasons", async () => {

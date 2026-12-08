@@ -23,12 +23,16 @@ export type Answer = { text: string; aliases?: string[]; tier: Tier };
 
 /** No spelling in a pack may be longer, or it could not be typed. */
 export const MAX_ANSWER_LENGTH = 40;
+// A pack's name shares one line of the screen with the round count.
+export const MAX_NAME_LENGTH = 24;
 
 /** For an uploaded pack: room for prompts with thousands of answers. */
 export const MAX_PACK_BYTES = 5_000_000;
 /** As the browser sees it: no prompts or answers. */
 export type PackSummary = { id: string; name: string; prompts: number; plays: Record<Play, number> };
 export type SystemPackSummary = PackSummary & { language: Language };
+/** A player's own pack, with when it was added and last changed (ISO times). */
+export type OwnPackSummary = PackSummary & { created: string; updated: string };
 /**
  * A source of the ZE data, as the admin page shows it: what it is (never how it is fetched, which stays in zellion-scrape),
  * how often it is refreshed, how its last refresh went (`result` is its summary, or its error when `ok` is false), and how

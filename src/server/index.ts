@@ -10,7 +10,7 @@ import {
   SESSION_DAYS, accountIdOf, accountOf, deleteAccount, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
   unlockSuits, wearSuit, type Entry,
 } from "./accounts";
-import { MAX_PACKS, listPacks, loadPack, removePack, savePack } from "./custom";
+import { MAX_PACKS, listPacks, loadPack, removePack, renamePack, savePack } from "./custom";
 import { DISCORD_COMMANDS, fromDiscord, interact } from "./commands";
 import { heard } from "./counts";
 import { beaten, claim, dailyPrompts, dayOf, isDay, keepCard, numberOf, pickDaily, record, standing, streakOf } from "./daily";
@@ -23,7 +23,7 @@ import { resumeWritings, run, stopWriting, writePack, writingOf } from "./genera
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
 import { formatPack } from "./packs";
-import { lost, receive, usePrompts, type Member } from "./rooms";
+import { channelHasRoom, lost, receive, usePrompts, type Member } from "./rooms";
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack, seedSystemPacks } from "./system";
 import { countedInSwarm } from "./swarm";
 import { isZeStatus, listZe, requestRefresh, setZeStatus, zeBuiltAt } from "./ze";
@@ -447,6 +447,7 @@ const server = Bun.serve({
           headers: { "content-type": "application/json", "content-disposition": `attachment; filename="${pack.id}.json"` },
         });
       },
+      PATCH: (req) => packs(req, async (accountId) => renamePack(accountId, req.params.id, String(((await req.json()) as { name: unknown }).name ?? ""), wordsOf(req))),
       DELETE: (req) => packs(req, (accountId) => removePack(accountId, req.params.id)),
     },
     "/api/admin/packs": {
@@ -519,6 +520,10 @@ const server = Bun.serve({
           await stopWriting(accountId);
           return new Response(null, { status: 204 });
         }),
+    },
+    // Inside Discord, whether the channel's room is open: pressing "Join" on someone there opens the game in the same instance.
+    "/api/channel/:instance": {
+      GET: (req) => Response.json({ open: channelHasRoom(req.params.instance) }),
     },
     "/api/room": async (req, server) => {
       const accountId = await accountIdOf(req.cookies.get(SESSION));

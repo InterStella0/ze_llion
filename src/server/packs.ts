@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
 import { LANGUAGES, type Language } from "../shared/language";
-import { MAX_ANSWER_LENGTH, PLAYS, TIERS, type Answer, type Pack } from "../shared/types";
+import { MAX_ANSWER_LENGTH, MAX_NAME_LENGTH, PLAYS, TIERS, type Answer, type Pack } from "../shared/types";
 import { en, type Words } from "../shared/words/en";
 import { normalize } from "./game";
 
@@ -8,8 +8,6 @@ import { normalize } from "./game";
 export const PACKS_DIR = join(import.meta.dir, "../../packs");
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_ID_LENGTH = 40;
-// The pack's name shares one line of the screen with the round count.
-export const MAX_NAME_LENGTH = 24;
 export const MAX_PROMPT_LENGTH = 80;
 
 /** Everything wrong with a pack, in words its author can act on. An empty list means the pack is valid. */

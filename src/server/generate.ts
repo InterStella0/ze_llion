@@ -1,12 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { FETCHES_PER_REQUEST, MAX_FETCHED_TOKENS, SEARCHES_PER_REQUEST, dollars, type Used } from "../shared/cost";
 import { LANGUAGE_NAMES, isLanguage, wordsIn, type Language } from "../shared/language";
-import { MAX_ANSWER_LENGTH, MAX_INSTRUCTIONS_LENGTH, MAX_TOPIC_LENGTH, TIERS, WRITTEN_PROMPTS, type Answer, type Pack, type Tier, type Writing, type WriteOrder } from "../shared/types";
+import { MAX_ANSWER_LENGTH, MAX_INSTRUCTIONS_LENGTH, MAX_NAME_LENGTH, MAX_TOPIC_LENGTH, TIERS, WRITTEN_PROMPTS, type Answer, type Pack, type Tier, type Writing, type WriteOrder } from "../shared/types";
 import { MAX_PACKS, listPacks, savePack } from "./custom";
 import { sql } from "./db";
 import { normalize } from "./game";
 import { loadKey } from "./keys";
-import { MAX_NAME_LENGTH, MAX_PROMPT_LENGTH } from "./packs";
+import { MAX_PROMPT_LENGTH } from "./packs";
 
 const MODEL = "claude-opus-5-5";
 /** Prompts written at the same time: quicker, while staying near the rate limits of a new API key. */
